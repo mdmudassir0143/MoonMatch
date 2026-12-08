@@ -18,11 +18,15 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "predictiveBackGestureEnabled": false,
       "package": "app.moonmatch",
-      "versionCode": 1
+      "versionCode": 1,
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "output": "static",
@@ -77,6 +81,9 @@
     "owner": "dabrightshado",
     "platforms": [
       "android"
-    ]
+    ],
+    "updates": {
+      "url": "https://u.expo.dev/e1b0631e-9f0e-4404-816d-78692a4d3591"
+    }
   }
 }
