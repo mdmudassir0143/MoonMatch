@@ -1,23 +1,35 @@
-import type { DeckId, DeckPage, Dealbreakers, TokenCard } from '@moonmatch/shared';
-import { tokenInfo, topHolders } from '../coingecko/endpoints';
-import type { TokenInfoResponse, TopHoldersResponse } from '../coingecko/types';
-import type { Env } from '../env';
-import { passesDealbreakers } from './filters';
-import { computeFlags, toFlagInput, type FlagInput } from './flags';
-import { premiumPct } from './rwa';
-import { aiSource, freshSource, rwaSource, type PoolWithBaseToken, type SourcePage } from './sources';
+import type {
+  DeckId,
+  DeckPage,
+  Dealbreakers,
+  TokenCard,
+} from "@moonmatch/shared";
+import { tokenInfo, topHolders } from "../coingecko/endpoints";
+import type { TokenInfoResponse, TopHoldersResponse } from "../coingecko/types";
+import type { Env } from "../env";
+import { passesDealbreakers } from "./filters";
+import { computeFlags, toFlagInput, type FlagInput } from "./flags";
+import { premiumPct } from "./rwa";
+import {
+  aiSource,
+  freshSource,
+  rwaSource,
+  type PoolWithBaseToken,
+  type SourcePage,
+} from "./sources";
 
 export const PAGE_SIZE = 20;
 export const MAX_SOURCE_PAGES = 3;
 
-const SOURCES: Record<DeckId, (env: Env, page: number) => Promise<SourcePage>> = {
-  fresh: freshSource,
-  ai: aiSource,
-  rwa: rwaSource,
-};
+const SOURCES: Record<DeckId, (env: Env, page: number) => Promise<SourcePage>> =
+  {
+    fresh: freshSource,
+    ai: aiSource,
+    rwa: rwaSource,
+  };
 
 function num(v: string | number | null | undefined): number | null {
-  if (v == null || v === '') return null;
+  if (v == null || v === "") return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
@@ -30,11 +42,16 @@ async function settle<T>(p: Promise<T>): Promise<T | null> {
   }
 }
 
-export async function enrich(env: Env, deck: DeckId, p: PoolWithBaseToken): Promise<{ card: TokenCard; degraded: boolean }> {
-  const [info, holders]: [TokenInfoResponse | null, TopHoldersResponse | null] = await Promise.all([
-    settle(tokenInfo(env, p.mint)),
-    settle(topHolders(env, p.mint, 11)),
-  ]);
+export async function enrich(
+  env: Env,
+  deck: DeckId,
+  p: PoolWithBaseToken,
+): Promise<{ card: TokenCard; degraded: boolean }> {
+  const [info, holders]: [TokenInfoResponse | null, TopHoldersResponse | null] =
+    await Promise.all([
+      settle(tokenInfo(env, p.mint)),
+      settle(topHolders(env, p.mint, 11)),
+    ]);
   const isRwa = !!p.rwa;
   const liquidityUsd = num(p.pool.reserve_in_usd);
   const input: FlagInput = info
@@ -50,7 +67,7 @@ export async function enrich(env: Env, deck: DeckId, p: PoolWithBaseToken): Prom
         onBondingCurve: false,
         isRwa,
       };
-  const a = info?.data.attributes;
+  const a = info?.data?.attributes;
   const priceUsd = num(p.pool.base_token_price_usd);
   const card: TokenCard = {
     mint: p.mint,
@@ -83,7 +100,10 @@ export const FETCH_BUDGET = 45; // Workers Free plan allows 50 subrequests
 export const ENRICH_CONCURRENCY = 3; // pools at once; each makes 2 fetches, so <= 6 in flight
 const ENRICH_COST = 2;
 
-export function parseCursor(cursor: string | null): { page: number; offset: number } {
+export function parseCursor(cursor: string | null): {
+  page: number;
+  offset: number;
+} {
   const m = cursor ? /^(\d+)(?:\.(\d+))?$/.exec(cursor) : null;
   const page = m ? Number(m[1]) : 1;
   return { page: page >= 1 ? page : 1, offset: m?.[2] ? Number(m[2]) : 0 };
@@ -116,7 +136,11 @@ export async function buildDeckWithMeta(
 
   while (cards.length < PAGE_SIZE) {
     if (!list) {
-      if (pulled >= MAX_SOURCE_PAGES || (pulled > 0 && spent + 2 * ENRICH_COST > FETCH_BUDGET)) break;
+      if (
+        pulled >= MAX_SOURCE_PAGES ||
+        (pulled > 0 && spent + 2 * ENRICH_COST > FETCH_BUDGET)
+      )
+        break;
       const res = await source(env, page);
       pulled++;
       spent += res.cost;
@@ -133,7 +157,12 @@ export async function buildDeckWithMeta(
       list = null;
       continue;
     }
-    const n = Math.min(ENRICH_CONCURRENCY, PAGE_SIZE - cards.length, Math.floor((FETCH_BUDGET - spent) / ENRICH_COST), list.length - offset);
+    const n = Math.min(
+      ENRICH_CONCURRENCY,
+      PAGE_SIZE - cards.length,
+      Math.floor((FETCH_BUDGET - spent) / ENRICH_COST),
+      list.length - offset,
+    );
     if (n < 1) break;
     const chunk = list.slice(offset, offset + n);
     offset += n;

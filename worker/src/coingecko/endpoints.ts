@@ -1,5 +1,5 @@
-import type { Env } from '../env';
-import { cgFetch, type CgFetchOptions } from './client';
+import type { Env } from "../env";
+import { cgFetch, type CgFetchOptions } from "./client";
 import type {
   CategoriesResponse,
   OhlcvResponse,
@@ -13,26 +13,50 @@ import type {
   TopTradersResponse,
   TradesResponse,
   WalletPnlResponse,
-} from './types';
+} from "./types";
 
-const NET = 'solana';
-export const WSOL_MINT = 'So11111111111111111111111111111111111111112';
-const POOL_INCLUDE = 'base_token,quote_token,dex';
+const NET = "solana";
+export const WSOL_MINT = "So11111111111111111111111111111111111111112";
+const POOL_INCLUDE = "base_token,quote_token,dex";
 
 // TTLs in seconds.
-const TTL = { pools: 60, token: 300, holders: 300, ohlcv: 300, trades: 30, prices: 20, static: 3600, pnl: 300 };
+const TTL = {
+  pools: 60,
+  token: 300,
+  holders: 300,
+  ohlcv: 300,
+  trades: 30,
+  prices: 20,
+  static: 3600,
+  pnl: 300,
+};
 
 // https://docs.coingecko.com/reference/latest-pools-network
 export const newPools = (env: Env, page = 1) =>
-  cgFetch<PoolsResponse>(env, `/onchain/networks/${NET}/new_pools`, { include: POOL_INCLUDE, page: String(page) }, TTL.pools);
+  cgFetch<PoolsResponse>(
+    env,
+    `/onchain/networks/${NET}/new_pools`,
+    { include: POOL_INCLUDE, page: String(page) },
+    TTL.pools,
+  );
 
 // https://docs.coingecko.com/reference/trending-pools-network
 export const trendingPools = (env: Env, page = 1) =>
-  cgFetch<PoolsResponse>(env, `/onchain/networks/${NET}/trending_pools`, { include: POOL_INCLUDE, page: String(page) }, TTL.pools);
+  cgFetch<PoolsResponse>(
+    env,
+    `/onchain/networks/${NET}/trending_pools`,
+    { include: POOL_INCLUDE, page: String(page) },
+    TTL.pools,
+  );
 
 // https://docs.coingecko.com/reference/token-info-contract-address
 export const tokenInfo = (env: Env, mint: string) =>
-  cgFetch<TokenInfoResponse>(env, `/onchain/networks/${NET}/tokens/${mint}/info`, {}, TTL.token);
+  cgFetch<TokenInfoResponse>(
+    env,
+    `/onchain/networks/${NET}/tokens/${mint}/info`,
+    {},
+    TTL.token,
+  );
 
 // https://docs.coingecko.com/reference/top-token-holders-token-address (Solana max 40)
 export const topHolders = (env: Env, mint: string, n = 10) =>
@@ -44,7 +68,12 @@ export const topHolders = (env: Env, mint: string, n = 10) =>
   );
 
 // https://docs.coingecko.com/reference/pool-ohlcv-contract-address
-export const poolOhlcv = (env: Env, pool: string, timeframe: OhlcvTimeframe = 'hour', limit = 100) =>
+export const poolOhlcv = (
+  env: Env,
+  pool: string,
+  timeframe: OhlcvTimeframe = "hour",
+  limit = 100,
+) =>
   cgFetch<OhlcvResponse>(
     env,
     `/onchain/networks/${NET}/pools/${pool}/ohlcv/${timeframe}`,
@@ -54,7 +83,12 @@ export const poolOhlcv = (env: Env, pool: string, timeframe: OhlcvTimeframe = 'h
 
 // https://docs.coingecko.com/reference/token-trades-contract-address
 export const tokenTrades = (env: Env, mint: string) =>
-  cgFetch<TradesResponse>(env, `/onchain/networks/${NET}/tokens/${mint}/trades`, {}, TTL.trades);
+  cgFetch<TradesResponse>(
+    env,
+    `/onchain/networks/${NET}/tokens/${mint}/trades`,
+    {},
+    TTL.trades,
+  );
 
 // https://docs.coingecko.com/reference/top-token-traders-token-address
 // (note: this page's path param is `network_id`, not `network`)
@@ -62,28 +96,35 @@ export const topTraders = (env: Env, mint: string) =>
   cgFetch<TopTradersResponse>(
     env,
     `/onchain/networks/${NET}/tokens/${mint}/top_traders`,
-    { traders: '10', sort: 'realized_pnl_usd_desc' },
+    { traders: "10", sort: "realized_pnl_usd_desc" },
     TTL.holders,
   );
 
 // https://docs.coingecko.com/reference/onchain-simple-price (batched, comma-separated addresses)
 // Docs: up to 100 addresses per request (Analyst plan or above).
 const PRICE_BATCH = 100;
-export async function tokenPrices(env: Env, mints: string[]): Promise<Record<string, string>> {
+export async function tokenPrices(
+  env: Env,
+  mints: string[],
+): Promise<Record<string, string>> {
   const unique = [...new Set(mints)];
   const chunks: string[][] = [];
-  for (let i = 0; i < unique.length; i += PRICE_BATCH) chunks.push(unique.slice(i, i + PRICE_BATCH));
+  for (let i = 0; i < unique.length; i += PRICE_BATCH)
+    chunks.push(unique.slice(i, i + PRICE_BATCH));
   const results = await Promise.all(
     chunks.map((chunk) =>
       cgFetch<TokenPricesResponse>(
         env,
-        `/onchain/simple/networks/${NET}/token_price/${chunk.join(',')}`,
+        `/onchain/simple/networks/${NET}/token_price/${chunk.join(",")}`,
         {},
         TTL.prices,
       ),
     ),
   );
-  return Object.assign({}, ...results.map((r) => r.data.attributes.token_prices ?? {}));
+  return Object.assign(
+    {},
+    ...results.map((r) => r.data?.attributes?.token_prices ?? {}),
+  );
 }
 
 export interface PriceReserve {
@@ -103,13 +144,14 @@ export async function tokenPricesDetailed(
 ): Promise<Record<string, PriceReserve>> {
   const unique = [...new Set(mints)];
   const chunks: string[][] = [];
-  for (let i = 0; i < unique.length; i += PRICE_BATCH) chunks.push(unique.slice(i, i + PRICE_BATCH));
+  for (let i = 0; i < unique.length; i += PRICE_BATCH)
+    chunks.push(unique.slice(i, i + PRICE_BATCH));
   const results = await Promise.all(
     chunks.map((chunk) =>
       cgFetch<TokenPricesResponse>(
         env,
-        `/onchain/simple/networks/${NET}/token_price/${chunk.join(',')}`,
-        { include_total_reserve_in_usd: 'true' },
+        `/onchain/simple/networks/${NET}/token_price/${chunk.join(",")}`,
+        { include_total_reserve_in_usd: "true" },
         TTL.prices,
         opts,
       ),
@@ -117,9 +159,13 @@ export async function tokenPricesDetailed(
   );
   const out: Record<string, PriceReserve> = {};
   for (const r of results) {
-    const a = r.data.attributes;
+    const a = r.data?.attributes;
+    if (!a) continue;
     for (const [mint, price] of Object.entries(a.token_prices ?? {})) {
-      out[mint] = { priceUsd: num(price), reserveUsd: num(a.total_reserve_in_usd?.[mint]) };
+      out[mint] = {
+        priceUsd: num(price),
+        reserveUsd: num(a.total_reserve_in_usd?.[mint]),
+      };
     }
   }
   return out;
@@ -127,7 +173,7 @@ export async function tokenPricesDetailed(
 
 // https://docs.coingecko.com/reference/categories-list
 export const categories = (env: Env) =>
-  cgFetch<CategoriesResponse>(env, '/onchain/categories', {}, TTL.static);
+  cgFetch<CategoriesResponse>(env, "/onchain/categories", {}, TTL.static);
 
 // https://docs.coingecko.com/reference/pools-category
 export const categoryPools = (env: Env, id: string, page = 1) =>
@@ -140,24 +186,34 @@ export const categoryPools = (env: Env, id: string, page = 1) =>
 
 // https://docs.coingecko.com/reference/rwas-markets
 export const rwaMarkets = (env: Env) =>
-  cgFetch<RwaMarketsResponse>(env, '/rwas/markets', {}, TTL.static);
+  cgFetch<RwaMarketsResponse>(env, "/rwas/markets", {}, TTL.static);
 
 // https://docs.coingecko.com/reference/rwas-id
 export const rwaById = (env: Env, id: string) =>
   cgFetch<RwaByIdResponse>(
     env,
     `/rwas/${id}`,
-    { tokens: 'true', tokenized_market_data: 'true' },
+    { tokens: "true", tokenized_market_data: "true" },
     TTL.static,
   );
 
 // https://docs.coingecko.com/reference/top-pools-by-token-address (sorted by liquidity)
 export const tokenPools = (env: Env, mint: string) =>
-  cgFetch<PoolsResponse>(env, `/onchain/networks/${NET}/tokens/${mint}/pools`, { include: POOL_INCLUDE }, TTL.pools);
+  cgFetch<PoolsResponse>(
+    env,
+    `/onchain/networks/${NET}/tokens/${mint}/pools`,
+    { include: POOL_INCLUDE },
+    TTL.pools,
+  );
 
 // https://docs.coingecko.com/reference/wallet-pnl (Analyst plan and above)
 export const walletPnl = (env: Env, wallet: string) =>
-  cgFetch<WalletPnlResponse>(env, `/onchain/wallets/${wallet}/pnl`, { networks: NET }, TTL.pnl);
+  cgFetch<WalletPnlResponse>(
+    env,
+    `/onchain/wallets/${wallet}/pnl`,
+    { networks: NET },
+    TTL.pnl,
+  );
 
 export async function solPriceUsd(env: Env): Promise<number> {
   const prices = await tokenPrices(env, [WSOL_MINT]);
