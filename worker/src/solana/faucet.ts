@@ -43,12 +43,19 @@ export async function requestFaucet(env: Env, wallet: string, chain: FaucetChain
 
   const now = Date.now();
   const since = now - FAUCET.cooldownHours * 3600_000;
-  const recent = await env.DB.prepare('SELECT 1 AS x FROM faucet_drops WHERE wallet = ? AND at > ? LIMIT 1')
-    .bind(wallet, since)
-    .first();
-  if (recent) return { sent: false, reason: 'cooldown' };
+  // Atomic claim before sending: concurrent requests cannot both pass the cooldown check.
+  const claim = await env.DB.prepare(
+    'INSERT INTO faucet_drops (wallet, at) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM faucet_drops WHERE wallet = ? AND at > ?)',
+  )
+    .bind(wallet, now, wallet, since)
+    .run();
+  if (!claim.meta.changes) return { sent: false, reason: 'cooldown' };
 
-  const signature = await chain.sendTransfer(wallet, Math.round(FAUCET.dropSol * LAMPORTS_PER_SOL));
-  await env.DB.prepare('INSERT INTO faucet_drops (wallet, at) VALUES (?, ?)').bind(wallet, now).run();
-  return { sent: true, signature };
+  try {
+    const signature = await chain.sendTransfer(wallet, Math.round(FAUCET.dropSol * LAMPORTS_PER_SOL));
+    return { sent: true, signature };
+  } catch (err) {
+    await env.DB.prepare('DELETE FROM faucet_drops WHERE wallet = ? AND at = ?').bind(wallet, now).run();
+    throw err;
+  }
 }

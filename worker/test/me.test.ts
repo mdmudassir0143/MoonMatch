@@ -64,6 +64,16 @@ describe('POST /faucet', () => {
     const n = await e.DB.prepare('SELECT COUNT(*) AS n FROM faucet_drops').first<{ n: number }>();
     expect(n!.n).toBe(0);
   });
+  it('concurrent requests send exactly once', async () => {
+    const { chain, sent } = fakeChain(0);
+    const slow: FaucetChain = { ...chain, sendTransfer: async (w, l) => { await new Promise((r) => setTimeout(r, 20)); return chain.sendTransfer(w, l); } };
+    const a = build(slow);
+    const rs = await Promise.all([call(a, '/faucet', 'POST'), call(a, '/faucet', 'POST')]);
+    const bodies = (await Promise.all(rs.map((r) => r.json()))) as { sent: boolean; reason?: string }[];
+    expect(sent.length).toBe(1);
+    expect(bodies.filter((b) => b.sent).length).toBe(1);
+    expect(bodies.find((b) => !b.sent)?.reason).toBe('cooldown');
+  });
   it('requires auth', async () => {
     const r = await build(fakeChain(0).chain).request('/faucet', { method: 'POST' }, e);
     expect(r.status).toBe(401);
