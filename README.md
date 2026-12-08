@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="96" alt="Moonmatch" />
+<img src="docs/brand/social-preview.png" alt="Moonmatch: Tinder for tokens" />
 
 # Moonmatch
 
@@ -28,17 +28,17 @@ Swipe right to match, chat with the token, and build a provable on-chain track r
 
 ## Screenshots
 
-_Phone screenshots are added with the release build._
-
-<!-- SCREENSHOTS (enable once docs/screenshots/*.png exist)
 <div align="center">
 
-| Deck | It's a Match | Token profile | Matches |
+| Deck | Swiping | It's a Match | Chat |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/deck.png" width="200" alt="Swipe deck" /> | <img src="docs/screenshots/match.png" width="200" alt="It's a Match" /> | <img src="docs/screenshots/profile.png" width="200" alt="Token profile" /> | <img src="docs/screenshots/matches.png" width="200" alt="Matches" /> |
+| <img src="docs/screenshots/deck.jpg" width="190" alt="Swipe deck" /> | <img src="docs/screenshots/swiping.jpg" width="190" alt="Swipe confirming on-chain" /> | <img src="docs/screenshots/match.jpg" width="190" alt="It's a Match" /> | <img src="docs/screenshots/chat.jpg" width="190" alt="Talk to the token" /> |
+| **Token profile** | **Matches** | **Top Picks** | **Hall of Flames** |
+| <img src="docs/screenshots/profile.jpg" width="190" alt="Token profile" /> | <img src="docs/screenshots/matches.jpg" width="190" alt="Matches" /> | <img src="docs/screenshots/top-picks.jpg" width="190" alt="Top Picks" /> | <img src="docs/screenshots/hall-of-flames.jpg" width="190" alt="Hall of Flames" /> |
+
+<sub>Real screenshots from a Practice (devnet) session. One third-party token image is blurred because it contained offensive text.</sub>
 
 </div>
--->
 
 ## Demo
 
