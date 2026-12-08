@@ -51,7 +51,7 @@ export default function Onboarding() {
         {busy ? (
           <ActivityIndicator color={colors.primary} />
         ) : availability === 'certified' ? (
-          <SeekerConnectButton variant="sign-in" theme="dark" style={styles.seeker} onPress={onConnect} />
+          <SeekerConnectButton theme="dark" style={styles.seeker} onPress={onConnect} />
         ) : (
           <Pressable style={styles.button} onPress={onConnect}>
             <Text style={styles.buttonText}>Connect wallet</Text>

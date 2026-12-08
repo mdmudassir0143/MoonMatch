@@ -1,4 +1,8 @@
-import { SeekerConnectError, type SeekerSignInPayload, type SeekerSignInResult } from '@solana-mobile/seeker-connect-react-native'
+import {
+  SeekerConnectError,
+  type SeekerSignInPayload,
+  type SeekerSignInResult,
+} from '@solana-mobile/seeker-connect-react-native'
 import { Base64 } from 'js-base64'
 import type { Api } from '../api/client'
 import type { SeekerWalletContextValue } from '../../components/seeker-wallet-provider'
@@ -10,6 +14,7 @@ export const SIWS_STATEMENT = 'Sign in to Moonmatch'
 
 export type WalletApi = Pick<SeekerWalletContextValue, 'connect' | 'signIn' | 'signMessages' | 'account'>
 
+const FALLBACK_CODES = new Set(['wallet-error', 'invalid-argument'])
 const REJECT_CODES = new Set(['authorization-declined', 'request-declined', 'cancelled'])
 
 export function mapWalletError(err: unknown): Error {
@@ -21,7 +26,9 @@ export function mapWalletError(err: unknown): Error {
 }
 
 /** SIWS text, byte-identical to the ABNF the Worker's parseSignInMessage expects. */
-export function buildSiwsMessage(p: Required<Pick<SeekerSignInPayload, 'domain' | 'address' | 'statement' | 'nonce' | 'issuedAt' | 'uri' | 'version'>>): string {
+export function buildSiwsMessage(
+  p: Required<Pick<SeekerSignInPayload, 'domain' | 'address' | 'statement' | 'nonce' | 'issuedAt' | 'uri' | 'version'>>,
+): string {
   return [
     `${p.domain} wants you to sign in with your Solana account:`,
     p.address,
@@ -58,9 +65,8 @@ export async function signIn(
     // and the provider mirrors it (restore) so withWallet can reauthorize without a prompt.
     result = await wallet.signIn(payload)
   } catch (err) {
-    const mapped = mapWalletError(err)
-    if (mapped instanceof WalletRejectedError) throw mapped
-    // wallet does not support sign_in_payload: fall through to the signMessages fallback
+    // Only "wallet can't do sign_in_payload" falls back; transport/user errors surface as-is.
+    if (!(err instanceof SeekerConnectError && FALLBACK_CODES.has(err.code))) throw mapWalletError(err)
   }
 
   let address: string
@@ -70,10 +76,11 @@ export async function signIn(
     ;({ address, signedMessage, signature } = result)
   } else {
     try {
+      // Sign for the address connect() returned: `wallet.account` is a stale render closure on first launch.
       address = (wallet.account ?? (await wallet.connect())).address
       const text = buildSiwsMessage({ ...payload, address } as Parameters<typeof buildSiwsMessage>[0])
       signedMessage = utf8(text)
-      const signed = await wallet.signMessages(signedMessage)
+      const signed = await wallet.signMessages(signedMessage, address)
       // MWA may return message||signature (message length + 64) or the bare 64-byte signature.
       signature = signed.length === 64 ? signed : signed.slice(signed.length - 64)
     } catch (err) {

@@ -41,3 +41,18 @@ describe('store', () => {
     expect(after.dealbreakers).toEqual(custom)
   })
 })
+
+describe('hydration failure', () => {
+  it('still hydrates with defaults and no jwt when storage reads throw', async () => {
+    const SecureStore = await import('expo-secure-store')
+    const spy = vi.spyOn(SecureStore, 'getItemAsync').mockRejectedValue(new Error('keystore invalidated'))
+    useStore.setState({ ...useStore.getInitialState(), hydrated: false }, true)
+    await useStore.persist.rehydrate()
+    await new Promise((r) => setTimeout(r, 0))
+    spy.mockRestore()
+    const s = useStore.getState()
+    expect(s.hydrated).toBe(true)
+    expect(s.jwt).toBeNull()
+    expect(s.network).toBe('devnet')
+  })
+})

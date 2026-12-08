@@ -14,6 +14,8 @@ export interface StoreState {
   activeDeck: DeckId
   presetUsd: number
   me: Me | null
+  /** True once persisted state has loaded (or failed to); not persisted. */
+  hydrated: boolean
   setNetwork: (n: Network) => void
   setDealbreakers: (d: Dealbreakers) => void
   setDeck: (d: DeckId) => void
@@ -26,12 +28,18 @@ export interface StoreState {
 /** JWT lives in the Keychain/Keystore; everything else in AsyncStorage. */
 const split: StateStorage = {
   async getItem(name) {
-    const rest = await AsyncStorage.getItem(name)
-    const jwt = await SecureStore.getItemAsync(JWT_KEY)
-    if (!rest && !jwt) return null
-    const parsed = rest ? JSON.parse(rest) : { state: {}, version: 0 }
-    parsed.state = { ...parsed.state, jwt: jwt ?? null }
-    return JSON.stringify(parsed)
+    try {
+      const rest = await AsyncStorage.getItem(name)
+      const jwt = await SecureStore.getItemAsync(JWT_KEY)
+      if (!rest && !jwt) return null
+      const parsed = rest ? JSON.parse(rest) : { state: {}, version: 0 }
+      parsed.state = { ...parsed.state, jwt: jwt ?? null }
+      return JSON.stringify(parsed)
+    } catch {
+      // Keystore invalidated or corrupt blob: drop the credential and start from defaults.
+      await SecureStore.deleteItemAsync(JWT_KEY).catch(() => {})
+      return null
+    }
   },
   async setItem(name, value) {
     const parsed = JSON.parse(value)
@@ -56,6 +64,7 @@ export const useStore = create<StoreState>()(
       activeDeck: 'fresh',
       presetUsd: 1,
       me: null,
+      hydrated: false,
       setNetwork: (network) => set({ network }),
       setDealbreakers: (dealbreakers) => set({ dealbreakers }),
       setDeck: (activeDeck) => set({ activeDeck }),
@@ -66,6 +75,10 @@ export const useStore = create<StoreState>()(
     }),
     {
       name: 'moonmatch.store',
+      onRehydrateStorage: () => () => {
+        // Runs on success and on error alike, so the layout never waits forever.
+        queueMicrotask(() => useStore.setState({ hydrated: true }))
+      },
       storage: createJSONStorage(() => split),
       partialize: (s) => ({
         jwt: s.jwt,

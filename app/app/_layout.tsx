@@ -1,6 +1,6 @@
 import { SplashScreen, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
 import { ToastHost } from '../src/components/Toast'
@@ -9,17 +9,8 @@ import { colors } from '../src/theme'
 
 SplashScreen.preventAutoHideAsync()
 
-function useHydrated() {
-  const [hydrated, setHydrated] = useState(useStore.persist.hasHydrated())
-  useEffect(() => {
-    if (useStore.persist.hasHydrated()) setHydrated(true)
-    return useStore.persist.onFinishHydration(() => setHydrated(true))
-  }, [])
-  return hydrated
-}
-
 function RootNavigator() {
-  const hydrated = useHydrated()
+  const hydrated = useStore((s) => s.hydrated)
   const signedIn = useStore((s) => s.jwt !== null)
   useEffect(() => {
     if (hydrated) SplashScreen.hideAsync()

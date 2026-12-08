@@ -23,9 +23,21 @@ export class ApiError extends Error {
 }
 
 export type OhlcvTimeframe = string
-export interface ChartPoint { t: number; c: number }
-export interface Holder { address: string; pct: number | null; label: string | null }
-export interface Trade { t: string; side: string; usd: number | null; wallet: string }
+export interface ChartPoint {
+  t: number
+  c: number
+}
+export interface Holder {
+  address: string
+  pct: number | null
+  label: string | null
+}
+export interface Trade {
+  t: string
+  side: string
+  usd: number | null
+  wallet: string
+}
 export interface SmartMoney {
   verdict: 'in' | 'split' | 'exited' | 'unknown'
   provenIn: number
