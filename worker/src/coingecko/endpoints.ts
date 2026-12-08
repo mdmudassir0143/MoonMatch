@@ -105,7 +105,16 @@ export const rwaMarkets = (env: Env) =>
 
 // https://docs.coingecko.com/reference/rwas-id
 export const rwaById = (env: Env, id: string) =>
-  cgFetch<RwaByIdResponse>(env, `/rwas/${id}`, {}, TTL.static);
+  cgFetch<RwaByIdResponse>(
+    env,
+    `/rwas/${id}`,
+    { tokens: 'true', tokenized_market_data: 'true' },
+    TTL.static,
+  );
+
+// https://docs.coingecko.com/reference/top-pools-by-token-address (sorted by liquidity)
+export const tokenPools = (env: Env, mint: string) =>
+  cgFetch<PoolsResponse>(env, `/onchain/networks/${NET}/tokens/${mint}/pools`, { include: POOL_INCLUDE }, TTL.pools);
 
 // https://docs.coingecko.com/reference/wallet-pnl (Analyst plan and above)
 export const walletPnl = (env: Env, wallet: string) =>

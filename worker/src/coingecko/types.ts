@@ -164,11 +164,21 @@ export interface RwaMarket {
   name?: string;
   symbol?: string;
   asset_type?: string;
+  image?: string | { large?: string; small?: string; thumb?: string };
+  tokenized_market_data?: { current_price?: number | null; [k: string]: unknown };
+  tokens?: RwaToken[];
   [k: string]: unknown;
 }
-// RWA endpoints are plain (non JSON:API) documents; keep loose.
-export type RwaMarketsResponse = { data: RwaMarket[] } | RwaMarket[];
-export type RwaByIdResponse = { data?: RwaMarket } & Record<string, unknown>;
+export interface RwaToken {
+  id: string;
+  symbol?: string;
+  name?: string;
+  platforms?: Record<string, string>;
+  issuer_details?: { id?: string; name?: string };
+}
+// /rwas/markets returns a bare array; /rwas/{id} returns the object itself.
+export type RwaMarketsResponse = RwaMarket[] | { data: RwaMarket[] };
+export type RwaByIdResponse = RwaMarket & { data?: RwaMarket };
 
 export interface WalletTokenStat {
   network: string;

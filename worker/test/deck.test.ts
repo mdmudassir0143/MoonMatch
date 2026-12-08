@@ -1,0 +1,210 @@
+import { env } from 'cloudflare:test';
+import { DEFAULT_DEALBREAKERS, type Dealbreakers, type DeckPage } from '@moonmatch/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signJwt } from '../src/auth/jwt';
+import { buildDeck } from '../src/deck/build';
+import { premiumPct } from '../src/deck/rwa';
+import { USDC_MINT } from '../src/deck/sources';
+import type { Env } from '../src/env';
+import { app } from '../src/index';
+
+const e = env as unknown as Env;
+const SOL = 'So11111111111111111111111111111111111111112';
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const mintOf = (n: string) => `Mint${n}`.padEnd(44, 'x');
+
+function pool(mint: string, o: { liq?: string; price?: string } = {}) {
+  return {
+    id: `solana_pool${mint}`,
+    type: 'pool',
+    attributes: {
+      address: `pool${mint}`,
+      name: `${mint.slice(0, 6)} / SOL`,
+      pool_created_at: '2026-12-01T00:00:00Z',
+      base_token_price_usd: o.price ?? '1.5',
+      quote_token_price_usd: '150',
+      fdv_usd: '1000000',
+      market_cap_usd: null,
+      reserve_in_usd: o.liq ?? '50000',
+      price_change_percentage: { h24: '3.2' },
+      volume_usd: {},
+      transactions: {},
+    },
+    relationships: { base_token: { data: { id: `solana_${mint}`, type: 'token' } } },
+  };
+}
+const token = (mint: string, symbol = mint.slice(0, 5)) => ({
+  id: `solana_${mint}`,
+  type: 'token',
+  attributes: { address: mint, name: `Name ${symbol}`, symbol, image_url: 'https://img/x.png' },
+});
+const poolsRes = (mints: string[], o: { liq?: string } = {}) => ({
+  data: mints.map((m) => pool(m, o)),
+  included: mints.map((m) => token(m)),
+});
+const infoRes = (mint: string, attrs: Record<string, unknown> = {}) => ({
+  data: {
+    id: `solana_${mint}`,
+    type: 'token',
+    attributes: {
+      address: mint,
+      name: 'n',
+      symbol: 's',
+      gt_score: 80,
+      holders: { count: 1234 },
+      mint_authority: 'no',
+      freeze_authority: 'no',
+      is_honeypot: 'no',
+      ...attrs,
+    },
+  },
+});
+const holdersRes = { data: { id: 'h', type: 'h', attributes: { last_updated_at: '', holders: [] } } };
+
+type Routes = Record<string, (url: URL) => Response>;
+let routes: Routes;
+let fetchMock: ReturnType<typeof vi.fn>;
+let calls: string[];
+beforeEach(() => {
+  routes = {};
+  calls = [];
+  fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    const path = url.pathname.replace('/api/v3', '');
+    calls.push(`${path}?${url.searchParams}`);
+    for (const [pat, fn] of Object.entries(routes)) if (new RegExp(pat).test(path)) return fn(url);
+    if (/\/info$/.test(path)) return json(infoRes(path.split('/')[5]));
+    if (/\/top_holders$/.test(path)) return json(holdersRes);
+    return json({ error: 'unrouted' }, 404);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const pageCalls = (re: RegExp) => calls.filter((c) => re.test(c));
+
+describe('premiumPct', () => {
+  it('computes rounded percent premium', () => {
+    expect(premiumPct(101, 100)).toBe(1);
+    expect(premiumPct(99.5, 100)).toBe(-0.5);
+    expect(premiumPct(100.123, 100)).toBe(0.12);
+  });
+});
+
+describe('fresh deck', () => {
+  it('interleaves new+trending, dedupes by mint and excludes SOL/USDC/USDT', async () => {
+    const [a, b, c] = [mintOf('a'), mintOf('b'), mintOf('c')];
+    routes['/new_pools$'] = () => json(poolsRes([a, SOL, b]));
+    routes['/trending_pools$'] = () => json(poolsRes([USDC_MINT, b, c]));
+    const page = await buildDeck(e, 'fresh', null, DEFAULT_DEALBREAKERS);
+    expect(page.cards.map((x) => x.mint)).toEqual([a, b, c]);
+    expect(page.cards[0]).toMatchObject({ deck: 'fresh', gtScore: 80, holders: 1234, rwa: null, priceUsd: 1.5 });
+    // <20 cards, so it keeps pulling up to 3 source pages; next cursor is page 4
+    expect(page.nextCursor).toBe('4');
+  });
+
+  it('keeps the card with null fields when token info 500s', async () => {
+    const a = mintOf('a');
+    routes['/new_pools$'] = () => json(poolsRes([a]));
+    routes['/trending_pools$'] = () => json(poolsRes([]));
+    routes['/info$'] = () => json({}, 500);
+    const page = await buildDeck(e, 'fresh', null, DEFAULT_DEALBREAKERS);
+    expect(page.cards).toHaveLength(1);
+    expect(page.cards[0]).toMatchObject({ mint: a, gtScore: null, holders: null, top10Pct: null });
+  });
+
+  it('pulls extra pages when filters remove most cards, but never more than 3', async () => {
+    let n = 0;
+    const gen = () => poolsRes([mintOf(`p${n++}`), mintOf(`p${n++}`)], { liq: '100' });
+    routes['/new_pools$'] = () => json(gen());
+    routes['/trending_pools$'] = () => json({ data: [], included: [] });
+    const page = await buildDeck(e, 'fresh', null, DEFAULT_DEALBREAKERS); // min liq 10k filters all
+    expect(page.cards).toHaveLength(0);
+    expect(pageCalls(/new_pools/)).toHaveLength(3);
+    expect(page.nextCursor).toBe('4');
+  });
+
+  it('starts from the given cursor', async () => {
+    routes['/new_pools$'] = () => json(poolsRes([mintOf('a')]));
+    routes['/trending_pools$'] = () => json(poolsRes([]));
+    const page = await buildDeck(e, 'fresh', '5', DEFAULT_DEALBREAKERS);
+    expect(pageCalls(/new_pools/)[0]).toContain('page=5');
+    expect(page.nextCursor).toBe('8'); // pages 5,6,7 pulled
+  });
+});
+
+describe('ai deck', () => {
+  it('uses the ai-agent category and keeps only solana pools', async () => {
+    const a = mintOf('a');
+    routes['/onchain/categories$'] = () =>
+      json({ data: [{ id: 'meme', type: 'category', attributes: { name: 'Meme' } }, { id: 'ai-agents', type: 'category', attributes: { name: 'AI Agents' } }] });
+    routes['/categories/ai-agents/pools$'] = () => {
+      const r = poolsRes([a]);
+      r.data.push({ ...pool('0xeth'), relationships: { base_token: { data: { id: 'eth_0xeth', type: 'token' } } } });
+      return json(r);
+    };
+    const page = await buildDeck(e, 'ai', null, DEFAULT_DEALBREAKERS);
+    expect(page.cards.map((c) => c.mint)).toEqual([a]);
+    expect(page.cards[0].deck).toBe('ai');
+    expect(await e.CACHE.get('deck:ai-category')).toBe('ai-agents');
+  });
+});
+
+describe('rwa deck', () => {
+  it('maps RWAs with a Solana pool to cards with issuer + premium, issuer controls instead of red flags', async () => {
+    const m = mintOf('nvda');
+    routes['/rwas/markets$'] = () =>
+      json([
+        { id: 'nvidia', symbol: 'nvda', name: 'Nvidia', asset_type: 'stock', tokenized_market_data: { current_price: 100 } },
+        { id: 'nosol', symbol: 'x', name: 'X', asset_type: 'stock', tokenized_market_data: { current_price: 10 } },
+      ]);
+    routes['/rwas/nvidia$'] = () =>
+      json({ id: 'nvidia', tokens: [{ id: 'nvdax', symbol: 'nvdax', name: 'Nvidia xStock', platforms: { solana: m }, issuer_details: { name: 'Backed' } }] });
+    routes['/rwas/nosol$'] = () => json({ id: 'nosol', tokens: [{ id: 'xe', platforms: { ethereum: '0x1' } }] });
+    routes[`/tokens/${m}/pools$`] = () => json(poolsRes([m], { liq: '500000' }));
+    routes['/info$'] = () => json(infoRes(m, { mint_authority: 'yes', freeze_authority: 'yes' }));
+    const page = await buildDeck(e, 'rwa', null, DEFAULT_DEALBREAKERS);
+    expect(page.cards).toHaveLength(1);
+    const card = page.cards[0];
+    expect(card.rwa).toEqual({ issuer: 'Backed', referencePriceUsd: 100, premiumPct: -98.5 });
+    expect(card.flags.map((f) => f.id)).toContain('issuer_controls');
+    expect(card.flags.map((f) => f.id)).not.toContain('mint_authority');
+    expect(card.flags.map((f) => f.id)).not.toContain('freeze_authority');
+    expect(page.nextCursor).toBeNull();
+  });
+});
+
+describe('GET /deck', () => {
+  const b64url = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const get = async (qs: string, auth = true) =>
+    app.request(`/deck?${qs}`, { headers: auth ? { authorization: `Bearer ${await signJwt(e, 'WalletXYZ')}` } : {} }, e);
+
+  it('401 without a token', async () => {
+    expect((await get('deck=fresh', false)).status).toBe(401);
+  });
+
+  it('400 on bad deck, cursor or filters', async () => {
+    expect((await get('deck=nope')).status).toBe(400);
+    expect((await get('deck=fresh&cursor=abc')).status).toBe(400);
+    expect((await get('deck=fresh&filters=%25%25')).status).toBe(400);
+    expect((await get(`deck=fresh&filters=${b64url({ minLiquidityUsd: 'lots' })}`)).status).toBe(400);
+  });
+
+  it('returns a DeckPage, applies decoded filters, and caches 60s', async () => {
+    routes['/new_pools$'] = () => json(poolsRes([mintOf('a')], { liq: '50000' }));
+    routes['/trending_pools$'] = () => json(poolsRes([]));
+    const filters: Dealbreakers = { ...DEFAULT_DEALBREAKERS, minLiquidityUsd: 100000 };
+    const strict = (await (await get(`deck=fresh&filters=${b64url(filters)}`)).json()) as DeckPage;
+    expect(strict.cards).toHaveLength(0);
+    const res = await get('deck=fresh');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as DeckPage;
+    expect(body.cards).toHaveLength(1);
+    const before = fetchMock.mock.calls.length;
+    const again = (await (await get('deck=fresh')).json()) as DeckPage;
+    expect(again).toEqual(body);
+    expect(fetchMock.mock.calls.length).toBe(before);
+  });
+});
