@@ -10,3 +10,4 @@ program/target
 .expo
 dist
 *.apk
+.wrangler

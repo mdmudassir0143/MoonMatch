@@ -1,0 +1,23 @@
+name = "moonmatch-worker"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Placeholder ids for local/test; real ids are set at deploy time (Task 14).
+[[d1_databases]]
+binding = "DB"
+database_name = "moonmatch"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "00000000000000000000000000000000"
+
+[triggers]
+crons = ["*/2 * * * *"]
+
+[vars]
+DEVNET_RPC_URL = "https://api.devnet.solana.com"
+MAINNET_RPC_URL = "https://api.mainnet-beta.solana.com"
+JUPITER_API_URL = "https://api.jup.ag"
