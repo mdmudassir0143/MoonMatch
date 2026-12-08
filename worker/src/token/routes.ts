@@ -5,7 +5,7 @@ import { poolOhlcv, tokenPools, tokenTrades, topHolders, topTraders } from '../c
 import type { OhlcvTimeframe } from '../coingecko/types';
 import { enrich } from '../deck/build';
 import { parsePools } from '../deck/sources';
-import type { AppEnv } from '../env';
+import type { AppEnv, Env } from '../env';
 import { smartMoneyVerdict, type SmartMoney } from './smartMoney';
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -29,7 +29,7 @@ tokenRoutes.onError((err, c) => {
 });
 
 /** Read-through KV cache. `compute` returns null to signal "do not cache" (e.g. degraded). */
-async function cached<T>(
+export async function cached<T>(
   kv: KVNamespace,
   key: string,
   ttl: number,
@@ -111,11 +111,10 @@ tokenRoutes.get('/:mint/trades', async (c) => {
   return c.json(body);
 });
 
-tokenRoutes.get('/:mint/smart-money', async (c) => {
-  const mint = c.req.param('mint');
-  const body = await cached<SmartMoney>(c.env.CACHE, `token:smart:${mint}`, TTL.smartMoney, async () => {
-    const res = await topTraders(c.env, mint);
+export const getSmartMoney = (env: Env, mint: string) =>
+  cached<SmartMoney>(env.CACHE, `token:smart:${mint}`, TTL.smartMoney, async () => {
+    const res = await topTraders(env, mint);
     return { value: smartMoneyVerdict(res.data.attributes.traders ?? []), cache: true };
   });
-  return c.json(body);
-});
+
+tokenRoutes.get('/:mint/smart-money', async (c) => c.json(await getSmartMoney(c.env, c.req.param('mint'))));

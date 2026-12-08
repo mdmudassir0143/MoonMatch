@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { requireAuth } from './auth/middleware';
 import { authRoutes } from './auth/routes';
+import { chatRoutes } from './chat/routes';
 import { deckRoutes } from './deck/routes';
 import type { AppEnv, Env } from './env';
 import { matchRoutes } from './matches/routes';
@@ -16,6 +17,7 @@ app.route('/auth', authRoutes);
 app.use('/deck', requireAuth);
 app.route('/deck', deckRoutes);
 app.use('/token/*', requireAuth);
+app.route('/token', chatRoutes);
 app.route('/token', tokenRoutes);
 
 app.use('/swipes', requireAuth);
