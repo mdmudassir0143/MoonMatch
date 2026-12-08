@@ -65,6 +65,17 @@ describe('wallet backend selection', () => {
     expect((await getWalletBackend(cfg)).kind).toBe('mwa')
   })
 
+  it('Seeker Connect taking too long to answer counts as not a Seeker', async () => {
+    m.availability.mockImplementation(() => new Promise(() => {}))
+    const picked = await selectWalletBackend(cfg, { seeker: seekerBackend, mwa: mwaBackend }, 20)
+    expect(picked.kind).toBe('mwa')
+  })
+
+  it('the default availability timeout is 3 s', async () => {
+    const { AVAILABILITY_TIMEOUT_MS } = await import('../src/wallet/backend')
+    expect(AVAILABILITY_TIMEOUT_MS).toBe(3000)
+  })
+
   it('asks the device once per run', async () => {
     m.availability.mockResolvedValue('certified')
     await getWalletBackend(cfg)
@@ -97,6 +108,27 @@ describe('withWallet routes to the active backend on the explicit chain', () => 
     expect(out).toBe('done')
     expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:devnet' })
     expect(m.connect).not.toHaveBeenCalled()
+  })
+
+  it('non-Seeker: signs only with the signed-in account', async () => {
+    m.availability.mockResolvedValue('other')
+    const wallet = {
+      authorize: vi.fn(async () => ({
+        accounts: [{ address: 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=' }],
+        auth_token: 't',
+        wallet_uri_base: 'x',
+      })),
+    }
+    m.transact.mockImplementation(async (cb: (w: unknown) => unknown) => cb(wallet))
+    const fn = vi.fn(async () => 'done')
+    await expect(
+      withWallet(
+        { identity, account: { address: '11111111111111111111111111111112' as never, label: 'x' } },
+        'devnet',
+        fn,
+      ),
+    ).rejects.toThrow('Switch back to the wallet you signed in with.')
+    expect(fn).not.toHaveBeenCalled()
   })
 
   it('non-Seeker: no wallet installed surfaces the install hint', async () => {

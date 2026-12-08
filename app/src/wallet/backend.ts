@@ -17,6 +17,8 @@ export type WalletBackendKind = 'seeker' | 'mwa'
 export interface WalletConfig {
   chain: string
   identity: DappIdentity
+  /** Base58 account the session must sign with (the signed-in wallet); MWA refuses a different one. */
+  expectedAddress?: string
 }
 
 /** The held authorization; `address` is base58. Seeker Connect's `StoredAuthorization` satisfies this. */
@@ -88,20 +90,35 @@ export const seekerBackend: WalletBackend = {
   },
 }
 
+/** Seeker Connect answering slower than this means "not a Seeker": use MWA rather than hang the wallet. */
+export const AVAILABILITY_TIMEOUT_MS = 3000
+
 /**
  * Picks the backend once per app run: `certified` (the device's own Seeker wallet) keeps Seeker Connect, anything
- * else (`other`, `none`, or Seeker Connect failing to answer) uses standard Mobile Wallet Adapter.
+ * else (`other`, `none`, or Seeker Connect failing or taking over 3 s to answer) uses standard Mobile Wallet Adapter.
  */
 export async function selectWalletBackend(
   cfg: WalletConfig,
   backends: { seeker: WalletBackend; mwa: WalletBackend },
+  timeoutMs = AVAILABILITY_TIMEOUT_MS,
 ): Promise<WalletBackend> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), timeoutMs)
+  })
   try {
-    await SeekerConnect.configure({ chain: cfg.chain, identity: cfg.identity })
-    const availability = await SeekerConnect.walletAvailability()
+    const availability = await Promise.race([
+      (async () => {
+        await SeekerConnect.configure({ chain: cfg.chain, identity: cfg.identity })
+        return SeekerConnect.walletAvailability()
+      })(),
+      timeout,
+    ])
     return availability === 'certified' ? backends.seeker : backends.mwa
   } catch {
     return backends.mwa
+  } finally {
+    clearTimeout(timer)
   }
 }
 

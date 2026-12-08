@@ -55,4 +55,11 @@ describe('signIn fallback', () => {
     })
     await expect(signIn(wallet, api())).rejects.toBeInstanceOf(WalletRejectedError)
   })
+
+  it('an unknown wallet failure reaches the welcome toast as friendly copy', async () => {
+    const wallet = fakeWallet({ signIn: vi.fn().mockRejectedValue(new Error('JNI exploded 0x2a')) })
+    const err = await signIn(wallet, api()).catch((e: Error) => e)
+    expect(err).toBeInstanceOf(WalletUnavailableError)
+    expect((err as Error).message).toBe("Couldn't reach your wallet. Try again.")
+  })
 })

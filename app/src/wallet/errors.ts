@@ -20,3 +20,9 @@ export class SignInUnsupportedError extends Error {
 
 /** Toast copy when no Mobile Wallet Adapter wallet is installed on the phone. */
 export const NO_WALLET_MESSAGE = 'No Solana wallet found. Install Phantom, Solflare or another Solana wallet.'
+
+/** The wallet chosen for signing holds a different account than the one signed in. */
+export const SWITCH_BACK_MESSAGE = 'Switch back to the wallet you signed in with.'
+
+/** Any wallet failure we have no better words for; the raw error only goes to the log. */
+export const WALLET_UNREACHABLE_MESSAGE = "Couldn't reach your wallet. Try again."

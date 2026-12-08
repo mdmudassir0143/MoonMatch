@@ -13,12 +13,13 @@ export type SeekerClient = WalletSession
  * cached auth_token for that chain (no prompt) and only authorizes afresh when none exists.
  */
 export async function withWallet<T>(
-  wallet: Pick<SeekerWalletContextValue, 'identity'>,
+  wallet: Pick<SeekerWalletContextValue, 'identity'> & Partial<Pick<SeekerWalletContextValue, 'account'>>,
   network: Network,
   fn: (client: SeekerClient) => Promise<T>,
 ): Promise<T> {
   try {
-    const cfg = { chain: `solana:${network}`, identity: wallet.identity }
+    // The signed-in account: MWA refuses to sign with a different wallet (Seeker Connect ignores it).
+    const cfg = { chain: `solana:${network}`, identity: wallet.identity, expectedAddress: wallet.account?.address }
     return await (await getWalletBackend(cfg)).session(cfg, fn)
   } catch (err) {
     throw mapWalletError(err)

@@ -240,25 +240,120 @@ describe('MWA explicit-chain signing', () => {
 })
 
 describe('MWA disconnect', () => {
-  it('deauthorizes every cached token and forgets them', async () => {
+  it('stays local: forgets every chain token and never launches the wallet', async () => {
     await backend.connect(devnet)
     await backend.connect(mainnet)
+    transact.mockClear()
     await backend.disconnect(devnet)
-    expect(wallet.deauthorize).toHaveBeenCalledWith({ auth_token: TOKEN })
+    expect(transact).not.toHaveBeenCalled()
+    expect(wallet.deauthorize).not.toHaveBeenCalled()
     expect(store.data.size).toBe(0)
     expect(await backend.restore(devnet)).toBeNull()
-  })
-
-  it('forgets the token even when the wallet cannot be reached', async () => {
-    await backend.connect(devnet)
-    transact.mockRejectedValueOnce(adapterError('ERROR_WALLET_NOT_FOUND'))
-    await expect(backend.disconnect(devnet)).resolves.toBeUndefined()
-    expect(store.data.size).toBe(0)
+    expect(await backend.restore(mainnet)).toBeNull()
   })
 
   it('does not launch the wallet when nothing is cached', async () => {
     await backend.disconnect(devnet)
     expect(transact).not.toHaveBeenCalled()
+  })
+})
+
+describe('MWA rejected tokens never wedge a session', () => {
+  it.each([-2, -32602])(
+    'reauthorize failing with protocol code %i drops the token and authorizes afresh',
+    async (code) => {
+      await backend.connect(devnet)
+      wallet.authorize.mockClear()
+      wallet.authorize.mockRejectedValueOnce(protocolError(code))
+      await backend.signAndSendTransactions(devnet, [txBytes])
+      expect(wallet.authorize.mock.calls.map((c) => c[0])).toEqual([
+        { identity, chain: 'solana:devnet', auth_token: TOKEN },
+        { identity, chain: 'solana:devnet' },
+      ])
+      expect(wallet.signAndSendTransactions).toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['a declined request (-3)', protocolError(-3), WalletRejectedError],
+    ['a transport error', adapterError('ERROR_SESSION_CLOSED'), WalletUnavailableError],
+  ])('%s during reauthorize clears the token before rethrowing', async (_l, err, type) => {
+    await backend.connect(devnet)
+    wallet.authorize.mockClear()
+    wallet.authorize.mockRejectedValueOnce(err)
+    await expect(backend.connect(devnet)).rejects.toBeInstanceOf(type)
+    expect(wallet.authorize).toHaveBeenCalledTimes(1)
+    expect(store.data.has('solana:devnet')).toBe(false)
+  })
+})
+
+describe('MWA pins the signing wallet', () => {
+  const OTHER = new Uint8Array(32).fill(8)
+  const authorizedAs = (pubkey: Uint8Array, wallet_uri_base = 'https://fakewallet.example') =>
+    ({ accounts: [{ address: Base64.fromUint8Array(pubkey) }], auth_token: TOKEN, wallet_uri_base }) as never
+
+  it('targets the cached wallet base URI (https only) instead of the chooser', async () => {
+    await backend.connect(devnet)
+    expect(transact.mock.calls[0][1]).toBeUndefined()
+    await backend.signAndSendTransactions(devnet, [txBytes])
+    expect(transact.mock.calls[1][1]).toEqual({ baseUri: 'https://fakewallet.example' })
+    // A first mainnet session reuses the wallet signed in on devnet.
+    await backend.signAndSendTransactions(mainnet, [txBytes])
+    expect(transact.mock.calls[2][1]).toEqual({ baseUri: 'https://fakewallet.example' })
+  })
+
+  it('a non-https base URI is ignored', async () => {
+    wallet.authorize.mockResolvedValueOnce(authorizedAs(PUBKEY, 'fakewallet://x'))
+    await backend.connect(devnet)
+    await backend.signAndSendTransactions(devnet, [txBytes])
+    expect(transact.mock.calls[1][1]).toBeUndefined()
+  })
+
+  it('a pinned wallet that is gone falls back to the chooser', async () => {
+    await backend.connect(devnet)
+    transact.mockRejectedValueOnce(adapterError('ERROR_WALLET_NOT_FOUND'))
+    await backend.signAndSendTransactions(devnet, [txBytes])
+    expect(transact.mock.calls.slice(1).map((c) => c[1])).toEqual([
+      { baseUri: 'https://fakewallet.example' },
+      undefined,
+    ])
+    expect(wallet.signAndSendTransactions).toHaveBeenCalledTimes(1)
+  })
+
+  it('a different account than the signed-in one is refused and not stored', async () => {
+    await backend.connect(devnet)
+    wallet.authorize.mockResolvedValueOnce(authorizedAs(OTHER))
+    await expect(backend.signAndSendTransactions(mainnet, [txBytes])).rejects.toThrow(
+      'Switch back to the wallet you signed in with.',
+    )
+    expect(wallet.signAndSendTransactions).not.toHaveBeenCalled()
+    expect(store.data.has('solana:mainnet')).toBe(false)
+  })
+
+  it('honours an explicit expected address (the signed-in wallet)', async () => {
+    await expect(
+      backend.signAndSendTransactions({ ...devnet, expectedAddress: getBase58Decoder().decode(OTHER) }, [txBytes]),
+    ).rejects.toThrow('Switch back to the wallet you signed in with.')
+    await expect(
+      backend.signAndSendTransactions({ ...devnet, expectedAddress: ADDRESS }, [txBytes]),
+    ).resolves.toHaveLength(1)
+  })
+})
+
+describe('MWA session end failures', () => {
+  it('a transaction that was sent is returned even if closing the session fails (no double buy)', async () => {
+    transact.mockImplementationOnce(async (cb: (w: unknown) => Promise<unknown>) => {
+      await cb(wallet)
+      throw adapterError('Failed to end session')
+    })
+    await expect(backend.signAndSendTransactions(mainnet, [txBytes])).resolves.toEqual([new Uint8Array(64).fill(5)])
+    expect(wallet.signAndSendTransactions).toHaveBeenCalledTimes(1)
+    expect(transact).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failure before the request finished still surfaces', async () => {
+    wallet.signAndSendTransactions.mockRejectedValueOnce(protocolError(-4, 'not submitted'))
+    await expect(backend.signAndSendTransactions(mainnet, [txBytes])).rejects.toBeInstanceOf(WalletUnavailableError)
   })
 })
 
@@ -274,6 +369,15 @@ describe('mapMwaError', () => {
     [new Error('boom'), WalletUnavailableError],
   ])('%s', (err, type) => {
     expect(mapMwaError(err)).toBeInstanceOf(type)
+  })
+
+  it('unknown failures get friendly copy; the raw text only goes to the log', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const mapped = mapMwaError(adapterError('ERROR_SESSION_TIMEOUT', 'socket blew up at 0x1f'))
+    expect(mapped).toBeInstanceOf(WalletUnavailableError)
+    expect(mapped.message).toBe("Couldn't reach your wallet. Try again.")
+    expect(JSON.stringify(warn.mock.calls)).toContain('socket blew up at 0x1f')
+    warn.mockRestore()
   })
 
   it('no wallet installed gets the install hint as the toast text', () => {

@@ -10,7 +10,14 @@ import type {
   WalletSignInPayload,
   WalletSignInResult,
 } from './backend'
-import { NO_WALLET_MESSAGE, SignInUnsupportedError, WalletRejectedError, WalletUnavailableError } from './errors'
+import {
+  NO_WALLET_MESSAGE,
+  SignInUnsupportedError,
+  SWITCH_BACK_MESSAGE,
+  WALLET_UNREACHABLE_MESSAGE,
+  WalletRejectedError,
+  WalletUnavailableError,
+} from './errors'
 
 /**
  * Standard Mobile Wallet Adapter backend for phones that are not a Seeker. `transact()` fires the MWA association
@@ -34,7 +41,10 @@ export interface MwaTokenStore {
   clear(chain: string): Promise<void>
 }
 
-export type MwaTransact = <T>(callback: (wallet: KitMobileWallet) => Promise<T>) => Promise<T>
+export type MwaTransact = <T>(
+  callback: (wallet: KitMobileWallet) => Promise<T>,
+  config?: { baseUri?: string },
+) => Promise<T>
 
 // MWA protocol error codes (SolanaMobileWalletAdapterProtocolErrorCode).
 const ERROR_AUTHORIZATION_FAILED = -1
@@ -58,9 +68,15 @@ function protocolCode(err: unknown): number | null {
   return e && typeof e.code === 'number' ? e.code : null
 }
 
+/** Raw wallet text goes to the log only; users get friendly copy. Never pass auth tokens here. */
+function logRaw(err: unknown) {
+  console.warn('[wallet] MWA error:', message(err))
+}
+
 /**
  * MWA errors to the app's two wallet errors. Declined / cancelled (wallet said no, or the user backed out of the
- * chooser) is a rejection; everything else (no wallet installed, association or session failure) is unavailable.
+ * chooser) is a rejection; no wallet installed gets the install hint; anything else (association or session
+ * failure, unknown errors) is unavailable with "Couldn't reach your wallet. Try again."
  */
 export function mapMwaError(err: unknown): Error {
   if (
@@ -72,9 +88,9 @@ export function mapMwaError(err: unknown): Error {
   }
   const code = protocolCode(err)
   if (code !== null) {
-    return code === ERROR_AUTHORIZATION_FAILED || code === ERROR_NOT_SIGNED
-      ? new WalletRejectedError(message(err))
-      : new WalletUnavailableError(message(err))
+    if (code === ERROR_AUTHORIZATION_FAILED || code === ERROR_NOT_SIGNED) return new WalletRejectedError(message(err))
+    logRaw(err)
+    return new WalletUnavailableError(WALLET_UNREACHABLE_MESSAGE)
   }
   const textCode = (err as MaybeMwaError)?.code
   if (typeof textCode === 'string') {
@@ -84,7 +100,8 @@ export function mapMwaError(err: unknown): Error {
       return new WalletRejectedError(message(err))
     }
   }
-  return new WalletUnavailableError(message(err))
+  logRaw(err)
+  return new WalletUnavailableError(WALLET_UNREACHABLE_MESSAGE)
 }
 
 const b58 = { encode: getBase58Encoder(), decode: getBase58Decoder() }
@@ -135,14 +152,65 @@ function toAuthorization(auth: StoredMwaAuth): WalletAuthorization {
 /** MWA wants a `namespace:reference` chain id; the app only ever passes `solana:devnet` / `solana:mainnet`. */
 const chainId = (cfg: WalletConfig) => cfg.chain as `${string}:${string}`
 
+/** Only a wallet's https base URI is safe to target directly; anything else goes through the chooser. */
+function httpsUri(uri: string | undefined) {
+  return uri && /^https:\/\//i.test(uri) ? uri : undefined
+}
+
 /** Host of the identity URI: the SIWS domain default, like Seeker Connect. */
 function hostOf(uri: string) {
   return uri.replace(/^[a-z]+:\/\//i, '').split('/')[0]
 }
 
 export function createMwaBackend({ transact, store }: { transact: MwaTransact; store: MwaTokenStore }): WalletBackend {
-  /** Reauthorizes with the cached token (no prompt); a stale or foreign token falls back to a fresh authorize. */
-  async function authorize(wallet: KitMobileWallet, cfg: WalletConfig): Promise<StoredMwaAuth> {
+  /** The signing wallet: the chain's cached authorization, else any other chain's (the wallet signed in with). */
+  async function pinned(cfg: WalletConfig): Promise<{ baseUri?: string; expected?: string }> {
+    for (const chain of [cfg.chain, ...KNOWN_CHAINS]) {
+      const cached = await store.get(chain)
+      if (cached) {
+        return {
+          baseUri: httpsUri(cached.walletUriBase),
+          expected: cfg.expectedAddress ?? cached.accounts[0]?.address,
+        }
+      }
+    }
+    return { expected: cfg.expectedAddress }
+  }
+
+  /**
+   * Runs `callback` in one wallet session, targeting the pinned wallet's base URI when known (no chooser on every
+   * like). A pinned wallet that is gone falls back to the chooser. If the callback finished but closing the session
+   * failed, its result still counts: the request (maybe a sent transaction) already happened, and a retry could
+   * buy twice.
+   */
+  async function run<T>(callback: (wallet: KitMobileWallet) => Promise<T>, baseUri?: string): Promise<T> {
+    let done = false
+    let value: T
+    const wrapped = async (wallet: KitMobileWallet) => {
+      value = await callback(wallet)
+      done = true
+      return value
+    }
+    try {
+      try {
+        return await transact(wrapped, baseUri ? { baseUri } : undefined)
+      } catch (err) {
+        if (!baseUri || done || (err as MaybeMwaError)?.code !== ERROR_WALLET_NOT_FOUND) throw err
+        return await transact(wrapped)
+      }
+    } catch (err) {
+      if (done) return value!
+      throw err
+    }
+  }
+
+  /**
+   * Reauthorizes with the cached token (no prompt). A token the wallet refuses with a protocol error (stale, foreign,
+   * or not understood) is dropped and a fresh authorize follows in the same session; on any other failure the token
+   * is dropped before rethrowing, so a bad token never wedges later sessions. With `expected`, an account other than
+   * the signed-in one is refused and not stored.
+   */
+  async function authorize(wallet: KitMobileWallet, cfg: WalletConfig, expected?: string): Promise<StoredMwaAuth> {
     const cached = await store.get(cfg.chain)
     if (cached) {
       try {
@@ -151,16 +219,23 @@ export function createMwaBackend({ transact, store }: { transact: MwaTransact; s
           chain: chainId(cfg),
           auth_token: cached.authToken,
         })
-        const next = toStored(result, cfg.chain)
-        await store.set(cfg.chain, next)
-        return next
+        return await keep(result, cfg, expected)
       } catch (err) {
-        if (protocolCode(err) !== ERROR_AUTHORIZATION_FAILED) throw err
         await store.clear(cfg.chain)
+        if (err instanceof WalletUnavailableError) throw err
+        const code = protocolCode(err)
+        if (code === null || code === ERROR_NOT_SIGNED || code === ERROR_NOT_SUBMITTED) throw err
       }
     }
     const result = await wallet.authorize({ identity: cfg.identity, chain: chainId(cfg) })
+    return keep(result, cfg, expected)
+  }
+
+  async function keep(result: AuthorizationResult, cfg: WalletConfig, expected?: string) {
     const next = toStored(result, cfg.chain)
+    if (expected && !next.accounts.some((a) => a.address === expected)) {
+      throw new WalletUnavailableError(SWITCH_BACK_MESSAGE)
+    }
     await store.set(cfg.chain, next)
     return next
   }
@@ -180,10 +255,11 @@ export function createMwaBackend({ transact, store }: { transact: MwaTransact; s
 
   async function session<T>(cfg: WalletConfig, fn: (session: WalletSession) => Promise<T>): Promise<T> {
     try {
-      return await transact(async (wallet) => {
-        await authorize(wallet, cfg)
+      const { baseUri, expected } = await pinned(cfg)
+      return await run(async (wallet) => {
+        await authorize(wallet, cfg, expected)
         return fn(sessionFor(wallet))
-      })
+      }, baseUri)
     } catch (err) {
       throw mapMwaError(err)
     }
@@ -197,7 +273,8 @@ export function createMwaBackend({ transact, store }: { transact: MwaTransact; s
     },
     async connect(cfg) {
       try {
-        return toAuthorization(await transact((wallet) => authorize(wallet, cfg)))
+        const { baseUri } = await pinned(cfg)
+        return toAuthorization(await run((wallet) => authorize(wallet, cfg), baseUri))
       } catch (err) {
         throw mapMwaError(err)
       }
@@ -205,7 +282,7 @@ export function createMwaBackend({ transact, store }: { transact: MwaTransact; s
     async signIn(cfg, payload: WalletSignInPayload = {}): Promise<WalletSignInResult> {
       const signInPayload = { domain: hostOf(cfg.identity.uri), ...payload }
       try {
-        return await transact(async (wallet) => {
+        return await run(async (wallet) => {
           const result = await wallet.authorize({
             identity: cfg.identity,
             chain: chainId(cfg),
@@ -246,28 +323,16 @@ export function createMwaBackend({ transact, store }: { transact: MwaTransact; s
       return session(cfg, (s) => s.signAndSendTransactions(payloads))
     },
     async disconnect(cfg) {
-      // Logout forgets every chain's token (Practice and Real), so the next wallet starts clean.
-      const chains = [...new Set([cfg.chain, ...KNOWN_CHAINS])]
-      const tokens: string[] = []
-      for (const chain of chains) {
-        const cached = await store.get(chain)
-        await store.clear(chain)
-        if (cached && !tokens.includes(cached.authToken)) tokens.push(cached.authToken)
-      }
-      if (tokens.length === 0) return
-      try {
-        await transact(async (wallet) => {
-          for (const auth_token of tokens) await wallet.deauthorize({ auth_token })
-        })
-      } catch {
-        // Best effort: the tokens are already forgotten locally, so the next connect authorizes afresh.
-      }
+      // Logout stays local: forget every chain's token (Practice and Real) without launching the wallet, so the
+      // next connect authorizes afresh.
+      for (const chain of new Set([cfg.chain, ...KNOWN_CHAINS])) await store.clear(chain)
     },
     session,
   }
 }
 
 export const mwaBackend = createMwaBackend({
-  transact: <T>(callback: (wallet: KitMobileWallet) => Promise<T>) => kitTransact(callback) as Promise<T>,
+  transact: <T>(callback: (wallet: KitMobileWallet) => Promise<T>, config?: { baseUri?: string }) =>
+    kitTransact(callback, config) as Promise<T>,
   store: secureTokenStore,
 })
