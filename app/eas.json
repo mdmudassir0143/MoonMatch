@@ -16,7 +16,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "REPLACE_WITH_WORKER_URL"
+        "EXPO_PUBLIC_API_URL": "https://moonmatch-worker.sid31791.workers.dev"
       }
     },
     "production": {
@@ -24,7 +24,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "REPLACE_WITH_WORKER_URL"
+        "EXPO_PUBLIC_API_URL": "https://moonmatch-worker.sid31791.workers.dev"
       }
     }
   }
