@@ -14,7 +14,10 @@ export interface DataPack {
   poolAgeHours: number | null;
   holders: number | null;
   top10Pct: number | null;
+  /** Labels of red-tone flags only. */
   flags: string[];
+  /** Labels of green and info flags. */
+  otherSignals: string[];
   smartMoney: string;
   trades24h: { buys: number; sells: number; buyUsd: number; sellUsd: number };
   rwa: { issuer: string; referencePriceUsd: number; premiumPct: number } | null;
@@ -66,7 +69,8 @@ export async function buildDataPack(env: Env, mint: string): Promise<DataPack> {
       poolAgeHours: Number.isFinite(created) ? Math.max(0, Math.round((Date.now() - created) / 3600e3)) : null,
       holders: card.holders,
       top10Pct: card.top10Pct,
-      flags: card.flags.map((f) => f.label),
+      flags: card.flags.filter((f) => f.tone === 'red').map((f) => f.label),
+      otherSignals: card.flags.filter((f) => f.tone !== 'red').map((f) => f.label),
       smartMoney: smart?.label ?? 'unknown',
       trades24h: t,
       rwa: card.rwa,
