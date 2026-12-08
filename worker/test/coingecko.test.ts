@@ -75,6 +75,39 @@ describe('cgFetch', () => {
   });
 });
 
+describe('long keys and batching', () => {
+  it('hashes the KV key when the plain key is too long and still caches', async () => {
+    const mints = Array.from({ length: 15 }, (_, i) => `${i}`.padStart(44, 'M'));
+    fetchMock.mockResolvedValue(
+      json({ data: { attributes: { token_prices: Object.fromEntries(mints.map((m) => [m, '1'])) } } }),
+    );
+    expect(Object.keys(await tokenPrices(e, mints))).toHaveLength(15);
+    await tokenPrices(e, mints);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const keys = (await e.CACHE.list({ prefix: 'cg:/onchain/simple' })).keys;
+    expect(keys).toHaveLength(0);
+    const hashed = (await e.CACHE.list({ prefix: 'cg:' })).keys.filter((k) => /^cg:[0-9a-f]{64}$/.test(k.name));
+    expect(hashed.length).toBeGreaterThan(0);
+  });
+
+  it('a KV put failure does not discard a fresh body', async () => {
+    fetchMock.mockResolvedValueOnce(json({ ok: 1 }));
+    const broken = { ...e, CACHE: { get: async () => null, put: async () => { throw new Error('kv'); } } } as unknown as Env;
+    expect(await cgFetch(broken, '/pp', {}, 10)).toEqual({ ok: 1 });
+  });
+
+  it('splits more than 100 mints into multiple upstream calls and merges', async () => {
+    const mints = Array.from({ length: 150 }, (_, i) => `mint${i}`);
+    fetchMock.mockImplementation(async (url: string) => {
+      const addrs = decodeURIComponent(String(url).split('token_price/')[1]).split(',');
+      return json({ data: { attributes: { token_prices: Object.fromEntries(addrs.map((a) => [a, '2'])) } } });
+    });
+    const out = await tokenPrices(e, mints);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(Object.keys(out)).toHaveLength(150);
+  });
+});
+
 describe('endpoints', () => {
   it('newPools hits the solana new_pools path', async () => {
     fetchMock.mockResolvedValueOnce(json({ data: [] }));

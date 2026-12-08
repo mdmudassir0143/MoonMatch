@@ -67,15 +67,23 @@ export const topTraders = (env: Env, mint: string) =>
   );
 
 // https://docs.coingecko.com/reference/onchain-simple-price (batched, comma-separated addresses)
+// Docs: up to 100 addresses per request (Analyst plan or above).
+const PRICE_BATCH = 100;
 export async function tokenPrices(env: Env, mints: string[]): Promise<Record<string, string>> {
-  if (mints.length === 0) return {};
-  const res = await cgFetch<TokenPricesResponse>(
-    env,
-    `/onchain/simple/networks/${NET}/token_price/${mints.join(',')}`,
-    {},
-    TTL.prices,
+  const unique = [...new Set(mints)];
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += PRICE_BATCH) chunks.push(unique.slice(i, i + PRICE_BATCH));
+  const results = await Promise.all(
+    chunks.map((chunk) =>
+      cgFetch<TokenPricesResponse>(
+        env,
+        `/onchain/simple/networks/${NET}/token_price/${chunk.join(',')}`,
+        {},
+        TTL.prices,
+      ),
+    ),
   );
-  return res.data.attributes.token_prices ?? {};
+  return Object.assign({}, ...results.map((r) => r.data.attributes.token_prices ?? {}));
 }
 
 // https://docs.coingecko.com/reference/categories-list

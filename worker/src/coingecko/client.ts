@@ -14,12 +14,19 @@ interface CacheEntry<T> {
   body: T;
 }
 
-function cacheKey(path: string, query: Record<string, string>): string {
+// KV rejects keys over 512 bytes; hash anything longer than this.
+const MAX_PLAIN_KEY_BYTES = 400;
+
+async function cacheKey(path: string, query: Record<string, string>): Promise<string> {
   const sorted = Object.keys(query)
     .sort()
     .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`)
     .join('&');
-  return `cg:${path}?${sorted}`;
+  const plain = `${path}?${sorted}`;
+  if (new TextEncoder().encode(`cg:${plain}`).length <= MAX_PLAIN_KEY_BYTES) return `cg:${plain}`;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain));
+  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `cg:${hex}`;
 }
 
 /**
@@ -32,7 +39,7 @@ export async function cgFetch<T>(
   query: Record<string, string>,
   ttlSec: number,
 ): Promise<T> {
-  const key = cacheKey(path, query);
+  const key = await cacheKey(path, query);
   const raw = await env.CACHE.get(key);
   let cached: CacheEntry<T> | null = null;
   if (raw) {
@@ -56,10 +63,14 @@ export async function cgFetch<T>(
     if (res.ok) {
       const body = (await res.json()) as T;
       const entry: CacheEntry<T> = { at: Date.now(), body };
-      // Keep entries well past TTL so they can serve as stale fallback.
-      await env.CACHE.put(key, JSON.stringify(entry), {
-        expirationTtl: Math.max(ttlSec * 10, 86_400),
-      });
+      try {
+        // Keep entries well past TTL so they can serve as stale fallback.
+        await env.CACHE.put(key, JSON.stringify(entry), {
+          expirationTtl: Math.max(ttlSec * 10, 86_400),
+        });
+      } catch {
+        // A cache write failure must never discard a good fresh body.
+      }
       return body;
     }
   } catch {
