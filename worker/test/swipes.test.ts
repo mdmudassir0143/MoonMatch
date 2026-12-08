@@ -1,5 +1,4 @@
 import { env } from 'cloudflare:test';
-import { MOONMATCH_PROGRAM_ID } from '@moonmatch/shared';
 import bs58 from 'bs58';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -12,7 +11,6 @@ import devnetTx from './fixtures/tx-devnet-like.json';
 import mainnetTx from './fixtures/tx-mainnet-swap.json';
 
 const e = env as unknown as Env;
-const W = 'LikeWallet11111111111111111111111111111111';
 const SW = 'SwapWallet11111111111111111111111111111111';
 const MINT = 'MintLike1111111111111111111111111111111111';
 const BUY_MINT = 'MintBuy1111111111111111111111111111111111111';
@@ -26,10 +24,12 @@ function likeData(user: string, mint: string, kind: number) {
   d[72] = kind;
   return d;
 }
-// bs58.decode of these placeholder strings may not be 32 bytes; build wallets/mints from real 32-byte keys instead.
 const key = (n: number) => bs58.encode(new Uint8Array(32).fill(n));
 const KW = key(7);
 const KM = key(9);
+const PDA = key(11);
+const nowSec = () => Math.floor(Date.now() / 1000);
+const freshMainnet = (over: any = {}) => ({ ...(mainnetTx as any), blockTime: nowSec(), ...over });
 
 interface Opts {
   like?: Uint8Array | null;
@@ -38,10 +38,13 @@ interface Opts {
 }
 function chain(o: Opts = {}): SwipeChain {
   return {
-    getLikeAccount: async () => (o.like === undefined ? likeData(KW, KM, 0) : o.like),
+    getLikeAccount: async () => {
+      const data = o.like === undefined ? likeData(KW, KM, 0) : o.like;
+      return data ? { pda: PDA, data } : null;
+    },
     getDevnetTx: async () =>
-      o.dtx === null ? null : { ...(devnetTx as DevnetTx), signers: [KW], ...(o.dtx ?? {}) },
-    getMainnetTx: async () => (o.mtx === undefined ? (mainnetTx as unknown as ParsedTx) : (o.mtx as ParsedTx | null)),
+      o.dtx === null ? null : { ...(devnetTx as DevnetTx), signers: [KW], accountKeys: [KW, PDA], blockTime: nowSec(), ...(o.dtx ?? {}) },
+    getMainnetTx: async () => (o.mtx === undefined ? (freshMainnet() as ParsedTx) : (o.mtx as ParsedTx | null)),
   };
 }
 function build(o: Opts = {}, extra: Parameters<typeof makeSwipeRoutes>[0] = {}) {
@@ -83,7 +86,7 @@ describe('POST /swipes devnet', () => {
     expect(j.recorded).toBe(true);
     expect(j.match).toMatchObject({ mint: KM, symbol: 'MOON', imageUrl: 'http://img', entryPriceUsd: 0.5, kind: 'like', usdAmount: null });
     const row = await e.DB.prepare('SELECT block_time FROM swipes').first<{ block_time: number }>();
-    expect(row!.block_time).toBe(1765200000);
+    expect(Math.abs(row!.block_time - nowSec())).toBeLessThan(5);
   });
   it('400 on PDA user mismatch', async () => {
     const res = await post(build({ like: likeData(KM, KM, 0) }), devBody());
@@ -175,14 +178,14 @@ describe('POST /swipes mainnet', () => {
     expect(j.match.network).toBe('mainnet');
   });
   it('400 side_mismatch when a sell is submitted as a like', async () => {
-    const sell = JSON.parse(JSON.stringify(mainnetTx));
+    const sell = JSON.parse(JSON.stringify(freshMainnet()));
     sell.meta.preTokenBalances[0].uiTokenAmount.amount = '900000';
     const res = await post(build({ mtx: sell }), mBody(), SW);
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ detail: 'side_mismatch' });
   });
   it('records a sell only with side sell: negative usd, exempt from allowance', async () => {
-    const sell = JSON.parse(JSON.stringify(mainnetTx));
+    const sell = JSON.parse(JSON.stringify(freshMainnet()));
     sell.meta.preTokenBalances[0].uiTokenAmount.amount = '900000';
     sell.meta.postBalances[0] = 5100000000;
     const now = Math.floor(Date.now() / 1000);
@@ -201,11 +204,59 @@ describe('POST /swipes mainnet', () => {
   });
 });
 
+describe('hardening', () => {
+  const mBody = (over: object = {}) => ({ signature: SIG, network: 'mainnet', mint: BUY_MINT, deck: 'ai', kind: 'like', ...over });
+  const sellTx = (post0: number) => {
+    const t = JSON.parse(JSON.stringify(freshMainnet()));
+    t.meta.preTokenBalances[0].uiTokenAmount.amount = '900000';
+    t.meta.postBalances[0] = post0;
+    return t;
+  };
+  it('sell into SPL (SOL delta = fees only) is stored negative, kind like, and not counted toward allowance', async () => {
+    const res = await post(build({ mtx: sellTx(4999995000) }), mBody({ side: 'sell', kind: 'super' }), SW);
+    expect(res.status).toBe(200);
+    const j = (await res.json()) as any;
+    expect(j.match.usdAmount).toBeLessThan(0);
+    expect(j.match.kind).toBe('like');
+    expect((await e.DB.prepare('SELECT kind FROM swipes').first<any>()).kind).toBe('like');
+    const { rightSwipesUsedToday } = await import('../src/swipes/usage');
+    expect(await rightSwipesUsedToday(e, SW)).toBe(0);
+  });
+  it('buy that closes a token account (SOL gained) is clamped to >= 0 and still counts', async () => {
+    const t = JSON.parse(JSON.stringify(freshMainnet()));
+    t.meta.postBalances[0] = 5002000000;
+    const res = await post(build({ mtx: t }), mBody(), SW);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).match.usdAmount).toBe(0);
+    const { rightSwipesUsedToday } = await import('../src/swipes/usage');
+    expect(await rightSwipesUsedToday(e, SW)).toBe(1);
+  });
+  it('400 tx_too_old for stale or null blockTime (devnet and mainnet)', async () => {
+    const old = nowSec() - 1801;
+    expect(await (await post(build({ dtx: { blockTime: old } }), devBody())).json()).toMatchObject({ detail: 'tx_too_old' });
+    expect(await (await post(build({ dtx: { blockTime: null } }), devBody())).json()).toMatchObject({ detail: 'tx_too_old' });
+    expect(await (await post(build({ mtx: freshMainnet({ blockTime: old }) }), mBody(), SW)).json()).toMatchObject({ detail: 'tx_too_old' });
+    expect(await (await post(build({ mtx: freshMainnet({ blockTime: null }) }), mBody(), SW)).json()).toMatchObject({ detail: 'tx_too_old' });
+    expect(await count()).toBe(0);
+  });
+  it('400 pda_not_in_tx when the like PDA is not among the tx accounts', async () => {
+    const res = await post(build({ dtx: { accountKeys: [KW] } }), devBody());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ detail: 'pda_not_in_tx' });
+  });
+  it('race: two different-signature requests for the same devnet wallet+mint record exactly one', async () => {
+    const a = build();
+    const [r1, r2] = await Promise.all([post(a, devBody()), post(a, devBody({ signature: SIG2 }))]);
+    const bodies = await Promise.all([r1.json(), r2.json()]);
+    expect([r1.status, r2.status].sort()).toEqual([200, 400]);
+    expect(bodies.some((b: any) => b.detail === 'already_recorded')).toBe(true);
+    expect(await count()).toBe(1);
+  });
+});
+
 describe('auth', () => {
   it('401 without token', async () => {
     const res = await build().request('/swipes', { method: 'POST' }, e);
     expect(res.status).toBe(401);
   });
 });
-void MOONMATCH_PROGRAM_ID;
-void W;

@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import { solPriceUsd, tokenInfo, tokenPrices } from '../coingecko/endpoints';
 import { dailyAllowance, getPerks, type Perks } from '../solana/perks';
-import { defaultSwipeChain, verifyDevnetLike, verifyMainnetSwap, type SwipeChain } from '../solana/verifySwipe';
+import { defaultSwipeChain, isTooOld, verifyDevnetLike, verifyMainnetSwap, type SwipeChain } from '../solana/verifySwipe';
 import { rightSwipesUsedToday } from './usage';
 
 export interface SwipeDeps {
@@ -107,6 +107,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         const v = verifyMainnetSwap(tx, wallet, mint);
         if (!v.ok) return bad('swap_not_verified');
         if (v.side !== side) return bad('side_mismatch');
+        if (isTooOld(tx.blockTime)) return bad('tx_too_old');
         lamportsSpent = v.lamportsSpent;
         blockTime = tx.blockTime ?? null;
       }
@@ -119,7 +120,10 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
     try {
       entry = Number(((await (deps.prices ?? tokenPrices)(c.env, [mint]))[mint]));
       if (network === 'mainnet') {
-        usd = (lamportsSpent / 1e9) * (await (deps.solPrice ?? solPriceUsd)(c.env));
+        // Sign comes from the verified side, never from the SOL delta (sells into SPL cost only fees;
+        // buys that close token accounts can show a positive SOL delta).
+        const magnitude = side === 'sell' ? Math.abs(lamportsSpent) : Math.max(0, lamportsSpent);
+        usd = (side === 'sell' ? -1 : 1) * (magnitude / 1e9) * (await (deps.solPrice ?? solPriceUsd)(c.env));
         if (!Number.isFinite(usd)) throw new Error('sol price');
       }
     } catch {
@@ -127,13 +131,14 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
     }
     if (!Number.isFinite(entry) || entry <= 0) return c.json({ error: 'price_unavailable' }, 502);
 
+    const storedKind: SwipeKind = side === 'sell' ? 'like' : kind;
     const info = await (deps.info ?? defaultInfo)(c.env, mint).catch(() => ({ symbol: null, imageUrl: null }));
     const bt = blockTime ?? Math.floor(Date.now() / 1000);
     await c.env.DB.prepare(
       `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(signature) DO NOTHING`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
     )
-      .bind(crypto.randomUUID(), wallet, network, mint, deck, kind, signature, bt, entry, usd, info.symbol, info.imageUrl)
+      .bind(crypto.randomUUID(), wallet, network, mint, deck, storedKind, signature, bt, entry, usd, info.symbol, info.imageUrl)
       .run();
     const row = await c.env.DB.prepare(select).bind(signature).first<Row>();
     if (!row || row.wallet !== wallet) return bad('already_recorded');

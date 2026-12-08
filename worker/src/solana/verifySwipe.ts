@@ -7,12 +7,13 @@ export interface DevnetTx {
   err: unknown;
   signers: string[]; // account keys that signed
   programIds: string[]; // program ids of top-level instructions
+  accountKeys: string[]; // all account keys, including loaded addresses
   blockTime: number | null; // unix seconds
 }
 
 export interface SwipeChain {
   /** Data of the Like PDA [LIKE_SEED, wallet, mint] if it exists and is owned by the program. */
-  getLikeAccount(wallet: string, mint: string): Promise<Uint8Array | null>;
+  getLikeAccount(wallet: string, mint: string): Promise<{ pda: string; data: Uint8Array } | null>;
   getDevnetTx(signature: string): Promise<DevnetTx | null>;
   getMainnetTx(signature: string): Promise<ParsedTx | null>;
 }
@@ -28,7 +29,7 @@ export function defaultSwipeChain(env: Env): SwipeChain {
       );
       const info = await (await rpc(env, 'devnet')).getAccountInfo(pda, 'confirmed');
       if (!info || info.owner.toBase58() !== MOONMATCH_PROGRAM_ID) return null;
-      return new Uint8Array(info.data);
+      return { pda: pda.toBase58(), data: new Uint8Array(info.data) };
     },
     async getDevnetTx(signature) {
       const tx = await (await rpc(env, 'devnet')).getTransaction(signature, {
@@ -42,6 +43,7 @@ export function defaultSwipeChain(env: Env): SwipeChain {
       return {
         err: tx.meta?.err ?? null,
         signers: keys.slice(0, nSigners).map((k) => k.toBase58()),
+        accountKeys: keys.map((k) => k.toBase58()),
         programIds: msg.compiledInstructions.map((ix) => keys[ix.programIdIndex].toBase58()),
         blockTime: tx.blockTime ?? null,
       };
@@ -56,6 +58,11 @@ export function defaultSwipeChain(env: Env): SwipeChain {
   };
 }
 
+/** Max age of a swipe transaction; stops backdated recording to dodge the daily allowance. */
+export const MAX_TX_AGE_SECONDS = 1800;
+export const isTooOld = (blockTime: number | null | undefined, nowSec = Math.floor(Date.now() / 1000)) =>
+  blockTime == null || blockTime < nowSec - MAX_TX_AGE_SECONDS;
+
 export type VerifyResult = { ok: true; blockTime: number | null } | { ok: false; detail: string };
 
 export async function verifyDevnetLike(
@@ -66,8 +73,9 @@ export async function verifyDevnetLike(
   signature: string,
   chain: SwipeChain = defaultSwipeChain(env),
 ): Promise<VerifyResult> {
-  const data = await chain.getLikeAccount(wallet, mint);
-  if (!data) return { ok: false, detail: 'like_account_not_found' };
+  const acct = await chain.getLikeAccount(wallet, mint);
+  if (!acct) return { ok: false, detail: 'like_account_not_found' };
+  const { data, pda } = acct;
   let like;
   try {
     like = decodeLikeAccount(data);
@@ -83,6 +91,8 @@ export async function verifyDevnetLike(
   if (tx.err !== null && tx.err !== undefined) return { ok: false, detail: 'tx_failed' };
   if (!tx.signers.includes(wallet)) return { ok: false, detail: 'wallet_not_signer' };
   if (!tx.programIds.includes(MOONMATCH_PROGRAM_ID)) return { ok: false, detail: 'program_not_invoked' };
+  if (!tx.accountKeys.includes(pda)) return { ok: false, detail: 'pda_not_in_tx' };
+  if (isTooOld(tx.blockTime)) return { ok: false, detail: 'tx_too_old' };
   return { ok: true, blockTime: tx.blockTime };
 }
 
