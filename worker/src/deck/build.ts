@@ -30,7 +30,7 @@ async function settle<T>(p: Promise<T>): Promise<T | null> {
   }
 }
 
-export async function enrich(env: Env, deck: DeckId, p: PoolWithBaseToken): Promise<TokenCard> {
+export async function enrich(env: Env, deck: DeckId, p: PoolWithBaseToken): Promise<{ card: TokenCard; degraded: boolean }> {
   const [info, holders]: [TokenInfoResponse | null, TopHoldersResponse | null] = await Promise.all([
     settle(tokenInfo(env, p.mint)),
     settle(topHolders(env, p.mint, 11)),
@@ -52,7 +52,7 @@ export async function enrich(env: Env, deck: DeckId, p: PoolWithBaseToken): Prom
       };
   const a = info?.data.attributes;
   const priceUsd = num(p.pool.base_token_price_usd);
-  return {
+  const card: TokenCard = {
     mint: p.mint,
     poolAddress: p.pool.address,
     deck,
@@ -76,6 +76,89 @@ export async function enrich(env: Env, deck: DeckId, p: PoolWithBaseToken): Prom
           }
         : null,
   };
+  return { card, degraded: !info || !holders };
+}
+
+export const FETCH_BUDGET = 45; // Workers Free plan allows 50 subrequests
+export const ENRICH_CONCURRENCY = 3; // pools at once; each makes 2 fetches, so <= 6 in flight
+const ENRICH_COST = 2;
+
+export function parseCursor(cursor: string | null): { page: number; offset: number } {
+  const m = cursor ? /^(\d+)(?:\.(\d+))?$/.exec(cursor) : null;
+  const page = m ? Number(m[1]) : 1;
+  return { page: page >= 1 ? page : 1, offset: m?.[2] ? Number(m[2]) : 0 };
+}
+
+export interface BuildResult {
+  page: DeckPage;
+  /** True when more than half of the enrichments failed upstream; do not cache. */
+  degraded: boolean;
+}
+
+export async function buildDeckWithMeta(
+  env: Env,
+  deck: DeckId,
+  cursor: string | null,
+  filters: Dealbreakers,
+): Promise<BuildResult> {
+  const source = SOURCES[deck];
+  const now = new Date();
+  const cards: TokenCard[] = [];
+  const seen = new Set<string>();
+  let { page, offset } = parseCursor(cursor);
+  let list: PoolWithBaseToken[] | null = null;
+  let nextPage: number | null = null;
+  let spent = 0;
+  let pulled = 0;
+  let enriched = 0;
+  let failed = 0;
+  let exhausted = false;
+
+  while (cards.length < PAGE_SIZE) {
+    if (!list) {
+      if (pulled >= MAX_SOURCE_PAGES || (pulled > 0 && spent + 2 * ENRICH_COST > FETCH_BUDGET)) break;
+      const res = await source(env, page);
+      pulled++;
+      spent += res.cost;
+      list = res.pools;
+      nextPage = res.nextPage;
+    }
+    if (offset >= list.length) {
+      if (nextPage == null) {
+        exhausted = true;
+        break;
+      }
+      page = nextPage;
+      offset = 0;
+      list = null;
+      continue;
+    }
+    const n = Math.min(ENRICH_CONCURRENCY, PAGE_SIZE - cards.length, Math.floor((FETCH_BUDGET - spent) / ENRICH_COST), list.length - offset);
+    if (n < 1) break;
+    const chunk = list.slice(offset, offset + n);
+    offset += n;
+    const todo = chunk.filter((p) => !seen.has(p.mint));
+    todo.forEach((p) => seen.add(p.mint));
+    spent += todo.length * ENRICH_COST;
+    const results = await Promise.all(todo.map((p) => enrich(env, deck, p)));
+    for (const r of results) {
+      enriched++;
+      if (r.degraded) failed++;
+      if (passesDealbreakers(r.card, filters, now)) cards.push(r.card);
+    }
+  }
+  if (!exhausted && list && offset >= list.length) {
+    // Page fully consumed: resume at the start of the next one (or finish).
+    if (nextPage == null) exhausted = true;
+    else {
+      page = nextPage;
+      offset = 0;
+    }
+  }
+  return {
+    page: { cards, nextCursor: exhausted ? null : `${page}.${offset}` },
+    degraded: enriched > 0 && failed * 2 > enriched,
+  };
 }
 
 export async function buildDeck(
@@ -84,21 +167,5 @@ export async function buildDeck(
   cursor: string | null,
   filters: Dealbreakers,
 ): Promise<DeckPage> {
-  const source = SOURCES[deck];
-  const now = new Date();
-  const cards: TokenCard[] = [];
-  const seen = new Set<string>();
-  let page = cursor && /^\d+$/.test(cursor) && Number(cursor) >= 1 ? Number(cursor) : 1;
-  let next: number | null = page;
-
-  for (let pulled = 0; pulled < MAX_SOURCE_PAGES && next != null && cards.length < PAGE_SIZE; pulled++) {
-    page = next;
-    const res = await source(env, page);
-    next = res.nextPage;
-    const fresh = res.pools.filter((p) => !seen.has(p.mint));
-    fresh.forEach((p) => seen.add(p.mint));
-    const enriched = await Promise.all(fresh.map((p) => enrich(env, deck, p)));
-    for (const c of enriched) if (passesDealbreakers(c, filters, now)) cards.push(c);
-  }
-  return { cards: cards.slice(0, PAGE_SIZE), nextCursor: next == null ? null : String(next) };
+  return (await buildDeckWithMeta(env, deck, cursor, filters)).page;
 }

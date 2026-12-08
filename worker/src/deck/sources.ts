@@ -7,7 +7,7 @@ export const USDT_MINT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
 const EXCLUDED = new Set([WSOL_MINT, USDC_MINT, USDT_MINT]);
 
 const MAX_PAGE = 10; // CoinGecko onchain list endpoints cap at page 10
-const RWA_PER_PAGE = 10;
+const RWA_PER_PAGE = 5;
 const AI_CATEGORY_KEY = 'deck:ai-category';
 const AI_CATEGORY_TTL = 24 * 3600;
 
@@ -22,6 +22,8 @@ export interface PoolWithBaseToken {
 export interface SourcePage {
   pools: PoolWithBaseToken[];
   nextPage: number | null;
+  /** Conservative count of upstream cgFetch calls made (cache hits not discounted). */
+  cost: number;
 }
 
 const nextOf = (page: number, hadData: boolean) => (hadData && page < MAX_PAGE ? page + 1 : null);
@@ -68,41 +70,43 @@ export async function freshSource(env: Env, page: number): Promise<SourcePage> {
     if (la[i]) merged.push(la[i]);
     if (lb[i]) merged.push(lb[i]);
   }
-  return { pools: dedupe(merged), nextPage: nextOf(page, merged.length > 0) };
+  return { pools: dedupe(merged), nextPage: nextOf(page, merged.length > 0), cost: 2 };
 }
 
-async function aiCategoryId(env: Env): Promise<string | null> {
+async function aiCategoryId(env: Env): Promise<{ id: string | null; cost: number }> {
   const cached = await env.CACHE.get(AI_CATEGORY_KEY);
-  if (cached) return cached;
+  if (cached) return { id: cached, cost: 0 };
   const res = await categories(env);
   const hit = res.data.find(
     (c) => c.id.toLowerCase().includes('ai-agent') || c.attributes.name.toLowerCase().replace(/\s+/g, '-').includes('ai-agent'),
   );
-  if (!hit) return null;
+  if (!hit) return { id: null, cost: 1 };
   await env.CACHE.put(AI_CATEGORY_KEY, hit.id, { expirationTtl: AI_CATEGORY_TTL });
-  return hit.id;
+  return { id: hit.id, cost: 1 };
 }
 
 export async function aiSource(env: Env, page: number): Promise<SourcePage> {
-  const id = await aiCategoryId(env);
-  if (!id) return { pools: [], nextPage: null };
+  const { id, cost } = await aiCategoryId(env);
+  if (!id) return { pools: [], nextPage: null, cost };
   const res = await categoryPools(env, id, page);
-  return { pools: dedupe(parsePools(res)), nextPage: nextOf(page, (res.data ?? []).length > 0) };
+  return { pools: dedupe(parsePools(res)), nextPage: nextOf(page, (res.data ?? []).length > 0), cost: cost + 1 };
 }
 
 function marketList(res: unknown): RwaMarket[] {
   return Array.isArray(res) ? res : ((res as { data?: RwaMarket[] }).data ?? []);
 }
 
-async function rwaPools(env: Env, market: RwaMarket): Promise<PoolWithBaseToken[]> {
+async function rwaPools(env: Env, market: RwaMarket, cost: { n: number }): Promise<PoolWithBaseToken[]> {
   if (!market.id) return [];
   const reference = market.tokenized_market_data?.current_price;
   if (typeof reference !== 'number' || !(reference > 0)) return [];
+  cost.n++;
   const detail = await rwaById(env, market.id);
   const out: PoolWithBaseToken[] = [];
   for (const t of detail.tokens ?? []) {
     const mint = t.platforms?.solana;
     if (!mint) continue;
+    cost.n++;
     const found = parsePools(await tokenPools(env, mint)).find((p) => p.mint === mint);
     if (!found) continue; // no Solana pool for this token
     out.push({
@@ -118,7 +122,8 @@ async function rwaPools(env: Env, market: RwaMarket): Promise<PoolWithBaseToken[
 export async function rwaSource(env: Env, page: number): Promise<SourcePage> {
   const all = marketList(await rwaMarkets(env));
   const slice = all.slice((page - 1) * RWA_PER_PAGE, page * RWA_PER_PAGE);
-  const settled = await Promise.allSettled(slice.map((m) => rwaPools(env, m)));
+  const cost = { n: 1 }; // rwaMarkets
+  const settled = await Promise.allSettled(slice.map((m) => rwaPools(env, m, cost)));
   const pools = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
-  return { pools: dedupe(pools), nextPage: page * RWA_PER_PAGE < all.length ? page + 1 : null };
+  return { pools: dedupe(pools), nextPage: page * RWA_PER_PAGE < all.length ? page + 1 : null, cost: cost.n };
 }

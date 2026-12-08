@@ -102,7 +102,7 @@ describe('fresh deck', () => {
     expect(page.cards.map((x) => x.mint)).toEqual([a, b, c]);
     expect(page.cards[0]).toMatchObject({ deck: 'fresh', gtScore: 80, holders: 1234, rwa: null, priceUsd: 1.5 });
     // <20 cards, so it keeps pulling up to 3 source pages; next cursor is page 4
-    expect(page.nextCursor).toBe('4');
+    expect(page.nextCursor).toBe('4.0');
   });
 
   it('keeps the card with null fields when token info 500s', async () => {
@@ -123,7 +123,7 @@ describe('fresh deck', () => {
     const page = await buildDeck(e, 'fresh', null, DEFAULT_DEALBREAKERS); // min liq 10k filters all
     expect(page.cards).toHaveLength(0);
     expect(pageCalls(/new_pools/)).toHaveLength(3);
-    expect(page.nextCursor).toBe('4');
+    expect(page.nextCursor).toBe('4.0');
   });
 
   it('starts from the given cursor', async () => {
@@ -131,7 +131,65 @@ describe('fresh deck', () => {
     routes['/trending_pools$'] = () => json(poolsRes([]));
     const page = await buildDeck(e, 'fresh', '5', DEFAULT_DEALBREAKERS);
     expect(pageCalls(/new_pools/)[0]).toContain('page=5');
-    expect(page.nextCursor).toBe('8'); // pages 5,6,7 pulled
+    expect(page.nextCursor).toBe('8.0'); // pages 5,6,7 pulled
+  });
+});
+
+describe('cursor, budget and concurrency', () => {
+  const many = (prefix: string, n: number, o: { liq?: string } = {}) => poolsRes(Array.from({ length: n }, (_, i) => mintOf(`${prefix}${i}`)), o);
+
+  it('loses no cards across two pages and returns each pool exactly once', async () => {
+    routes['/new_pools$'] = (u) => json(u.searchParams.get('page') === '1' ? many('a', 30) : u.searchParams.get('page') === '2' ? many('b', 10) : { data: [] });
+    routes['/trending_pools$'] = () => json({ data: [], included: [] });
+    const p1 = await buildDeck(e, 'fresh', null, DEFAULT_DEALBREAKERS);
+    expect(p1.cards).toHaveLength(20);
+    expect(p1.nextCursor).toBe('1.20');
+    const p2 = await buildDeck(e, 'fresh', p1.nextCursor, DEFAULT_DEALBREAKERS);
+    expect(p2.cards).toHaveLength(20);
+    const all = [...p1.cards, ...p2.cards].map((c) => c.mint);
+    expect(new Set(all).size).toBe(40);
+    expect(all.sort()).toEqual([...Array.from({ length: 30 }, (_, i) => mintOf(`a${i}`)), ...Array.from({ length: 10 }, (_, i) => mintOf(`b${i}`))].sort());
+  });
+
+  it('accepts the legacy plain page cursor as offset 0', async () => {
+    routes['/new_pools$'] = () => json(many('a', 2));
+    routes['/trending_pools$'] = () => json({ data: [], included: [] });
+    await buildDeck(e, 'fresh', '2', DEFAULT_DEALBREAKERS);
+    expect(pageCalls(/new_pools/)[0]).toContain('page=2');
+  });
+
+  it('never has more than 6 upstream fetches in flight', async () => {
+    routes['/new_pools$'] = (u) => json(u.searchParams.get('page') === '1' ? many('a', 20) : { data: [] });
+    routes['/trending_pools$'] = () => json({ data: [], included: [] });
+    let inflight = 0;
+    let max = 0;
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      inflight++;
+      max = Math.max(max, inflight);
+      await new Promise((r) => setTimeout(r, 3));
+      try {
+        return await inner(input);
+      } finally {
+        inflight--;
+      }
+    });
+    const page = await buildDeck(e, 'fresh', null, DEFAULT_DEALBREAKERS);
+    expect(page.cards).toHaveLength(20);
+    expect(max).toBeGreaterThan(1);
+    expect(max).toBeLessThanOrEqual(6);
+  });
+
+  it('never makes more than 45 upstream calls per request and resumes where it stopped', async () => {
+    routes['/new_pools$'] = (u) => json(u.searchParams.get('page') === '1' ? many('a', 40, { liq: '100' }) : { data: [] });
+    routes['/trending_pools$'] = () => json({ data: [], included: [] });
+    const page = await buildDeck(e, 'fresh', null, DEFAULT_DEALBREAKERS); // all filtered out
+    expect(page.cards).toHaveLength(0);
+    expect(calls.length).toBeLessThanOrEqual(45);
+    const m = /^1\.(\d+)$/.exec(page.nextCursor!);
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBeGreaterThan(15);
+    expect(Number(m![1])).toBeLessThan(40);
   });
 });
 
@@ -190,6 +248,29 @@ describe('GET /deck', () => {
     expect((await get('deck=fresh&cursor=abc')).status).toBe(400);
     expect((await get('deck=fresh&filters=%25%25')).status).toBe(400);
     expect((await get(`deck=fresh&filters=${b64url({ minLiquidityUsd: 'lots' })}`)).status).toBe(400);
+  });
+
+  it('does not cache a page when most enrichments fail', async () => {
+    routes['/new_pools$'] = () => json(poolsRes([mintOf('a'), mintOf('b')]));
+    routes['/trending_pools$'] = () => json(poolsRes([]));
+    routes['/info$'] = () => json({}, 500);
+    routes['/top_holders$'] = () => json({}, 500);
+    const r1 = await get('deck=fresh');
+    expect(r1.status).toBe(200);
+    expect(((await r1.json()) as DeckPage).cards).toHaveLength(2);
+    const before = fetchMock.mock.calls.length;
+    await get('deck=fresh');
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('ignores unknown filter keys when building the cache key', async () => {
+    routes['/new_pools$'] = () => json(poolsRes([mintOf('a')]));
+    routes['/trending_pools$'] = () => json(poolsRes([]));
+    await get(`deck=fresh&filters=${b64url({ ...DEFAULT_DEALBREAKERS })}`);
+    const before = fetchMock.mock.calls.length;
+    const res = await get(`deck=fresh&filters=${b64url({ ...DEFAULT_DEALBREAKERS, junk1: 'x' })}`);
+    expect(res.status).toBe(200);
+    expect(fetchMock.mock.calls.length).toBe(before);
   });
 
   it('returns a DeckPage, applies decoded filters, and caches 60s', async () => {

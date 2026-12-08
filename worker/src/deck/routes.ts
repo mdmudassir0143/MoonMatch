@@ -2,7 +2,7 @@ import { DEFAULT_DEALBREAKERS, type Dealbreakers, type DeckId, type DeckPage } f
 import { Hono } from 'hono';
 import { CoinGeckoError } from '../coingecko/client';
 import type { AppEnv } from '../env';
-import { buildDeck } from './build';
+import { buildDeckWithMeta } from './build';
 
 const DECKS: DeckId[] = ['fresh', 'ai', 'rwa'];
 const PAGE_TTL = 60;
@@ -14,7 +14,10 @@ export function decodeFilters(raw: string | undefined): Dealbreakers | null {
     const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))) as Partial<Dealbreakers>;
     if (typeof o !== 'object' || o === null) return null;
-    const d = { ...DEFAULT_DEALBREAKERS, ...o };
+    const d: Dealbreakers = { ...DEFAULT_DEALBREAKERS };
+    for (const k of Object.keys(DEFAULT_DEALBREAKERS) as (keyof Dealbreakers)[]) {
+      if (k in o) (d as unknown as Record<string, unknown>)[k] = o[k];
+    }
     const ok =
       typeof d.minLiquidityUsd === 'number' &&
       Number.isFinite(d.minLiquidityUsd) &&
@@ -43,7 +46,7 @@ deckRoutes.get('/', async (c) => {
   const deck = c.req.query('deck') as DeckId;
   if (!DECKS.includes(deck)) return c.json({ error: 'invalid deck' }, 400);
   const cursor = c.req.query('cursor') ?? '';
-  if (cursor && !/^\d{1,3}$/.test(cursor)) return c.json({ error: 'invalid cursor' }, 400);
+  if (cursor && !/^\d{1,3}(\.\d{1,3})?$/.test(cursor)) return c.json({ error: 'invalid cursor' }, 400);
   const filters = decodeFilters(c.req.query('filters'));
   if (!filters) return c.json({ error: 'invalid filters' }, 400);
 
@@ -57,8 +60,8 @@ deckRoutes.get('/', async (c) => {
     }
   }
   try {
-    const page = await buildDeck(c.env, deck, cursor || null, filters);
-    await c.env.CACHE.put(key, JSON.stringify(page), { expirationTtl: PAGE_TTL });
+    const { page, degraded } = await buildDeckWithMeta(c.env, deck, cursor || null, filters);
+    if (!degraded) await c.env.CACHE.put(key, JSON.stringify(page), { expirationTtl: PAGE_TTL });
     return c.json(page);
   } catch (err) {
     if (err instanceof CoinGeckoError) return c.json({ error: 'upstream unavailable' }, 502);
