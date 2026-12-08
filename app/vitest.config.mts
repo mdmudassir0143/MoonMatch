@@ -25,5 +25,8 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
     },
     include: ['**/*.test.{ts,tsx}'],
+    // The template's reset-project test scaffolds and re-tests a whole fresh project; it is not part of this app's
+    // suite (the script itself is kept). Re-list vitest's default excludes since setting `exclude` replaces them.
+    exclude: ['**/node_modules/**', '**/.git/**', '**/dist/**', 'scripts/reset-project.test.ts'],
   },
 })

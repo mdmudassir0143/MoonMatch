@@ -29,6 +29,7 @@ const MSG = {
   wallet: 'Wallet unavailable',
   txFailed: 'Transaction failed, try again',
   badMint: "This token can't be liked",
+  notSaved: "Liked on-chain, but couldn't save this match",
 } as const
 
 async function waitForBalanceIncrease(rpc: Connection, owner: ReturnType<typeof address>, before: bigint) {
@@ -54,9 +55,6 @@ export function useSwipeActions() {
       const { network, activeDeck } = useStore.getState()
       if (network === 'mainnet') return swap.buy(card, kind)
 
-      // 1. allowance
-      if (!(await checkAllowance())) return 'return'
-
       const account = wallet.account?.address
       if (!account) {
         toast(MSG.wallet, 'error')
@@ -72,7 +70,18 @@ export function useSwipeActions() {
           toast(MSG.badMint, 'error')
           return 'return'
         }
-        // 2. practice SOL
+        // 1. already matched? (an upgrade of an existing like to super is not a new right swipe)
+        const state = await fetchLikeState(rpc, account, mint)
+        const upgrade = state.like !== null && state.like.kind === 0 && kind === 'super'
+        if (state.like && !upgrade) {
+          toast(MSG.alreadyMatched, 'info')
+          return 'advance'
+        }
+
+        // 2. allowance, only for new likes
+        if (!upgrade && !(await checkAllowance())) return 'return'
+
+        // 3. practice SOL
         let balance = BigInt((await rpc.getBalance(account).send()).value)
         if (balance < FAUCET_MIN) {
           let sent = false
@@ -90,14 +99,6 @@ export function useSwipeActions() {
             toast(MSG.faucet, 'error')
             return 'return'
           }
-        }
-
-        // 3. already matched?
-        const state = await fetchLikeState(rpc, account, mint)
-        const upgrade = state.like !== null && state.like.kind === 0 && kind === 'super'
-        if (state.like && !upgrade) {
-          toast(MSG.alreadyMatched, 'info')
-          return 'advance'
         }
 
         // 4. sign + send
@@ -136,6 +137,12 @@ export function useSwipeActions() {
           return 'advance'
         }
         await refreshMe()
+        if (outcome === 'dropped') {
+          // Like is on-chain but the backend rejected it for good: no Match celebration (mirrors mainnet).
+          toast(MSG.notSaved, 'error')
+          return 'advance'
+        }
+        // 'recorded' or 'queued' (the pending queue will record it later).
         useMatchOverlay.getState().show({ symbol: card.symbol, imageUrl: card.imageUrl, signature, network: 'devnet' })
         return 'advance'
       } catch (e) {

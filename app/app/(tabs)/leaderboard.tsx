@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { api } from '../../src/api'
+import { Attribution } from '../../src/components/Attribution'
 import { shortWallet } from '../../src/deck/format'
 import { useStore } from '../../src/state/store'
 import { colors, fontSizes, radii, spacing } from '../../src/theme'
@@ -71,6 +72,11 @@ export default function LeaderboardScreen() {
             tintColor={colors.green}
           />
         }
+        ListFooterComponent={
+          <View style={styles.footer}>
+            <Attribution />
+          </View>
+        }
         ListEmptyComponent={
           q.isLoading ? undefined : (
             <Text style={styles.empty}>{q.isError ? "Couldn't load the leaderboard" : EMPTY_LEADERBOARD}</Text>
@@ -110,6 +116,7 @@ const styles = StyleSheet.create({
   pillTextActive: { color: colors.primaryText, fontWeight: '700' },
   list: { paddingHorizontal: spacing.md, gap: spacing.sm, flexGrow: 1 },
   empty: { color: colors.textDim, fontSize: fontSizes.md, textAlign: 'center', marginTop: spacing.xl },
+  footer: { alignItems: 'center', paddingVertical: spacing.md },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

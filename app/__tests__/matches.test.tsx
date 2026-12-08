@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
 const m = vi.hoisted(() => ({
-  api: { matches: vi.fn(), walletPnl: vi.fn() },
+  api: { matches: vi.fn(), walletPnl: vi.fn(), leaderboard: vi.fn(), me: vi.fn() },
   params: {} as Record<string, string>,
 }))
 
@@ -28,6 +28,7 @@ vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() 
 vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: vi.fn() }) }))
 vi.mock('../src/components/Toast', () => ({ toast: vi.fn() }))
 
+import Leaderboard from '../app/(tabs)/leaderboard'
 import Matches from '../app/(tabs)/matches'
 import Profile from '../app/(tabs)/profile'
 import { useStore } from '../src/state/store'
@@ -87,5 +88,33 @@ describe('profile', () => {
     await waitFor(() => expect(screen.getByText('Make 5 picks to join the leaderboard')).toBeTruthy())
     expect(screen.getByText('Swipes left today 6/10')).toBeTruthy()
     expect(screen.getByText('Verified Seeker ✓')).toBeTruthy()
+  })
+})
+
+describe('CoinGecko attribution on data screens', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    m.params = {}
+    useStore.setState({ ...useStore.getInitialState(), network: 'devnet', jwt: 'j', wallet: 'W' }, true)
+    m.api.matches.mockResolvedValue({ matches: [row({})] })
+    m.api.leaderboard.mockResolvedValue({ rows: [] })
+    m.api.me.mockReturnValue(new Promise(() => {}))
+  })
+
+  it('Matches shows the attribution as a list footer', async () => {
+    await renderWithProviders(<Matches />)
+    await waitFor(() => expect(screen.getByText('WIF')).toBeTruthy())
+    expect(screen.getByText('Data by Coingecko API')).toBeTruthy()
+  })
+
+  it('Profile shows the attribution', async () => {
+    await renderWithProviders(<Profile />)
+    expect(screen.getByText('Data by Coingecko API')).toBeTruthy()
+  })
+
+  it('Leaderboard shows the attribution', async () => {
+    await renderWithProviders(<Leaderboard />)
+    await waitFor(() => expect(m.api.leaderboard).toHaveBeenCalled())
+    expect(screen.getByText('Data by Coingecko API')).toBeTruthy()
   })
 })

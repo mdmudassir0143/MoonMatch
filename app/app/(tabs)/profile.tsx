@@ -5,6 +5,7 @@ import { useEffect, useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { api } from '../../src/api'
+import { Attribution } from '../../src/components/Attribution'
 import { shortWallet } from '../../src/deck/format'
 import { useStore } from '../../src/state/store'
 import { colors, fontSizes, radii, spacing } from '../../src/theme'
@@ -58,6 +59,7 @@ export default function ProfileScreen() {
         <Pressable onPress={() => router.push('/settings' as never)} style={styles.button}>
           <Text style={styles.buttonText}>Settings</Text>
         </Pressable>
+        <Attribution />
       </ScrollView>
     </SafeAreaView>
   )

@@ -1,4 +1,5 @@
 import { useStore } from '../state/store'
+import { resolveApiUrl } from './baseUrl'
 import { ApiError, createApi } from './client'
 
 export * from './client'
@@ -43,6 +44,12 @@ export function withLogoutOn401<T extends Record<string, (...args: never[]) => u
   return wrapped as T
 }
 
+// Must stay a literal `process.env.EXPO_PUBLIC_API_URL` access so Expo inlines it at build time.
+const apiUrl = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, typeof __DEV__ !== 'undefined' && __DEV__)
+/** False in a release build without a real backend URL; the root layout then shows a blocking error. */
+export const API_CONFIGURED = apiUrl.ok
+
 export const api = withLogoutOn401(
-  createApi(process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787', () => useStore.getState().jwt),
+  // When unconfigured, requests go to an unroutable host; the UI never gets that far (blocking screen).
+  createApi(apiUrl.ok ? apiUrl.url : 'http://backend-url-not-configured.invalid', () => useStore.getState().jwt),
 )

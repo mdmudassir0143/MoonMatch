@@ -1,9 +1,11 @@
 import { SplashScreen, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
+import { API_CONFIGURED } from '../src/api'
 import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
 import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
@@ -36,7 +38,23 @@ function RootNavigator() {
   )
 }
 
+/** Release build without EXPO_PUBLIC_API_URL: block the app instead of failing every request silently. */
+export function BackendNotConfigured() {
+  useEffect(() => {
+    SplashScreen.hideAsync()
+  }, [])
+  return (
+    <View style={styles.blocked}>
+      <Text style={styles.blockedTitle}>Backend URL not configured</Text>
+      <Text style={styles.blockedBody}>
+        This build was made without EXPO_PUBLIC_API_URL. Set it to the deployed worker URL in eas.json and rebuild.
+      </Text>
+    </View>
+  )
+}
+
 export default function RootLayout() {
+  if (!API_CONFIGURED) return <BackendNotConfigured />
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AppProviders>
@@ -49,3 +67,16 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   )
 }
+
+const styles = StyleSheet.create({
+  blocked: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
+  },
+  blockedTitle: { color: colors.text, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  blockedBody: { color: colors.textDim, fontSize: 14, textAlign: 'center' },
+})

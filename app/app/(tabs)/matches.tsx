@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Modal, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { api } from '../../src/api'
+import { Attribution } from '../../src/components/Attribution'
 import { MainnetOnly } from '../../src/components/MainnetOnly'
 import { formatChip, formatPrice } from '../../src/deck/format'
 import { groupByMint, type MatchItem } from '../../src/deck/matchRows'
@@ -105,6 +106,11 @@ export default function MatchesScreen() {
         }
         onScrollToIndexFailed={() => {}}
         ListHeaderComponent={network === 'mainnet' ? <PnlHeader /> : undefined}
+        ListFooterComponent={
+          <View style={styles.footer}>
+            <Attribution />
+          </View>
+        }
         ListEmptyComponent={
           q.isLoading ? undefined : (
             <Text style={styles.empty}>{q.isError ? "Couldn't load matches" : EMPTY_MATCHES}</Text>
@@ -176,6 +182,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   list: { padding: spacing.md, gap: spacing.sm, flexGrow: 1 },
   empty: { color: colors.textDim, fontSize: fontSizes.md, textAlign: 'center', marginTop: spacing.xl },
+  footer: { alignItems: 'center', paddingVertical: spacing.md },
   pnl: {
     flexDirection: 'row',
     backgroundColor: colors.surface,

@@ -77,6 +77,7 @@ vi.mock('../src/deck/pendingSwipes', async (orig) => ({
 
 import { useStore } from '../src/state/store'
 import { useSwipeActions } from '../src/deck/useSwipeActions'
+import { useMatchOverlay } from '../src/deck/matchOverlayStore'
 
 const card = { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL', imageUrl: null } as TokenCard
 const me = { dailyAllowance: 50, rightSwipesUsedToday: 0 } as Me
@@ -110,6 +111,7 @@ describe('useSwipeActions', () => {
     m.api.recordSwipe.mockResolvedValue({ recorded: true })
     m.api.me.mockResolvedValue({ ...me, rightSwipesUsedToday: 1 })
     m.mainnetBuy.mockResolvedValue('return')
+    useMatchOverlay.setState({ match: null })
   })
 
   it('left advances without touching the wallet', async () => {
@@ -271,6 +273,42 @@ describe('useSwipeActions', () => {
     m.rpc.balance.mockReturnValue(2_000_000n)
     m.api.faucet.mockResolvedValue({ sent: false, reason: 'cooldown' })
     expect(await swipe('right')).toBe('return')
+    expect(m.sendTransactions).not.toHaveBeenCalled()
+  })
+
+  it('a dropped record toasts not-saved and shows no Match overlay', async () => {
+    m.api.recordSwipe.mockRejectedValue(
+      Object.assign(new m.ApiError(400, 'verification_failed'), { detail: 'tx_too_old' }),
+    )
+    expect(await swipe('right')).toBe('advance')
+    expect(m.toast).toHaveBeenCalledWith("Liked on-chain, but couldn't save this match", 'error')
+    expect(useMatchOverlay.getState().match).toBeNull()
+  })
+
+  it('a queued record still shows the Match overlay', async () => {
+    m.api.recordSwipe.mockRejectedValue(new m.ApiError(503, 'verification_unavailable'))
+    expect(await swipe('right')).toBe('advance')
+    expect(useMatchOverlay.getState().match).toMatchObject({ signature: SIG, network: 'devnet' })
+  })
+
+  it('a recorded like shows the Match overlay', async () => {
+    expect(await swipe('right')).toBe('advance')
+    expect(useMatchOverlay.getState().match).toMatchObject({ signature: SIG, network: 'devnet' })
+  })
+
+  it('an out-of-allowance user can still upgrade an existing like to super', async () => {
+    useStore.setState({ me: { ...me, rightSwipesUsedToday: 50 } })
+    m.rpc.accounts.mockReturnValue([{ data: ['', 'base64'] }, likeAccount(0)])
+    expect(await swipe('up')).toBe('advance')
+    expect(m.sendTransactions).toHaveBeenCalledTimes(1)
+    expect(m.toast).not.toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+  })
+
+  it('out of allowance blocks a new like before the faucet runs', async () => {
+    useStore.setState({ me: { ...me, rightSwipesUsedToday: 50 } })
+    m.rpc.balance.mockReturnValue(0n)
+    expect(await swipe('right')).toBe('return')
+    expect(m.api.faucet).not.toHaveBeenCalled()
     expect(m.sendTransactions).not.toHaveBeenCalled()
   })
 
