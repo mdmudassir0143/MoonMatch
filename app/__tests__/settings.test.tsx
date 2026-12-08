@@ -61,21 +61,27 @@ describe('settings', () => {
     expect(m.api.putSettings).not.toHaveBeenCalled()
   })
 
-  it('saves valid settings (slippage % -> bps) and updates the store', async () => {
+  it('saves valid spend limits (slippage % -> bps) and updates the store', async () => {
     await renderWithProviders(<Settings />)
     await fireEvent.changeText(screen.getByTestId('preset-0'), '2')
     await fireEvent.changeText(screen.getByTestId('daily-cap'), '80')
     await fireEvent.changeText(screen.getByTestId('slippage'), '3')
-    await fireEvent.changeText(screen.getByTestId('min-liquidity'), '5000')
-    await fireEvent.changeText(screen.getByTestId('max-top10'), '40')
     await fireEvent.press(screen.getByText('Save'))
     expect(m.api.putSettings).toHaveBeenCalledWith({
       spend: { presetsUsd: [2, 5, 10], superMultiplier: 3, dailyCapUsd: 80, slippageBps: 300 },
-      alertsEnabled: true,
     })
     const s = useStore.getState()
     expect(s.me?.spend.slippageBps).toBe(300)
-    expect(s.dealbreakers).toEqual({ ...DEFAULT_DEALBREAKERS, minLiquidityUsd: 5000, maxTop10Pct: 40 })
+    expect(s.dealbreakers).toEqual(DEFAULT_DEALBREAKERS)
+    expect(m.toast).toHaveBeenCalledWith('Spending limits saved', 'success')
+  })
+
+  it('only holds spending limits (dealbreakers, alerts and disconnect live on the You tab)', async () => {
+    await renderWithProviders(<Settings />)
+    expect(screen.getByText('Spending limits')).toBeTruthy()
+    expect(screen.queryByTestId('min-liquidity')).toBeNull()
+    expect(screen.queryByText('Disconnect')).toBeNull()
+    expect(screen.queryByText('Ghosted alerts')).toBeNull()
   })
 
   it('rejects slippage outside 1-10%', async () => {
@@ -94,18 +100,10 @@ describe('settings', () => {
     expect(screen.getByText('Enter valid numbers')).toBeTruthy()
   })
 
-  it('with no loaded me, a dealbreaker-only save does not send spend', async () => {
+  it('with no loaded me, an unedited save does not send spend', async () => {
     useStore.setState({ me: null })
     await renderWithProviders(<Settings />)
-    await fireEvent.changeText(screen.getByTestId('min-liquidity'), '7000')
     await fireEvent.press(screen.getByText('Save'))
-    expect(m.api.putSettings).toHaveBeenCalledWith({ alertsEnabled: true })
-  })
-
-  it('Disconnect disconnects the wallet, then logs out', async () => {
-    await renderWithProviders(<Settings />)
-    await fireEvent.press(screen.getByText('Disconnect'))
-    await vi.waitFor(() => expect(useStore.getState().jwt).toBeNull())
-    expect(m.disconnect).toHaveBeenCalled()
+    expect(m.api.putSettings).not.toHaveBeenCalled()
   })
 })

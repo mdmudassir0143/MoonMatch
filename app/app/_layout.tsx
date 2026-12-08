@@ -14,6 +14,7 @@ import { ToastHost } from '../src/components/Toast'
 import { usePush } from '../src/push/usePush'
 import { fontAssets } from '../src/fonts'
 import { FONT_TIMEOUT_MS, fontsSettled } from '../src/fontsReady'
+import { routeGuards } from '../src/state/routeGuards'
 import { installSessionReset } from '../src/state/sessionReset'
 import { useStore } from '../src/state/store'
 import { colors } from '../src/theme'
@@ -23,6 +24,8 @@ SplashScreen.preventAutoHideAsync()
 function RootNavigator() {
   const hydrated = useStore((s) => s.hydrated)
   const signedIn = useStore((s) => s.jwt !== null)
+  const tutorialSeen = useStore((s) => s.tutorialSeen)
+  const guards = routeGuards(signedIn, tutorialSeen)
   // A font that fails (or takes over FONT_TIMEOUT_MS) falls back to the system face rather than holding the splash.
   const [fontsLoaded, fontError] = useFonts(fontAssets)
   const [fontsTimedOut, setFontsTimedOut] = useState(false)
@@ -40,13 +43,17 @@ function RootNavigator() {
   if (!ready) return null
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ink } }}>
-      <Stack.Protected guard={signedIn}>
+      {/* After the first sign-in the tutorial is the only screen; finishing or skipping it opens the app. */}
+      <Stack.Protected guard={guards.app}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="token/[mint]" />
         <Stack.Screen name="chat/[mint]" />
       </Stack.Protected>
-      <Stack.Protected guard={!signedIn}>
+      <Stack.Protected guard={guards.tutorial}>
+        <Stack.Screen name="tutorial" />
+      </Stack.Protected>
+      <Stack.Protected guard={guards.onboarding}>
         <Stack.Screen name="onboarding" />
       </Stack.Protected>
     </Stack>

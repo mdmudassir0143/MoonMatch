@@ -152,4 +152,71 @@ export const copy = {
   // Modes
   practice: 'Practice',
   real: 'Real',
+
+  // Top Picks tab
+  picks: {
+    subtitle: (n: number, hours: number) => `Today's ${n} best-looking dates · refreshes in ${hours}h`,
+    empty: 'No picks yet — check back soon',
+    error: "Couldn't load Top Picks",
+    retry: 'Retry Top Picks',
+    trendingEmpty: 'No crushes yet today',
+    trendingError: "Couldn't load Trending crushes",
+    trendingRetry: 'Retry Trending crushes',
+    tryAgain: 'Try again',
+  },
+
+  // Matches tab
+  matchesTab: {
+    title: 'Matches',
+    empty: 'No matches yet — swipe right on something you like',
+    sayHi: "Say hi to a match — it'll show up here",
+    error: "Couldn't load matches",
+    unrealized: 'Unrealized',
+    realized: 'Realized',
+    shareLabel: (symbol: string) => `Share ${symbol}`,
+    breakUpLabel: (symbol: string) => `Break up with ${symbol}`,
+  },
+
+  // Hall of Flames tab
+  flames: {
+    allDecks: 'All',
+    you: 'You',
+    hitLine: (hit: number, picks: number) => `${hit}% hit · ${picks} date${picks === 1 ? '' : 's'}`,
+    error: "Couldn't load the Hall of Flames",
+    joinHint: (n: number) => `Make ${n} picks to get on the board`,
+  },
+
+  // You tab
+  you: {
+    seeker: 'Seeker',
+    skr: 'SKR holder',
+    tasteScore: 'Taste score',
+    hitRate: 'Hit rate',
+    likesLeft: 'Likes left',
+    mode: 'Mode',
+    filters: 'Filters & dealbreakers',
+    spendingLimits: 'Spending limits',
+    ghostedAlerts: 'Ghosted alerts',
+    disconnect: 'Disconnect',
+    joinHint: (n: number) => `Make ${n} picks to join the Hall of Flames`,
+    alertsFailed: "Couldn't update Ghosted alerts, try again",
+  },
+
+  // Tutorial
+  tutorial: {
+    next: 'Next',
+    skip: 'Skip',
+    done: 'Start swiping',
+    swipeTitle: 'Swipe right to make it official',
+    swipeBody:
+      'Practice mode is free — every like is written on Solana devnet, we cover the gas. Real mode buys a little of the token.',
+    flagsTitle: 'Read the flags',
+    flagsBody:
+      'Green flags are good signs, like a supply nobody can print more of. Red flags are risks, like a few wallets owning most of it. Every card shows the best and the worst.',
+    flagsGreen: 'No mint authority',
+    flagsRed: 'Top 10 own 65%',
+    modesTitle: 'Practice vs Real',
+    modesBody:
+      'You start in Practice: free likes on devnet, nothing to lose. Switch to Real any time in You — every Real buy shows a confirm sheet first.',
+  },
 } as const

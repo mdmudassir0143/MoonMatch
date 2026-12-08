@@ -1,137 +1,208 @@
-import { TASTE, type DeckId, type Network } from '@moonmatch/shared'
+import { TASTE, tasteScore, type DeckId, type LeaderRow, type Network } from '@moonmatch/shared'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useMemo, useState } from 'react'
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { api } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
+import { Avatar } from '../../src/components/Avatar'
+import { Icon } from '../../src/components/Icon'
+import { Segmented, type SegmentOption } from '../../src/components/Segmented'
+import { copy } from '../../src/copy'
 import { shortWallet } from '../../src/deck/format'
+import { INITIAL_VISIBLE_ROWS, ownRowPin } from '../../src/flames/ownRow'
 import { useStore } from '../../src/state/store'
-import { colors, fontSizes, radii, spacing } from '../../src/theme'
+import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 
-export const EMPTY_LEADERBOARD = `No Tastemakers yet — make ${TASTE.minPicks} picks to get on the board`
+const EMPTY = `No Tastemakers yet — make ${TASTE.minPicks} picks to get on the board`
 
-const NETWORKS: { id: Network; label: string }[] = [
-  { id: 'devnet', label: 'Practice' },
-  { id: 'mainnet', label: 'Real' },
+const NETWORKS: SegmentOption<Network>[] = [
+  { id: 'devnet', label: copy.practice },
+  { id: 'mainnet', label: copy.real },
 ]
-const DECKS: { id: DeckId | undefined; label: string }[] = [
-  { id: undefined, label: 'All' },
+const DECKS: SegmentOption<DeckId | undefined>[] = [
+  { id: undefined, label: copy.flames.allDecks },
   { id: 'fresh', label: 'Fresh' },
   { id: 'ai', label: 'AI' },
-  { id: 'rwa', label: 'RWA' },
+  { id: 'rwa', label: 'RWAs' },
 ]
 
-function Segment<T>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { id: T; label: string }[]
-  value: T
-  onChange: (v: T) => void
-}) {
+const VIEWABILITY = { itemVisiblePercentThreshold: 60 }
+
+const scoreText = (n: number) => `${n > 0 ? '+' : ''}${n}%`
+
+interface RowView {
+  rank: string
+  /** 0-based position on the board, for the top-3 colour; null when not ranked. */
+  index: number | null
+  wallet: string
+  verifiedSeeker: boolean
+  skrHolder: boolean
+  line: string
+  score: number | null
+}
+
+function FlamesRow({ v, mine, testID }: { v: RowView; mine: boolean; testID?: string }) {
   return (
-    <View style={styles.segment}>
-      {options.map((o) => (
-        <Pressable
-          key={o.label}
-          onPress={() => onChange(o.id)}
-          style={[styles.pill, o.id === value && styles.pillActive]}
-        >
-          <Text style={[styles.pillText, o.id === value && styles.pillTextActive]}>{o.label}</Text>
-        </Pressable>
-      ))}
+    <View
+      testID={testID}
+      style={[styles.row, mine && styles.mine, { borderColor: mine ? colors.brand : 'transparent' }]}
+    >
+      <Text style={[styles.rank, v.index !== null && v.index < 3 && { color: colors.warn }]}>{v.rank}</Text>
+      {mine ? (
+        <Avatar name="ME" label="ME" size={40} ring />
+      ) : (
+        <Avatar name={v.wallet} label={v.wallet.slice(0, 2)} size={40} />
+      )}
+      <View style={styles.grow}>
+        <View style={styles.nameRow}>
+          <Text style={styles.name} numberOfLines={1}>
+            {mine ? copy.flames.you : shortWallet(v.wallet)}
+          </Text>
+          {v.verifiedSeeker ? (
+            <View testID={`seal-${v.wallet}`}>
+              <Icon name="seal-check" size={14} color={colors.crush} />
+            </View>
+          ) : null}
+          {v.skrHolder ? <Text style={styles.skr}>SKR</Text> : null}
+        </View>
+        <Text style={styles.line} numberOfLines={1}>
+          {v.line}
+        </Text>
+      </View>
+      <Text style={[styles.score, { color: v.score === null ? colors.muted : v.score < 0 ? colors.down : colors.up }]}>
+        {v.score === null ? 'n/a' : scoreText(v.score)}
+      </Text>
     </View>
   )
 }
 
+const toView = (r: LeaderRow, index: number): RowView => ({
+  rank: String(index + 1),
+  index,
+  wallet: r.wallet,
+  verifiedSeeker: r.verifiedSeeker,
+  skrHolder: r.skrHolder,
+  line: copy.flames.hitLine(r.hitRate, r.picks),
+  score: r.score,
+})
+
+/** Hall of Flames: the best taste on Moonmatch, by mode and deck; the user's own row is highlighted or pinned. */
 export default function LeaderboardScreen() {
-  const me = useStore((s) => s.wallet)
-  const [network, setNetwork] = useState<Network>(useStore.getState().network)
+  const wallet = useStore((s) => s.wallet)
+  const me = useStore((s) => s.me)
+  const [network, setNetwork] = useState<Network>(() => useStore.getState().network)
   const [deck, setDeck] = useState<DeckId | undefined>(undefined)
+  const [lastVisible, setLastVisible] = useState(INITIAL_VISIBLE_ROWS - 1)
   const q = useQuery({ queryKey: ['leaderboard', network, deck], queryFn: () => api.leaderboard(network, deck) })
-  const rows = q.data?.rows ?? []
+  const rows = useMemo(() => q.data?.rows ?? [], [q.data])
+  const pin = ownRowPin(rows, wallet, lastVisible)
+
+  // Own stats when the user is not on the board: same Taste Score formula over their matches.
+  const mine = useQuery({
+    queryKey: ['matches', network],
+    queryFn: () => api.matches(network),
+    enabled: pin?.kind === 'local',
+  })
+  const local = useMemo(
+    () =>
+      tasteScore(
+        (mine.data?.matches ?? [])
+          .filter((r) => deck === undefined || r.deck === deck)
+          .map((r) => ({ entryPriceUsd: r.entryPriceUsd, currentPriceUsd: r.currentPriceUsd, kind: r.kind })),
+      ),
+    [mine.data, deck],
+  )
+
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
+    const last = Math.max(-1, ...viewableItems.map((v) => v.index ?? -1))
+    if (last >= 0) setLastVisible(last)
+  }, [])
+
+  const pinnedRow = useMemo((): RowView | null => {
+    if (!pin || !wallet) return null
+    if (pin.kind === 'ranked') return toView(rows[pin.index], pin.index)
+    const onBoard = local.picks >= TASTE.minPicks
+    return {
+      rank: onBoard && rows.length >= TASTE.leaderboardSize ? `${TASTE.leaderboardSize}+` : '–',
+      index: null,
+      wallet,
+      verifiedSeeker: me?.verifiedSeeker ?? false,
+      skrHolder: me?.skrHolder ?? false,
+      line: onBoard ? copy.flames.hitLine(local.hitRate, local.picks) : copy.flames.joinHint(TASTE.minPicks),
+      score: local.picks === 0 ? null : local.score,
+    }
+  }, [pin, wallet, rows, local, me])
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} edges={['top']}>
+      <Text style={styles.title}>{copy.hallOfFlames}</Text>
       <View style={styles.filters}>
-        <Segment options={NETWORKS} value={network} onChange={setNetwork} />
-        <Segment options={DECKS} value={deck} onChange={setDeck} />
+        <Segmented options={NETWORKS} value={network} onChange={setNetwork} style={styles.segment} />
+        <Segmented options={DECKS} value={deck} onChange={setDeck} style={styles.segment} />
       </View>
       <FlatList
         data={rows}
         keyExtractor={(r) => r.wallet}
         contentContainerStyle={styles.list}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={VIEWABILITY}
         refreshControl={
           <RefreshControl
             refreshing={q.isRefetching}
             onRefresh={async () => {
               await q.refetch()
             }}
-            tintColor={colors.green}
+            tintColor={colors.brand}
           />
-        }
-        ListFooterComponent={
-          <View style={styles.footer}>
-            <Attribution />
-          </View>
         }
         ListEmptyComponent={
           q.isLoading ? undefined : (
-            <Text style={styles.empty}>{q.isError ? "Couldn't load the leaderboard" : EMPTY_LEADERBOARD}</Text>
+            <View style={styles.emptyWrap}>
+              <Icon name="fire" size={40} color={colors.muted} />
+              <Text style={styles.empty}>{q.isError ? copy.flames.error : EMPTY}</Text>
+            </View>
           )
         }
-        renderItem={({ item: r, index }) => (
-          <View style={[styles.row, r.wallet === me && styles.mine]}>
-            <Text style={styles.rank}>{index + 1}</Text>
-            <View style={styles.mid}>
-              <Text style={styles.wallet}>{shortWallet(r.wallet)}</Text>
-              <Text style={styles.meta}>{`Hit rate ${r.hitRate}% · ${r.picks} picks`}</Text>
-              {r.verifiedSeeker || r.skrHolder ? (
-                <Text style={styles.flair}>
-                  {[r.verifiedSeeker ? 'Verified Seeker ✓' : null, r.skrHolder ? 'SKR holder' : null]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-              ) : null}
-            </View>
-            <Text style={[styles.score, { color: r.score < 0 ? colors.red : colors.green }]}>
-              {`${r.score > 0 ? '+' : ''}${r.score}%`}
-            </Text>
-          </View>
+        renderItem={({ item, index }) => (
+          <FlamesRow v={toView(item, index)} mine={item.wallet === wallet} testID={`flames-row-${item.wallet}`} />
         )}
       />
+      {pinnedRow ? (
+        <View style={styles.pinned}>
+          <FlamesRow v={pinnedRow} mine testID="pinned-own-row" />
+        </View>
+      ) : null}
+      <Attribution />
     </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  filters: { padding: spacing.md, gap: spacing.sm },
-  segment: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radii.pill, padding: 3 },
-  pill: { flex: 1, alignItems: 'center', paddingVertical: spacing.xs + 2, borderRadius: radii.pill },
-  pillActive: { backgroundColor: colors.primary },
-  pillText: { color: colors.textDim, fontSize: fontSizes.sm },
-  pillTextActive: { color: colors.primaryText, fontWeight: '700' },
-  list: { paddingHorizontal: spacing.md, gap: spacing.sm, flexGrow: 1 },
-  empty: { color: colors.textDim, fontSize: fontSizes.md, textAlign: 'center', marginTop: spacing.xl },
-  footer: { alignItems: 'center', paddingVertical: spacing.md },
+  root: { flex: 1, backgroundColor: colors.ink },
+  title: { ...typography.title, paddingHorizontal: 20, paddingTop: spacing.md },
+  filters: { gap: spacing.sm, paddingVertical: spacing.md },
+  segment: { paddingHorizontal: 14 },
+  list: { flexGrow: 1, paddingBottom: spacing.sm },
+  emptyWrap: { alignItems: 'center', gap: 12, paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
+  empty: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
+    gap: 12,
+    marginHorizontal: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: radii.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
   },
-  mine: { borderColor: colors.green, borderWidth: 2 },
-  rank: { color: colors.textDim, fontSize: fontSizes.lg, fontWeight: '800', width: 28 },
-  mid: { flex: 1, gap: 2 },
-  wallet: { color: colors.text, fontSize: fontSizes.md, fontWeight: '700' },
-  meta: { color: colors.textDim, fontSize: fontSizes.xs },
-  flair: { color: colors.info, fontSize: fontSizes.xs, fontWeight: '700' },
-  score: { fontSize: fontSizes.lg, fontWeight: '800' },
+  mine: { backgroundColor: colors.surface },
+  rank: { width: 28, fontFamily: fonts.display, fontSize: 17, color: colors.muted, textAlign: 'center' },
+  grow: { flex: 1, minWidth: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  name: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
+  skr: { fontFamily: fonts.uiBold, color: colors.muted, fontSize: 11, letterSpacing: 0.6 },
+  line: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
+  score: { fontFamily: fonts.display, fontSize: 17 },
+  pinned: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 6 },
 })

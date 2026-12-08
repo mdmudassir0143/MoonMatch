@@ -1,3 +1,4 @@
+import { relationshipStatus } from '../copy'
 import type { ChartPoint } from '../api/client'
 
 /** % change from the match (entry) price to `current`; null when either is unknown. */
@@ -33,4 +34,16 @@ export function formatMatchDate(iso: string): string {
   if (Number.isNaN(t)) return 'n/a'
   const d = new Date(t)
   return `${MONTHS[d.getMonth()]} ${d.getDate()}`
+}
+
+/**
+ * The Messages-row status line: "Still dating · up 8% since you matched",
+ * "Situationship · down 14% since you matched", "Ghosted you · −41%".
+ */
+export function statusLine(changePct: number | null): string {
+  const status = relationshipStatus(changePct)
+  if (status === null || changePct === null) return 'Change since you matched n/a'
+  const abs = Math.round(Math.abs(changePct))
+  if (status === 'Ghosted') return `Ghosted you · −${abs}%`
+  return `${status} · ${changePct >= 0 ? 'up' : 'down'} ${abs}% since you matched`
 }

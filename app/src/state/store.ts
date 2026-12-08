@@ -15,6 +15,8 @@ export interface StoreState {
   presetUsd: number
   /** User has seen the one-time "Real mode spends real SOL" warning. */
   realAcknowledged: boolean
+  /** The 3-card tutorial was shown (or skipped) on this install; never reset by logout. */
+  tutorialSeen: boolean
   me: Me | null
   /** True once persisted state has loaded (or failed to); not persisted. */
   hydrated: boolean
@@ -23,6 +25,7 @@ export interface StoreState {
   setDeck: (d: DeckId) => void
   setPresetUsd: (n: number) => void
   acknowledgeReal: () => void
+  markTutorialSeen: () => void
   setMe: (me: Me | null) => void
   setSession: (jwt: string, wallet: string) => void
   logout: () => void
@@ -67,6 +70,7 @@ export const useStore = create<StoreState>()(
       activeDeck: 'fresh',
       presetUsd: 1,
       realAcknowledged: false,
+      tutorialSeen: false,
       me: null,
       hydrated: false,
       setNetwork: (network) => set({ network }),
@@ -74,6 +78,7 @@ export const useStore = create<StoreState>()(
       setDeck: (activeDeck) => set({ activeDeck }),
       setPresetUsd: (presetUsd) => set({ presetUsd }),
       acknowledgeReal: () => set({ realAcknowledged: true }),
+      markTutorialSeen: () => set({ tutorialSeen: true }),
       setMe: (me) => set({ me }),
       setSession: (jwt, wallet) => set({ jwt, wallet }),
       logout: () => set({ jwt: null, wallet: null, me: null }),
@@ -93,6 +98,7 @@ export const useStore = create<StoreState>()(
         activeDeck: s.activeDeck,
         presetUsd: s.presetUsd,
         realAcknowledged: s.realAcknowledged,
+        tutorialSeen: s.tutorialSeen,
       }),
     },
   ),

@@ -30,7 +30,8 @@ export function requestNetwork(next: Network) {
   setNetwork(next)
 }
 
-export function NetworkToggle() {
+/** Practice / Real pills; `disabled` while a swipe is being made official. */
+export function NetworkToggle({ disabled = false }: { disabled?: boolean }) {
   const network = useStore((s) => s.network)
   return (
     <View style={styles.row}>
@@ -40,9 +41,10 @@ export function NetworkToggle() {
           <Pressable
             key={o.id}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            accessibilityState={{ selected: active, disabled }}
+            disabled={disabled}
             onPress={() => requestNetwork(o.id)}
-            style={[styles.pill, active && styles.active]}
+            style={[styles.pill, active && styles.active, disabled && styles.locked]}
           >
             <Text style={[styles.label, active && styles.labelActive]}>{o.label}</Text>
           </Pressable>
@@ -62,6 +64,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface2,
   },
   active: { backgroundColor: colors.text },
+  locked: { opacity: 0.45 },
   label: { color: colors.muted, fontFamily: fonts.uiSemiBold, fontSize: 14 },
   labelActive: { color: colors.ink },
 })
