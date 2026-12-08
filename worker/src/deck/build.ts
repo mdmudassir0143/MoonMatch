@@ -4,7 +4,11 @@ import type {
   Dealbreakers,
   TokenCard,
 } from "@moonmatch/shared";
-import { tokenInfo, topHolders } from "../coingecko/endpoints";
+import {
+  prefetchEnrichment,
+  tokenInfo,
+  topHolders,
+} from "../coingecko/endpoints";
 import type { TokenInfoResponse, TopHoldersResponse } from "../coingecko/types";
 import type { Env } from "../env";
 import { passesDealbreakers } from "./filters";
@@ -169,6 +173,10 @@ export async function buildDeckWithMeta(
     const todo = chunk.filter((p) => !seen.has(p.mint));
     todo.forEach((p) => seen.add(p.mint));
     spent += todo.length * ENRICH_COST;
+    await prefetchEnrichment(
+      env,
+      todo.map((p) => p.mint),
+    );
     const results = await Promise.all(todo.map((p) => enrich(env, deck, p)));
     for (const r of results) {
       enriched++;

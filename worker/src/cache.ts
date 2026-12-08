@@ -16,11 +16,81 @@ export async function boundedKey(prefix: string, plain: string): Promise<string>
   return `${prefix}${hex}`;
 }
 
-export async function cacheGet(env: Env, key: string, now = Date.now()): Promise<string | null> {
+/**
+ * Request-scoped session. D1 on the free plan allows 50 queries per Worker invocation, so within a request we
+ * memoise reads (including misses), buffer writes (last write per key wins) and flush them in ONE db.batch()
+ * at the end. Code running without a session (direct calls, unit tests) talks to D1 directly.
+ */
+const SESSION = Symbol.for('moonmatch.cacheSession');
+interface Entry {
+  value: string | null;
+  expiresAt: number;
+}
+interface Session {
+  memo: Map<string, Entry>;
+  writes: Map<string, Entry & { value: string }>;
+}
+const sessionOf = (env: Env): Session | undefined => (env as unknown as Record<symbol, Session | undefined>)[SESSION];
+
+/** A copy of `env` carrying a fresh cache session (copy, so concurrent requests never share one). */
+export function withCacheSession(env: Env): Env {
+  const session: Session = { memo: new Map(), writes: new Map() };
+  return { ...env, [SESSION]: session } as Env;
+}
+
+/** Writes all buffered cache rows in a single D1 batch. Guarded: never throws. */
+export async function flushCache(env: Env): Promise<void> {
+  const s = sessionOf(env);
+  if (!s || s.writes.size === 0) return;
+  const rows = [...s.writes.entries()];
+  s.writes.clear();
   try {
-    const row = await env.DB.prepare('SELECT value FROM cache WHERE key = ? AND expires_at > ?')
+    await env.DB.batch(rows.map(([key, w]) => upsertStmt(env, key, w.value, w.expiresAt)));
+  } catch (err) {
+    console.error('cache flush failed', rows.length, err);
+  }
+}
+
+const upsertStmt = (env: Env, key: string, value: string, expiresAt: number) =>
+  env.DB.prepare(
+    'INSERT INTO cache (key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at',
+  ).bind(key, value, expiresAt);
+
+const MAX_IN_PARAMS = 90; // D1 allows 100 bound parameters per query
+
+/** Bulk-loads keys into the session memo with one SELECT (per 90 keys). No-op without a session. */
+export async function cachePrefetch(env: Env, keys: string[], now = Date.now()): Promise<void> {
+  const s = sessionOf(env);
+  if (!s) return;
+  const todo = [...new Set(keys)].filter((k) => !s.memo.has(k));
+  for (let i = 0; i < todo.length; i += MAX_IN_PARAMS) {
+    const part = todo.slice(i, i + MAX_IN_PARAMS);
+    try {
+      const { results } = await env.DB.prepare(
+        `SELECT key, value, expires_at FROM cache WHERE key IN (${part.map(() => '?').join(',')}) AND expires_at > ?`,
+      )
+        .bind(...part, now)
+        .all<{ key: string; value: string; expires_at: number }>();
+      const found = new Map(results.map((r) => [r.key, r]));
+      for (const k of part) {
+        const r = found.get(k);
+        s.memo.set(k, r ? { value: r.value, expiresAt: r.expires_at } : { value: null, expiresAt: 0 });
+      }
+    } catch (err) {
+      console.error('cache prefetch failed', err);
+    }
+  }
+}
+
+export async function cacheGet(env: Env, key: string, now = Date.now()): Promise<string | null> {
+  const s = sessionOf(env);
+  const m = s?.memo.get(key);
+  if (m) return m.value !== null && m.expiresAt > now ? m.value : null;
+  try {
+    const row = await env.DB.prepare('SELECT value, expires_at FROM cache WHERE key = ? AND expires_at > ?')
       .bind(key, now)
-      .first<{ value: string }>();
+      .first<{ value: string; expires_at: number }>();
+    s?.memo.set(key, row ? { value: row.value, expiresAt: row.expires_at } : { value: null, expiresAt: 0 });
     return row?.value ?? null;
   } catch (err) {
     console.error('cache get failed', key, err);
@@ -29,12 +99,15 @@ export async function cacheGet(env: Env, key: string, now = Date.now()): Promise
 }
 
 export async function cachePut(env: Env, key: string, value: string, ttlSec: number, now = Date.now()): Promise<void> {
+  const expiresAt = now + ttlSec * 1000;
+  const s = sessionOf(env);
+  if (s) {
+    s.memo.set(key, { value, expiresAt });
+    s.writes.set(key, { value, expiresAt });
+    return;
+  }
   try {
-    await env.DB.prepare(
-      'INSERT INTO cache (key, value, expires_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at',
-    )
-      .bind(key, value, now + ttlSec * 1000)
-      .run();
+    await upsertStmt(env, key, value, expiresAt).run();
   } catch (err) {
     console.error('cache put failed', key, err);
   }

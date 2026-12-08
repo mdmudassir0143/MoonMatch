@@ -4,7 +4,10 @@ import type { Env } from '../env';
 export const CG_BASE = 'https://pro-api.coingecko.com/api/v3';
 
 export class CoinGeckoError extends Error {
-  constructor(public status: number, message?: string) {
+  constructor(
+    public status: number,
+    message?: string,
+  ) {
     super(message ?? `CoinGecko request failed with status ${status}`);
     this.name = 'CoinGeckoError';
   }
@@ -15,7 +18,7 @@ interface CacheEntry<T> {
   body: T;
 }
 
-async function cacheKey(path: string, query: Record<string, string>): Promise<string> {
+export async function cgKey(path: string, query: Record<string, string>): Promise<string> {
   const sorted = Object.keys(query)
     .sort()
     .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`)
@@ -39,7 +42,7 @@ export async function cgFetch<T>(
   ttlSec: number,
   opts: CgFetchOptions = {},
 ): Promise<T> {
-  const key = await cacheKey(path, query);
+  const key = await cgKey(path, query);
   const raw = await cacheGet(env, key);
   let cached: CacheEntry<T> | null = null;
   if (raw) {

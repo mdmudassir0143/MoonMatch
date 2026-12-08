@@ -1,4 +1,4 @@
-import { cachePurgeExpired } from './cache';
+import { cachePurgeExpired, flushCache, withCacheSession } from './cache';
 import { Hono } from 'hono';
 import { requireAuth } from './auth/middleware';
 import { authRoutes } from './auth/routes';
@@ -15,6 +15,18 @@ import { swipeRoutes } from './swipes/routes';
 import { tokenRoutes } from './token/routes';
 
 const app = new Hono<AppEnv>();
+
+// Request-scoped cache session: memoised reads + one batched flush (D1 free plan: 50 queries per invocation).
+app.use('*', async (c, next) => {
+  c.env = withCacheSession(c.env);
+  await next();
+  const flush = flushCache(c.env);
+  try {
+    c.executionCtx.waitUntil(flush);
+  } catch {
+    await flush; // no ExecutionContext (e.g. app.request in tests)
+  }
+});
 
 app.get('/health', (c) => c.json({ ok: true }));
 app.route('/auth', authRoutes);
@@ -47,7 +59,12 @@ export default {
   fetch: app.fetch,
   // Cron handler (every 2 minutes): Ghosted push alerts, plus expired-nonce cleanup.
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(runGhostCron(env).catch((err) => console.error('ghost cron failed', err)));
+    const session = withCacheSession(env);
+    ctx.waitUntil(
+      runGhostCron(session)
+        .catch((err) => console.error('ghost cron failed', err))
+        .then(() => flushCache(session)),
+    );
     ctx.waitUntil(purgeExpiredNonces(env).catch((err) => console.error('nonce purge failed', err)));
     ctx.waitUntil(cachePurgeExpired(env));
   },

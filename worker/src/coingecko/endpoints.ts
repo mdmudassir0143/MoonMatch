@@ -1,5 +1,6 @@
 import type { Env } from "../env";
-import { cgFetch, type CgFetchOptions } from "./client";
+import { cachePrefetch } from "../cache";
+import { cgFetch, cgKey, type CgFetchOptions } from "./client";
 import type {
   CategoriesResponse,
   OhlcvResponse,
@@ -50,20 +51,37 @@ export const trendingPools = (env: Env, page = 1) =>
   );
 
 // https://docs.coingecko.com/reference/token-info-contract-address
+const infoPath = (mint: string) => `/onchain/networks/${NET}/tokens/${mint}/info`;
 export const tokenInfo = (env: Env, mint: string) =>
-  cgFetch<TokenInfoResponse>(
-    env,
-    `/onchain/networks/${NET}/tokens/${mint}/info`,
-    {},
-    TTL.token,
+  cgFetch<TokenInfoResponse>(env, infoPath(mint), {}, TTL.token);
+
+const holdersPath = (mint: string) =>
+  `/onchain/networks/${NET}/tokens/${mint}/top_holders`;
+const holdersQuery = (n: number) => ({
+  holders: String(Math.min(Math.max(n, 1), 40)),
+});
+
+/** Bulk-load the cache rows tokenInfo + topHolders(n) will read, in one query. */
+export async function prefetchEnrichment(
+  env: Env,
+  mints: string[],
+  holders = 11,
+): Promise<void> {
+  const keys = await Promise.all(
+    mints.flatMap((m) => [
+      cgKey(infoPath(m), {}),
+      cgKey(holdersPath(m), holdersQuery(holders)),
+    ]),
   );
+  await cachePrefetch(env, keys);
+}
 
 // https://docs.coingecko.com/reference/top-token-holders-token-address (Solana max 40)
 export const topHolders = (env: Env, mint: string, n = 10) =>
   cgFetch<TopHoldersResponse>(
     env,
-    `/onchain/networks/${NET}/tokens/${mint}/top_holders`,
-    { holders: String(Math.min(Math.max(n, 1), 40)) },
+    holdersPath(mint),
+    holdersQuery(n),
     TTL.holders,
   );
 
@@ -103,6 +121,8 @@ export const topTraders = (env: Env, mint: string) =>
 // https://docs.coingecko.com/reference/onchain-simple-price (batched, comma-separated addresses)
 // Docs: up to 100 addresses per request (Analyst plan or above).
 const PRICE_BATCH = 100;
+const pricePath = (chunk: string[]) =>
+  `/onchain/simple/networks/${NET}/token_price/${chunk.join(",")}`;
 export async function tokenPrices(
   env: Env,
   mints: string[],
@@ -111,11 +131,15 @@ export async function tokenPrices(
   const chunks: string[][] = [];
   for (let i = 0; i < unique.length; i += PRICE_BATCH)
     chunks.push(unique.slice(i, i + PRICE_BATCH));
+  await cachePrefetch(
+    env,
+    await Promise.all(chunks.map((chunk) => cgKey(pricePath(chunk), {}))),
+  );
   const results = await Promise.all(
     chunks.map((chunk) =>
       cgFetch<TokenPricesResponse>(
         env,
-        `/onchain/simple/networks/${NET}/token_price/${chunk.join(",")}`,
+        pricePath(chunk),
         {},
         TTL.prices,
       ),
@@ -146,11 +170,19 @@ export async function tokenPricesDetailed(
   const chunks: string[][] = [];
   for (let i = 0; i < unique.length; i += PRICE_BATCH)
     chunks.push(unique.slice(i, i + PRICE_BATCH));
+  await cachePrefetch(
+    env,
+    await Promise.all(
+      chunks.map((chunk) =>
+        cgKey(pricePath(chunk), { include_total_reserve_in_usd: "true" }),
+      ),
+    ),
+  );
   const results = await Promise.all(
     chunks.map((chunk) =>
       cgFetch<TokenPricesResponse>(
         env,
-        `/onchain/simple/networks/${NET}/token_price/${chunk.join(",")}`,
+        pricePath(chunk),
         { include_total_reserve_in_usd: "true" },
         TTL.prices,
         opts,

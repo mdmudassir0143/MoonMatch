@@ -11,7 +11,7 @@ import { premiumPct } from "../src/deck/rwa";
 import { USDC_MINT } from "../src/deck/sources";
 import type { Env } from "../src/env";
 import { app } from "../src/index";
-import { cacheWritesFail, withCacheWriteHook } from './cache-env';
+import { cacheWritesFail, countQueries, withCacheWriteHook } from './cache-env';
 
 const e = env as unknown as Env;
 const SOL = "So11111111111111111111111111111111111111112";
@@ -415,6 +415,24 @@ describe("GET /deck", () => {
     console.log(`cache writes for one deck page: ${writes.length}`);
     expect(new Set(writes).size).toBe(writes.length);
     expect(writes.length).toBeLessThanOrEqual(50);
+  });
+
+  it("D1 query budget: a cold 20-card /deck request stays well under the 50-queries-per-invocation cap", async () => {
+    const mints = Array.from({ length: 20 }, (_, i) => mintOf(`q${i}`));
+    routes["/new_pools$"] = () => json(poolsRes(mints));
+    routes["/trending_pools$"] = () => json(poolsRes([]));
+    const q = countQueries(e);
+    const res = await app.request(
+      "/deck?deck=fresh&cursor=5",
+      { headers: { authorization: `Bearer ${await signJwt(e, "WalletXYZ")}` } },
+      q.env,
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as DeckPage).cards.length).toBeGreaterThanOrEqual(15);
+    console.log(`D1 queries for cold 20-card deck: ${q.count()}`);
+    expect(q.count()).toBeLessThanOrEqual(25);
+    // everything written lands in exactly one batch
+    expect(q.sqls.filter((s) => s.startsWith("batch(")).length).toBe(1);
   });
 
   it("400 on bad deck, cursor or filters", async () => {

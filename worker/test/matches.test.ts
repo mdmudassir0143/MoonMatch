@@ -1,12 +1,14 @@
 import { tasteScore } from '@moonmatch/shared';
 import { env } from 'cloudflare:test';
 import { Hono } from 'hono';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signJwt } from '../src/auth/jwt';
 import { requireAuth } from '../src/auth/middleware';
 import type { AppEnv, Env } from '../src/env';
 import { makeMatchRoutes } from '../src/matches/routes';
 import { cachePutJson } from '../src/cache';
+import { countQueries } from './cache-env';
+import { app as realApp } from '../src/index';
 import { cacheWritesFail } from './cache-env';
 
 const e = env as unknown as Env;
@@ -177,5 +179,32 @@ describe('GET /matches/wallet-pnl', () => {
     const r = await get(a, '/matches/wallet-pnl');
     expect(r.status).toBe(502);
     expect(await r.json()).toEqual({ error: 'upstream' });
+  });
+});
+
+describe('D1 query budget', () => {
+  it('GET /matches with 600 distinct mints stays under the per-invocation query cap', async () => {
+    for (let i = 0; i < 600; i++) await insert(W, `bm${i}`);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const addrs = decodeURIComponent(String(input).split('token_price/')[1].split('?')[0]).split(',');
+        return new Response(
+          JSON.stringify({ data: { attributes: { token_prices: Object.fromEntries(addrs.map((a) => [a, '2'])) } } }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }),
+    );
+    try {
+      const q = countQueries(e);
+      const token = await signJwt(e, W);
+      const res = await realApp.request('/matches?network=mainnet', { headers: { authorization: `Bearer ${token}` } }, q.env);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { matches: unknown[] }).matches.length).toBe(600);
+      console.log(`D1 queries for /matches with 600 mints: ${q.count()}`);
+      expect(q.count()).toBeLessThanOrEqual(40);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
