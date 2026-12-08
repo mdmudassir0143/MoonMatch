@@ -13,7 +13,7 @@ import { cacheCard, useDismissed } from '../../src/deck/cardCache'
 import { FiltersSheet } from '../../src/deck/FiltersSheet'
 import { flushPendingSwipes } from '../../src/deck/pendingSwipes'
 import { useSwipeActions } from '../../src/deck/useSwipeActions'
-import { PassportTabs } from '../../src/deck/PassportTabs'
+import { DECK_ICONS, PassportTabs, deckEmptyCopy } from '../../src/deck/PassportTabs'
 import { SwipeDeck, type SwipeDir, type SwipeOutcome } from '../../src/deck/SwipeDeck'
 import { useDeck } from '../../src/deck/useDeck'
 import { useShakeUndo } from '../../src/deck/useShakeUndo'
@@ -128,9 +128,14 @@ export default function DeckScreen() {
   } else if (done && status === 'ready') {
     body = (
       <Centered>
-        <Icon name="cards" size={48} color={colors.muted} />
-        <Text style={styles.title}>No more tokens match your dealbreakers</Text>
-        <Button label="Open filters" icon="sliders-horizontal" onPress={openFilters} />
+        <Icon name={activeDeck === 'pq' ? DECK_ICONS.pq : 'cards'} size={48} color={colors.muted} />
+        <Text style={styles.title}>{deckEmptyCopy(activeDeck)}</Text>
+        <Button
+          label="Open filters"
+          variant={activeDeck === 'pq' ? 'secondary' : undefined}
+          icon="sliders-horizontal"
+          onPress={openFilters}
+        />
       </Centered>
     )
   } else if (status === 'ready') {

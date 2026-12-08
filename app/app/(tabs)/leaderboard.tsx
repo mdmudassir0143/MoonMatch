@@ -25,6 +25,7 @@ const NETWORKS: SegmentOption<Network>[] = [
 const DECKS: SegmentOption<DeckId | undefined>[] = [
   { id: undefined, label: copy.flames.allDecks },
   { id: 'fresh', label: 'Fresh' },
+  { id: 'pq', label: 'PQ' },
   { id: 'ai', label: 'AI' },
   { id: 'rwa', label: 'RWAs' },
 ]

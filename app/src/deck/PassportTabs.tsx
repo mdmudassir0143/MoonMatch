@@ -6,10 +6,14 @@ import { copy } from '../copy'
 import { colors } from '../theme'
 
 export const DECK_LABELS: Record<DeckId, string> = { fresh: 'Fresh', ai: 'AI', rwa: 'RWAs', pq: 'PQ' }
-const ICONS: Record<DeckId, IconName> = { fresh: 'sparkle', ai: 'robot', rwa: 'bank', pq: 'shield-check' }
-const ORDER: DeckId[] = ['fresh', 'ai', 'rwa']
+export const DECK_ICONS: Record<DeckId, IconName> = { fresh: 'sparkle', ai: 'robot', rwa: 'bank', pq: 'atom' }
+/** Passport order: Fresh, PQ (post-quantum), AI, RWAs. */
+export const DECK_ORDER: DeckId[] = ['fresh', 'pq', 'ai', 'rwa']
 
-/** Passport tabs (Fresh / AI / RWAs) plus the Dealbreakers (filters) button. */
+/** Copy when a deck has nothing left; PQ is a small single-page deck with its own message. */
+export const deckEmptyCopy = (deck: DeckId): string => (deck === 'pq' ? copy.deckEmpty.pq : copy.deckEmpty.default)
+
+/** Passport tabs (Fresh / PQ / AI / RWAs) plus the Dealbreakers (filters) button. */
 export function PassportTabs({
   value,
   onChange,
@@ -21,11 +25,14 @@ export function PassportTabs({
 }) {
   return (
     <View style={styles.row}>
-      <Segmented
-        options={ORDER.map((id) => ({ id, label: DECK_LABELS[id], icon: ICONS[id] }))}
-        value={value}
-        onChange={onChange}
-      />
+      {/* The pills scroll on narrow phones (4 decks on 360dp) while the filters button stays pinned. */}
+      <View style={styles.tabs}>
+        <Segmented
+          options={DECK_ORDER.map((id) => ({ id, label: DECK_LABELS[id], icon: DECK_ICONS[id] }))}
+          value={value}
+          onChange={onChange}
+        />
+      </View>
       {onFilters ? (
         <Pressable
           onPress={onFilters}
@@ -43,6 +50,7 @@ export function PassportTabs({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tabs: { flex: 1, minWidth: 0 },
   filters: {
     minHeight: 36,
     minWidth: 44,

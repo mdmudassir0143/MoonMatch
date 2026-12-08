@@ -62,6 +62,12 @@ export const copy = {
   // Stamps while dragging
   stamps: { like: 'LIKE', nope: 'NOPE', crush: 'CRUSH' },
 
+  // Deck empty states
+  deckEmpty: {
+    default: 'No more tokens match your dealbreakers',
+    pq: 'Only a few quantum-resistant tokens live on Solana. Check back soon.',
+  },
+
   // Welcome
   connectWallet: 'Connect wallet',
 

@@ -1,6 +1,7 @@
 import type { IconProps, IconWeight } from 'phosphor-react-native'
 import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise'
 import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareOut'
+import { AtomIcon } from 'phosphor-react-native/src/icons/Atom'
 import { BankIcon } from 'phosphor-react-native/src/icons/Bank'
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell'
 import { BrainIcon } from 'phosphor-react-native/src/icons/Brain'
@@ -53,6 +54,7 @@ import { colors } from '../theme'
 const ICONS = {
   'arrow-counter-clockwise': ArrowCounterClockwiseIcon,
   'arrow-square-out': ArrowSquareOutIcon,
+  atom: AtomIcon,
   bank: BankIcon,
   bell: BellIcon,
   brain: BrainIcon,
