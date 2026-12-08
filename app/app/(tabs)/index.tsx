@@ -6,7 +6,9 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { NetworkToggle } from '../../src/components/NetworkToggle'
 import { toast } from '../../src/components/Toast'
-import { handleLikeSwipe } from '../../src/deck/actions'
+import { MatchOverlayHost } from '../../src/deck/MatchOverlay'
+import { flushPendingSwipes } from '../../src/deck/pendingSwipes'
+import { useSwipeActions } from '../../src/deck/useSwipeActions'
 import { PassportTabs } from '../../src/deck/PassportTabs'
 import { SwipeDeck, type SwipeDir, type SwipeOutcome } from '../../src/deck/SwipeDeck'
 import { useDeck } from '../../src/deck/useDeck'
@@ -23,6 +25,11 @@ export default function DeckScreen() {
   const undo = useUndoStack(`${activeDeck}:${JSON.stringify(dealbreakers)}`)
   const focused = useIsFocused()
   const inFlight = useRef(false)
+  const { onSwipe: onLikeSwipe } = useSwipeActions()
+
+  useEffect(() => {
+    if (focused) flushPendingSwipes().catch(() => {})
+  }, [focused])
 
   useEffect(() => {
     if (status === 'error') toast("Couldn't load tokens. Check your connection.", 'error')
@@ -30,14 +37,14 @@ export default function DeckScreen() {
 
   const onSwipe = useCallback(
     async (card: TokenCard, dir: SwipeDir): Promise<SwipeOutcome> => {
-      const outcome = dir === 'left' ? 'advance' : await handleLikeSwipe(card, dir)
+      const outcome = dir === 'left' ? 'advance' : await onLikeSwipe(card, dir)
       if (outcome === 'advance') {
         if (dir === 'left') undo.pushLeft(card)
         removeTop(card.mint)
       }
       return outcome
     },
-    [undo, removeTop],
+    [undo, removeTop, onLikeSwipe],
   )
 
   const onShake = useCallback(() => {
@@ -104,6 +111,7 @@ export default function DeckScreen() {
         <PassportTabs value={activeDeck} onChange={setDeck} />
       </View>
       <View style={styles.body}>{body}</View>
+      <MatchOverlayHost />
     </SafeAreaView>
   )
 }

@@ -16,6 +16,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
+    public detail?: string,
   ) {
     super(`${status} ${code}`)
     this.name = 'ApiError'
@@ -83,8 +84,12 @@ function b64url(s: string): string {
 }
 
 async function toError(res: Response): Promise<ApiError> {
-  const body = (await res.json().catch(() => null)) as { error?: unknown } | null
-  return new ApiError(res.status, typeof body?.error === 'string' ? body.error : 'unknown')
+  const body = (await res.json().catch(() => null)) as { error?: unknown; detail?: unknown } | null
+  return new ApiError(
+    res.status,
+    typeof body?.error === 'string' ? body.error : 'unknown',
+    typeof body?.detail === 'string' ? body.detail : undefined,
+  )
 }
 
 export function createApi(baseUrl: string, getJwt: () => string | null, opts: ApiOptions = {}) {

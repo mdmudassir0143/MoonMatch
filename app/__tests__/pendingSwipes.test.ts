@@ -1,0 +1,62 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const m = vi.hoisted(() => {
+  class ApiError extends Error {
+    constructor(
+      public status: number,
+      public code: string,
+      public detail?: string,
+    ) {
+      super(`${status} ${code}`)
+    }
+  }
+  return { ApiError, api: { recordSwipe: vi.fn(), me: vi.fn() } }
+})
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
+  deleteItemAsync: async () => {},
+}))
+vi.mock('../src/api', () => ({ api: m.api, ApiError: m.ApiError }))
+
+import { enqueuePendingSwipe, flushPendingSwipes, loadPendingSwipes, MAX_AGE_MS } from '../src/deck/pendingSwipes'
+
+const NOW = 1_000_000_000
+const entry = (signature: string, age = 0) => ({
+  signature,
+  network: 'devnet' as const,
+  mint: 'M',
+  deck: 'fresh' as const,
+  kind: 'like' as const,
+  createdAt: NOW - age,
+})
+
+describe('pending swipe queue', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    await AsyncStorage.clear()
+    m.api.me.mockResolvedValue({})
+  })
+
+  it('dedupes by signature', async () => {
+    await enqueuePendingSwipe(entry('a'))
+    await enqueuePendingSwipe(entry('a'))
+    expect(await loadPendingSwipes()).toHaveLength(1)
+  })
+
+  it('drops expired entries and 400s, keeps transient failures, removes successes', async () => {
+    for (const e of [entry('old', MAX_AGE_MS + 1), entry('bad'), entry('dup'), entry('flaky'), entry('ok')])
+      await enqueuePendingSwipe(e)
+    m.api.recordSwipe.mockImplementation(async (b: { signature: string }) => {
+      if (b.signature === 'bad') throw new m.ApiError(400, 'verification_failed', 'tx_too_old')
+      if (b.signature === 'dup') throw new m.ApiError(400, 'verification_failed', 'already_recorded')
+      if (b.signature === 'flaky') throw new m.ApiError(503, 'verification_unavailable')
+      return { recorded: true }
+    })
+    await flushPendingSwipes(() => NOW)
+    expect((await loadPendingSwipes()).map((e) => e.signature)).toEqual(['flaky'])
+    expect(m.api.recordSwipe).not.toHaveBeenCalledWith(expect.objectContaining({ signature: 'old' }))
+    expect(m.api.me).toHaveBeenCalled()
+  })
+})
