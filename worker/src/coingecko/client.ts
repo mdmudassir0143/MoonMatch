@@ -1,3 +1,4 @@
+import { boundedKey, cacheGet, cachePut } from '../cache';
 import type { Env } from '../env';
 
 export const CG_BASE = 'https://pro-api.coingecko.com/api/v3';
@@ -14,19 +15,12 @@ interface CacheEntry<T> {
   body: T;
 }
 
-// KV rejects keys over 512 bytes; hash anything longer than this.
-const MAX_PLAIN_KEY_BYTES = 400;
-
 async function cacheKey(path: string, query: Record<string, string>): Promise<string> {
   const sorted = Object.keys(query)
     .sort()
     .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(query[k])}`)
     .join('&');
-  const plain = `${path}?${sorted}`;
-  if (new TextEncoder().encode(`cg:${plain}`).length <= MAX_PLAIN_KEY_BYTES) return `cg:${plain}`;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain));
-  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return `cg:${hex}`;
+  return boundedKey('cg:', `${path}?${sorted}`);
 }
 
 export interface CgFetchOptions {
@@ -46,7 +40,7 @@ export async function cgFetch<T>(
   opts: CgFetchOptions = {},
 ): Promise<T> {
   const key = await cacheKey(path, query);
-  const raw = await env.CACHE.get(key);
+  const raw = await cacheGet(env, key);
   let cached: CacheEntry<T> | null = null;
   if (raw) {
     try {
@@ -70,14 +64,8 @@ export async function cgFetch<T>(
       const body = (await res.json()) as T;
       const entry: CacheEntry<T> = { at: Date.now(), body };
       if (opts.cache === false) return body;
-      try {
-        // Keep entries well past TTL so they can serve as stale fallback.
-        await env.CACHE.put(key, JSON.stringify(entry), {
-          expirationTtl: Math.max(ttlSec * 10, 86_400),
-        });
-      } catch {
-        // A cache write failure must never discard a good fresh body.
-      }
+      // Rows outlive the TTL (freshness is entry.at) so they can serve as stale fallback; cachePut never throws.
+      await cachePut(env, key, JSON.stringify(entry), Math.max(ttlSec * 10, 86_400));
       return body;
     }
   } catch {

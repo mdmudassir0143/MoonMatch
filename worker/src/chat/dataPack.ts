@@ -40,7 +40,7 @@ async function settle<T>(p: Promise<T>): Promise<T | null> {
 }
 
 export async function buildDataPack(env: Env, mint: string): Promise<DataPack> {
-  return cached<DataPack>(env.CACHE, `chat:pack:${mint}`, TTL, async () => {
+  return cached<DataPack>(env, `chat:pack:${mint}`, TTL, async () => {
     const pools = parsePools(await tokenPools(env, mint)).filter((p) => p.mint === mint);
     if (pools.length === 0) throw new TokenNotFound(mint);
     const [{ card, degraded }, trades, smart] = await Promise.all([

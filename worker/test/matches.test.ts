@@ -6,6 +6,8 @@ import { signJwt } from '../src/auth/jwt';
 import { requireAuth } from '../src/auth/middleware';
 import type { AppEnv, Env } from '../src/env';
 import { makeMatchRoutes } from '../src/matches/routes';
+import { cachePutJson } from '../src/cache';
+import { cacheWritesFail } from './cache-env';
 
 const e = env as unknown as Env;
 const W = 'MatchWallet11111111111111111111111111111111';
@@ -47,16 +49,7 @@ async function insert(wallet: string, mint: string, over: Record<string, unknown
     .run();
 }
 
-/** Env whose KV reads work but every write throws (e.g. the daily KV write limit is exhausted). */
-const kvWritesFail = (): Env => ({
-  ...e,
-  CACHE: {
-    get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
-    put: async () => {
-      throw new Error('KV put() limit exceeded for the day.');
-    },
-  } as unknown as KVNamespace,
-});
+const failCacheWrites = (): Env => cacheWritesFail(e);
 
 function build(prices: Record<string, string> | 'fail' = {}, pnl?: unknown) {
   const calls: string[][] = [];
@@ -92,8 +85,7 @@ async function get(a: Hono<AppEnv>, path: string, wallet = W) {
 beforeEach(async () => {
   n = 0;
   await e.DB.exec('DELETE FROM swipes;');
-  const ks = await e.CACHE.list();
-  for (const k of ks.keys) await e.CACHE.delete(k.name);
+  await e.DB.prepare('DELETE FROM cache').run();
 });
 
 describe('GET /matches', () => {
@@ -139,7 +131,7 @@ describe('GET /leaderboard', () => {
     for (let i = 0; i < 5; i++) await insert('loser', 'down');
     for (let i = 0; i < 4; i++) await insert('rookie', 'up');
     for (let i = 0; i < 5; i++) await insert('rwafan', 'mid', { deck: 'rwa' });
-    await e.CACHE.put('perks:winner', JSON.stringify({ verifiedSeeker: true, skrHolder: false }));
+    await cachePutJson(e, 'perks:winner', { verifiedSeeker: true, skrHolder: false }, 3600);
     const { a } = build({ up: '3', mid: '2', down: '0.5' });
     const body = (await (await get(a, '/leaderboard?network=mainnet')).json()) as { rows: any[] };
     expect(body.rows.map((r) => r.wallet)).toEqual(['winner', 'rwafan', 'loser']);
@@ -152,7 +144,7 @@ describe('GET /leaderboard', () => {
   it('still answers when the leaderboard cannot be cached', async () => {
     for (let i = 0; i < 5; i++) await insert('winner', 'up');
     const { a } = build({ up: '3' });
-    const res = await a.request('/leaderboard?network=mainnet', { headers: { authorization: `Bearer ${await signJwt(e, W)}` } }, kvWritesFail());
+    const res = await a.request('/leaderboard?network=mainnet', { headers: { authorization: `Bearer ${await signJwt(e, W)}` } }, failCacheWrites());
     expect(res.status).toBe(200);
     expect(((await res.json()) as { rows: any[] }).rows.map((r) => r.wallet)).toEqual(['winner']);
   });

@@ -1,6 +1,5 @@
 export interface Env {
   DB: D1Database;
-  CACHE: KVNamespace;
   COINGECKO_API_KEY: string;
   AI: Ai;
   CHAT_MODEL: string;

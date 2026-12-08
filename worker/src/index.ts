@@ -1,3 +1,4 @@
+import { cachePurgeExpired } from './cache';
 import { Hono } from 'hono';
 import { requireAuth } from './auth/middleware';
 import { authRoutes } from './auth/routes';
@@ -48,6 +49,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runGhostCron(env).catch((err) => console.error('ghost cron failed', err)));
     ctx.waitUntil(purgeExpiredNonces(env).catch((err) => console.error('nonce purge failed', err)));
+    ctx.waitUntil(cachePurgeExpired(env));
   },
 };
 export { app };

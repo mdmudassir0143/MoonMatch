@@ -3,16 +3,12 @@ main = "src/index.ts"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Production D1/KV ids (Task 14).
+# Production D1 id (Task 14).
 [[d1_databases]]
 binding = "DB"
 database_name = "moonmatch"
 database_id = "0f8f0915-b872-4479-82df-70e288284ef0"
 migrations_dir = "migrations"
-
-[[kv_namespaces]]
-binding = "CACHE"
-id = "161569e8909442d19629643dc47b72cb"
 
 [triggers]
 crons = ["*/2 * * * *"]

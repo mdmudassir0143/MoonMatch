@@ -7,6 +7,7 @@ import type { AppEnv, Env } from '../src/env';
 import { runGhostCron } from '../src/push/cron';
 import { ghostMessage, ghostReason } from '../src/push/rules';
 import { pushRoutes } from '../src/push/routes';
+import { withCacheWriteHook } from './cache-env';
 
 const e = env as unknown as Env;
 const json = (body: unknown, status = 200) =>
@@ -173,19 +174,13 @@ describe('runGhostCron', () => {
     expect((await e.DB.prepare('SELECT COUNT(*) c FROM alerts_sent').first<{ c: number }>())!.c).toBe(0);
   });
 
-  it('does not write the price response to KV', async () => {
+  it('does not write the price response to the cache', async () => {
     await like('W1');
     await token('W1', 'ExponentPushToken[a]');
     const puts: string[] = [];
-    const spyEnv = {
-      ...e,
-      CACHE: {
-        get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
-        put: async (k: string) => {
-          puts.push(k);
-        },
-      } as unknown as KVNamespace,
-    } as Env;
+    const spyEnv = withCacheWriteHook(e, (k) => {
+      puts.push(k);
+    });
     expect((await runGhostCron(spyEnv, NOW)).sent).toBe(1);
     expect(puts).toEqual([]);
   });

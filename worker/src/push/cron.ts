@@ -97,7 +97,7 @@ export async function runGhostCron(env: Env, now = Date.now()): Promise<{ sent: 
 
   let prices;
   try {
-    // cache:false: the cron runs every 2 minutes; caching its price batches would burn the KV write quota.
+    // cache:false: the cron runs every 2 minutes; caching its price batches would add needless D1 writes.
     prices = await tokenPricesDetailed(env, mints, { cache: false });
   } catch (err) {
     console.error('ghost cron: price fetch failed', err);

@@ -8,6 +8,7 @@ import type { AppEnv, Env } from '../src/env';
 import { buildJupiterSwap, JupiterError, NoRouteError, quoteJupiter } from '../src/swap/jupiter';
 import { checkBuyAllowed, loadSpend } from '../src/swap/limits';
 import { makeSettingsRoutes, makeSwapRoutes, type SwapDeps } from '../src/swap/routes';
+import { cacheWritesFail } from './cache-env';
 
 const e = env as unknown as Env;
 const W = 'SwapWallet11111111111111111111111111111111';
@@ -51,16 +52,7 @@ async function call(a: Hono<AppEnv>, path: string, method = 'GET', body?: unknow
     e,
   );
 }
-/** Env whose KV reads work but every write throws (e.g. the daily KV write limit is exhausted). */
-const kvWritesFail = (): Env => ({
-  ...e,
-  CACHE: {
-    get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
-    put: async () => {
-      throw new Error('KV put() limit exceeded for the day.');
-    },
-  } as unknown as KVNamespace,
-});
+const failCacheWrites = (): Env => cacheWritesFail(e);
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 async function addSwipe(sig: string, usd: number, blockTime: number, network = 'mainnet') {
@@ -73,7 +65,7 @@ async function addSwipe(sig: string, usd: number, blockTime: number, network = '
 
 beforeEach(async () => {
   await e.DB.exec('DELETE FROM swipes; DELETE FROM users;');
-  await e.CACHE.delete(`tradable:${MINT}`);
+  await e.DB.prepare('DELETE FROM cache WHERE key = ?').bind(`tradable:${MINT}`).run();
 });
 
 describe('checkBuyAllowed', () => {
@@ -196,10 +188,10 @@ describe('POST /swap/build', () => {
 });
 
 describe('GET /swap/tradable/:mint', () => {
-  it('a KV write failure does not turn a successful quote into tradable:false', async () => {
+  it('a cache write failure does not turn a successful quote into tradable:false', async () => {
     const { a } = app();
     const token = await signJwt(e, W);
-    const res = await a.request(`/swap/tradable/${MINT}`, { headers: { authorization: `Bearer ${token}` } }, kvWritesFail());
+    const res = await a.request(`/swap/tradable/${MINT}`, { headers: { authorization: `Bearer ${token}` } }, failCacheWrites());
     expect(await res.json()).toEqual({ tradable: true });
   });
   it('true on quote, cached for next call', async () => {
@@ -215,7 +207,7 @@ describe('GET /swap/tradable/:mint', () => {
     expect(await (await call(a1, `/swap/tradable/${MINT}`)).json()).toEqual({ tradable: false });
     await call(a1, `/swap/tradable/${MINT}`);
     expect(n).toBe(1);
-    await e.CACHE.delete(`tradable:${MINT}`);
+    await e.DB.prepare('DELETE FROM cache WHERE key = ?').bind(`tradable:${MINT}`).run();
     let m = 0;
     const a2 = app({ quote: async () => { m++; throw new JupiterError('503'); } }).a;
     expect(await (await call(a2, `/swap/tradable/${MINT}`)).json()).toEqual({ tradable: false });

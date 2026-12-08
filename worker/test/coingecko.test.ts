@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cgFetch, CoinGeckoError } from '../src/coingecko/client';
 import { newPools, solPriceUsd, tokenPrices } from '../src/coingecko/endpoints';
 import type { Env } from '../src/env';
+import { cacheGet } from '../src/cache';
+import { cacheWritesFail } from './cache-env';
 
 const e = env as unknown as Env;
 const json = (body: unknown, status = 200) =>
@@ -19,12 +21,12 @@ afterEach(() => {
 });
 
 describe('cgFetch', () => {
-  it('fetches on first call and caches in KV under the sorted-query key', async () => {
+  it('fetches on first call and caches in D1 under the sorted-query key', async () => {
     fetchMock.mockResolvedValueOnce(json({ hello: 'world' }));
     const body = await cgFetch<{ hello: string }>(e, '/p1', { b: '2', a: '1' }, 60);
     expect(body).toEqual({ hello: 'world' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const cached = JSON.parse((await e.CACHE.get('cg:/p1?a=1&b=2'))!);
+    const cached = JSON.parse((await cacheGet(e, 'cg:/p1?a=1&b=2'))!);
     expect(cached.body).toEqual({ hello: 'world' });
     expect(typeof cached.at).toBe('number');
   });
@@ -76,7 +78,7 @@ describe('cgFetch', () => {
 });
 
 describe('long keys and batching', () => {
-  it('hashes the KV key when the plain key is too long and still caches', async () => {
+  it('hashes the cache key when the plain key is too long and still caches', async () => {
     const mints = Array.from({ length: 15 }, (_, i) => `${i}`.padStart(44, 'M'));
     fetchMock.mockResolvedValue(
       json({ data: { attributes: { token_prices: Object.fromEntries(mints.map((m) => [m, '1'])) } } }),
@@ -84,15 +86,14 @@ describe('long keys and batching', () => {
     expect(Object.keys(await tokenPrices(e, mints))).toHaveLength(15);
     await tokenPrices(e, mints);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const keys = (await e.CACHE.list({ prefix: 'cg:/onchain/simple' })).keys;
-    expect(keys).toHaveLength(0);
-    const hashed = (await e.CACHE.list({ prefix: 'cg:' })).keys.filter((k) => /^cg:[0-9a-f]{64}$/.test(k.name));
-    expect(hashed.length).toBeGreaterThan(0);
+    const { results } = await e.DB.prepare("SELECT key FROM cache WHERE key LIKE 'cg:%'").all<{ key: string }>();
+    expect(results.filter((r) => r.key.startsWith('cg:/onchain/simple'))).toHaveLength(0);
+    expect(results.filter((r) => /^cg:[0-9a-f]{64}$/.test(r.key)).length).toBeGreaterThan(0);
   });
 
-  it('a KV put failure does not discard a fresh body', async () => {
+  it('a cache write failure does not discard a fresh body', async () => {
     fetchMock.mockResolvedValueOnce(json({ ok: 1 }));
-    const broken = { ...e, CACHE: { get: async () => null, put: async () => { throw new Error('kv'); } } } as unknown as Env;
+    const broken = cacheWritesFail(e);
     expect(await cgFetch(broken, '/pp', {}, 10)).toEqual({ ok: 1 });
   });
 

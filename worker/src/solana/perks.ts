@@ -2,7 +2,7 @@ import { ALLOWANCE } from '@moonmatch/shared';
 import bs58 from 'bs58';
 import type { Env } from '../env';
 import { rpc } from './rpc';
-import { kvPut } from '../kv';
+import { cacheGetJson, cachePutJson } from '../cache';
 
 // Sources (Solana Mobile docs):
 //  - SKR mint:  https://docs.solanamobile.com/solana-mobile-stack/skr
@@ -85,18 +85,18 @@ export function defaultPerksChain(env: Env): PerksChain {
   };
 }
 
-/** Read-only: KV-cached perks, or null on a miss (never hits RPC). */
+/** Read-only: D1-cached perks, or null on a miss (never hits RPC). */
 export async function getCachedPerks(env: Env, wallet: string): Promise<Perks | null> {
-  return (await env.CACHE.get(`perks:${wallet}`, 'json')) as Perks | null;
+  return cacheGetJson<Perks>(env, `perks:${wallet}`);
 }
 
 export async function getPerks(env: Env, wallet: string, chain: PerksChain = defaultPerksChain(env)): Promise<Perks> {
   const key = `perks:${wallet}`;
-  const cached = await env.CACHE.get(key, 'json');
+  const cached = await cacheGetJson<Perks>(env, key);
   if (cached) return cached as Perks;
   const [skr, sgt] = await Promise.all([chain.getSkrBalance(wallet), chain.hasSgt(wallet)]);
   const perks: Perks = { verifiedSeeker: sgt, skrHolder: skr >= ALLOWANCE.skrThreshold };
-  await kvPut(env.CACHE, key, JSON.stringify(perks), { expirationTtl: PERKS_TTL_SECONDS });
+  await cachePutJson(env, key, perks, PERKS_TTL_SECONDS);
   return perks;
 }
 

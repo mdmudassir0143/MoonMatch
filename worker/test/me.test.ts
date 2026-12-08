@@ -9,20 +9,12 @@ import { makeMeRoutes } from '../src/me/routes';
 import { FAUCET_DAILY_CAP, parseFaucetSecretKey, type FaucetChain } from '../src/solana/faucet';
 import { dailyAllowance, getPerks, isSgtMintData, SGT_COLLECTION, type PerksChain } from '../src/solana/perks';
 import bs58 from 'bs58';
+import { cacheWritesFail } from './cache-env';
 
 const e = env as unknown as Env;
 const WALLET = 'FaucetWallet1111111111111111111111111111111';
 
-/** Env whose KV reads work but every write throws (e.g. the daily KV write limit is exhausted). */
-const kvWritesFail = (): Env => ({
-  ...e,
-  CACHE: {
-    get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
-    put: async () => {
-      throw new Error('KV put() limit exceeded for the day.');
-    },
-  } as unknown as KVNamespace,
-});
+const failCacheWrites = (): Env => cacheWritesFail(e);
 
 function build(chain: FaucetChain, perks = { verifiedSeeker: false, skrHolder: false }) {
   const a = new Hono<AppEnv>();
@@ -165,7 +157,7 @@ describe('getPerks', () => {
   });
   it('returns perks even when they cannot be cached', async () => {
     const chain: PerksChain = { getSkrBalance: async () => 100, hasSgt: async () => false };
-    expect(await getPerks(kvWritesFail(), 'kv' + Math.random(), chain)).toEqual({ verifiedSeeker: false, skrHolder: true });
+    expect(await getPerks(failCacheWrites(), 'kv' + Math.random(), chain)).toEqual({ verifiedSeeker: false, skrHolder: true });
   });
 });
 

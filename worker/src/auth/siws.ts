@@ -2,7 +2,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { parseSignInMessage } from '@solana/wallet-standard-util';
 import bs58 from 'bs58';
 import type { Env } from '../env';
-import { kvPut } from '../kv';
+import { cacheIncr } from '../cache';
 
 export const SIWS_DOMAIN = 'moonmatch.app';
 export const SIWS_STATEMENT = 'Sign in to Moonmatch';
@@ -11,20 +11,13 @@ export const NONCE_TTL_MS = 10 * 60 * 1000;
 export const NONCE_RATE_LIMIT = 30;
 
 /**
- * Fixed one-minute window counter in KV (approximate: KV is eventually consistent). Returns false when the IP is
- * over the limit. A KV failure never blocks sign-in.
+ * Fixed one-minute window counter in D1 (atomic UPSERT ... RETURNING). Returns false when the IP is over the
+ * limit. A D1 failure never blocks sign-in (fails open).
  */
 export async function allowNonceRequest(env: Env, ip: string, now = Date.now()): Promise<boolean> {
   const key = `rl:nonce:${ip}:${Math.floor(now / 60_000)}`;
-  let count = 0;
-  try {
-    count = Number((await env.CACHE.get(key)) ?? 0) || 0;
-  } catch {
-    return true;
-  }
-  if (count >= NONCE_RATE_LIMIT) return false;
-  await kvPut(env.CACHE, key, String(count + 1), { expirationTtl: 60 });
-  return true;
+  const count = await cacheIncr(env, key, 60, now);
+  return count === null || count <= NONCE_RATE_LIMIT;
 }
 
 /** Cron: drop nonces that can no longer be consumed. */

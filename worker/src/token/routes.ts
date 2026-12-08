@@ -13,7 +13,7 @@ import { enrich } from "../deck/build";
 import { parsePools } from "../deck/sources";
 import type { AppEnv, Env } from "../env";
 import { smartMoneyVerdict, type SmartMoney } from "./smartMoney";
-import { kvPut } from "../kv";
+import { cacheGet, cachePut } from "../cache";
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TFS: OhlcvTimeframe[] = ["minute", "hour", "day"];
@@ -38,14 +38,14 @@ tokenRoutes.onError((err, c) => {
   throw err;
 });
 
-/** Read-through KV cache. `compute` returns null to signal "do not cache" (e.g. degraded). */
+/** Read-through D1 cache. `compute` returns null to signal "do not cache" (e.g. degraded). */
 export async function cached<T>(
-  kv: KVNamespace,
+  env: Env,
   key: string,
   ttl: number,
   compute: () => Promise<{ value: T; cache: boolean }>,
 ): Promise<T> {
-  const hit = await kv.get(key);
+  const hit = await cacheGet(env, key);
   if (hit) {
     try {
       return JSON.parse(hit) as T;
@@ -55,7 +55,7 @@ export async function cached<T>(
   }
   const { value, cache } = await compute();
   if (cache)
-    await kvPut(kv, key, JSON.stringify(value), { expirationTtl: ttl });
+    await cachePut(env, key, JSON.stringify(value), ttl);
   return value;
 }
 
@@ -67,7 +67,7 @@ const num = (v: string | number | null | undefined): number => {
 tokenRoutes.get("/:mint", async (c) => {
   const mint = c.req.param("mint");
   const card = await cached<TokenCard | null>(
-    c.env.CACHE,
+    c.env,
     `token:card:${mint}`,
     TTL.card,
     async () => {
@@ -92,7 +92,7 @@ tokenRoutes.get("/:mint/chart", async (c) => {
     return c.json({ error: "invalid pool" }, 400);
   if (!TFS.includes(tf)) return c.json({ error: "invalid tf" }, 400);
   const body = await cached(
-    c.env.CACHE,
+    c.env,
     `token:chart:${mint}:${pool}:${tf}`,
     TTL.chart,
     async () => {
@@ -109,7 +109,7 @@ tokenRoutes.get("/:mint/chart", async (c) => {
 tokenRoutes.get("/:mint/holders", async (c) => {
   const mint = c.req.param("mint");
   const body = await cached(
-    c.env.CACHE,
+    c.env,
     `token:holders:${mint}`,
     TTL.holders,
     async () => {
@@ -130,7 +130,7 @@ tokenRoutes.get("/:mint/holders", async (c) => {
 tokenRoutes.get("/:mint/trades", async (c) => {
   const mint = c.req.param("mint");
   const body = await cached(
-    c.env.CACHE,
+    c.env,
     `token:trades:${mint}`,
     TTL.trades,
     async () => {
@@ -149,7 +149,7 @@ tokenRoutes.get("/:mint/trades", async (c) => {
 
 export const getSmartMoney = (env: Env, mint: string) =>
   cached<SmartMoney>(
-    env.CACHE,
+    env,
     `token:smart:${mint}`,
     TTL.smartMoney,
     async () => {

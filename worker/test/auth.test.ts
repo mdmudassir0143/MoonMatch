@@ -9,6 +9,7 @@ import { signJwt } from '../src/auth/jwt';
 import { NONCE_RATE_LIMIT, NONCE_TTL_MS, purgeExpiredNonces, SIWS_DOMAIN } from '../src/auth/siws';
 import type { AppEnv, Env } from '../src/env';
 import { app } from '../src/index';
+import { cacheWritesFail } from './cache-env';
 
 const e = env as unknown as Env;
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
@@ -115,16 +116,8 @@ describe('nonce hygiene', () => {
     expect((await hit('203.0.113.8')).status).toBe(200);
   });
 
-  it('still issues nonces when the rate-limit counter cannot be written', async () => {
-    const kvDown = {
-      ...e,
-      CACHE: {
-        get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
-        put: async () => {
-          throw new Error('kv down');
-        },
-      } as unknown as KVNamespace,
-    } as Env;
+  it('still issues nonces when the rate-limit counter cannot be written (fails open)', async () => {
+    const kvDown = cacheWritesFail(e);
     expect((await app.request('/auth/nonce', { headers: { 'cf-connecting-ip': '198.51.100.1' } }, kvDown)).status).toBe(200);
   });
 

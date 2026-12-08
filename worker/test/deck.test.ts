@@ -11,6 +11,7 @@ import { premiumPct } from "../src/deck/rwa";
 import { USDC_MINT } from "../src/deck/sources";
 import type { Env } from "../src/env";
 import { app } from "../src/index";
+import { cacheWritesFail, withCacheWriteHook } from './cache-env';
 
 const e = env as unknown as Env;
 const SOL = "So11111111111111111111111111111111111111112";
@@ -104,16 +105,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-/** Env whose KV reads work but every write throws (e.g. the daily KV write limit is exhausted). */
-const kvWritesFail = (): Env => ({
-  ...e,
-  CACHE: {
-    get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace["get"],
-    put: async () => {
-      throw new Error("KV put() limit exceeded for the day.");
-    },
-  } as unknown as KVNamespace,
-});
+const failCacheWrites = (): Env => cacheWritesFail(e);
 
 const pageCalls = (re: RegExp) => calls.filter((c) => re.test(c));
 
@@ -289,11 +281,11 @@ describe("ai deck", () => {
       ),
     ).toBe(true);
   });
-  it("still builds when KV writes fail", async () => {
+  it("still builds when cache writes fail", async () => {
     routes["/categories/ai-agents/pools$"] = () =>
       json(poolsRes([mintOf("k")]));
     const page = await buildDeck(
-      kvWritesFail(),
+      failCacheWrites(),
       "ai",
       null,
       DEFAULT_DEALBREAKERS,
@@ -392,17 +384,37 @@ describe("GET /deck", () => {
     expect((await get("deck=fresh", false)).status).toBe(401);
   });
 
-  it("still returns 200 with cards when KV writes fail", async () => {
+  it("still returns 200 with cards when cache writes fail", async () => {
     routes["/new_pools$"] = () =>
       json(poolsRes([mintOf("kv1"), mintOf("kv2")]));
     routes["/trending_pools$"] = () => json(poolsRes([]));
     const res = await app.request(
       "/deck?deck=fresh&cursor=9",
       { headers: { authorization: `Bearer ${await signJwt(e, "WalletXYZ")}` } },
-      kvWritesFail(),
+      failCacheWrites(),
     );
     expect(res.status).toBe(200);
     expect(((await res.json()) as DeckPage).cards).toHaveLength(2);
+  });
+
+  it("write volume: one ~20-card page writes each cache key at most once and stays bounded", async () => {
+    const mints = Array.from({ length: 20 }, (_, i) => mintOf(`w${i}`));
+    routes["/new_pools$"] = () => json(poolsRes(mints));
+    routes["/trending_pools$"] = () => json(poolsRes([]));
+    const writes: string[] = [];
+    const spyEnv = withCacheWriteHook(e, (k) => {
+      writes.push(k);
+    });
+    const res = await app.request(
+      "/deck?deck=fresh&cursor=7",
+      { headers: { authorization: `Bearer ${await signJwt(e, "WalletXYZ")}` } },
+      spyEnv,
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as DeckPage).cards.length).toBeGreaterThanOrEqual(15);
+    console.log(`cache writes for one deck page: ${writes.length}`);
+    expect(new Set(writes).size).toBe(writes.length);
+    expect(writes.length).toBeLessThanOrEqual(50);
   });
 
   it("400 on bad deck, cursor or filters", async () => {
