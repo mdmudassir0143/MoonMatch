@@ -147,6 +147,14 @@ describe('GET /trending', () => {
     expect(body.rows[1]).toMatchObject({ mint: 'warm', likes24h: 2 });
     expect(body.rows.slice(2).every((r) => r.likes24h === 1)).toBe(true);
   });
+  it('counts distinct wallets (admirers), not rows', async () => {
+    for (let k = 0; k < 4; k++) await ins('spam', { wallet: 'same-wallet' });
+    await ins('loved', { wallet: 'a' });
+    await ins('loved', { wallet: 'b' });
+    const body = (await (await get('/trending?network=mainnet')).json()) as { rows: { mint: string; likes24h: number }[] };
+    expect(body.rows[0]).toMatchObject({ mint: 'loved', likes24h: 2 });
+    expect(body.rows[1]).toMatchObject({ mint: 'spam', likes24h: 1 });
+  });
   it('is cached for 5 minutes', async () => {
     await ins('hot');
     const a = await (await get('/trending?network=mainnet')).json();

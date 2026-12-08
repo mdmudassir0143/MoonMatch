@@ -109,5 +109,6 @@ export interface TrendingRow {
   mint: string;
   symbol: string;
   imageUrl: string | null;
+  /** Distinct wallets that liked this mint in the last 24h (admirers). */
   likes24h: number;
 }

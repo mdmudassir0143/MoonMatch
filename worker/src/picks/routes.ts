@@ -36,7 +36,7 @@ picksRoutes.get('/trending', async (c) => {
 
   const since = Math.floor(Date.now() / 1000) - 86_400;
   const { results } = await c.env.DB.prepare(
-    `SELECT mint, MAX(symbol) AS symbol, MAX(image_url) AS image_url, COUNT(*) AS likes24h
+    `SELECT mint, MAX(symbol) AS symbol, MAX(image_url) AS image_url, COUNT(DISTINCT wallet) AS likes24h
      FROM swipes
      WHERE network = ? AND block_time >= ? AND hidden = 0 AND (usd_amount IS NULL OR usd_amount >= 0)
      GROUP BY mint ORDER BY likes24h DESC, MAX(block_time) DESC LIMIT 10`,
