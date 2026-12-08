@@ -1,4 +1,5 @@
 import type { Me, TokenCard } from '@moonmatch/shared'
+import { getBase58Decoder } from '@solana/kit'
 import { act, renderHook } from '@testing-library/react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,6 +21,8 @@ const m = vi.hoisted(() => {
     api: { faucet: vi.fn(), recordSwipe: vi.fn(), me: vi.fn() },
     toast: vi.fn(),
     sendTransactions: vi.fn(),
+    withWalletNetwork: vi.fn(),
+    statuses: vi.fn(),
     rpc: { balance: vi.fn(), accounts: vi.fn() },
     mainnetBuy: vi.fn(),
     enqueue: vi.fn(),
@@ -34,7 +37,15 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('../src/api', () => ({ api: m.api, ApiError: m.ApiError }))
 vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
 vi.mock('../src/wallet/sign', () => ({
-  withWallet: (_w: unknown, _n: string, fn: (c: unknown) => unknown) => fn({}),
+  withWallet: (_w: unknown, n: string, fn: (c: unknown) => unknown) => {
+    m.withWalletNetwork(n)
+    return fn({
+      signAndSendTransactions: async (txs: Uint8Array[]) => {
+        const sig = await m.sendTransactions(txs)
+        return [sig]
+      },
+    })
+  },
   WalletRejectedError: m.WalletRejectedError,
   WalletUnavailableError: m.WalletUnavailableError,
 }))
@@ -49,7 +60,12 @@ vi.mock('../src/solana/rpc', () => ({
   connectionFor: () => ({
     getBalance: () => ({ send: async () => ({ value: m.rpc.balance() }) }),
     getMultipleAccounts: () => ({ send: async () => ({ value: m.rpc.accounts() }) }),
-    getSignatureStatuses: () => ({ send: async () => ({ value: [{ confirmationStatus: 'confirmed', err: null }] }) }),
+    getSignatureStatuses: () => ({ send: async () => ({ value: m.statuses() }) }),
+    getLatestBlockhash: () => ({
+      send: async () => ({
+        value: { blockhash: '4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi', lastValidBlockHeight: 1n },
+      }),
+    }),
   }),
 }))
 vi.mock('../src/solana/sleep', () => ({ sleep: async () => {} }))
@@ -65,6 +81,7 @@ import { useSwipeActions } from '../src/deck/useSwipeActions'
 const card = { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL', imageUrl: null } as TokenCard
 const me = { dailyAllowance: 50, rightSwipesUsedToday: 0 } as Me
 const SOL = 1_000_000_000n
+const SIG = getBase58Decoder().decode(new Uint8Array(64).fill(1))
 
 // A Like account: 8 disc + 32 user + 32 mint + kind + 8 slot + 8 ts + bump
 function likeAccount(kind: number) {
@@ -88,7 +105,8 @@ describe('useSwipeActions', () => {
     useStore.setState({ ...useStore.getInitialState(), me, network: 'devnet' }, true)
     m.rpc.balance.mockReturnValue(SOL)
     m.rpc.accounts.mockReturnValue([null, null])
-    m.sendTransactions.mockResolvedValue('sig1')
+    m.sendTransactions.mockResolvedValue(new Uint8Array(64).fill(1))
+    m.statuses.mockReturnValue([{ confirmationStatus: 'confirmed', err: null }])
     m.api.recordSwipe.mockResolvedValue({ recorded: true })
     m.api.me.mockResolvedValue({ ...me, rightSwipesUsedToday: 1 })
     m.mainnetBuy.mockResolvedValue('return')
@@ -128,8 +146,8 @@ describe('useSwipeActions', () => {
   it('up on an existing plain like upgrades with one instruction', async () => {
     m.rpc.accounts.mockReturnValue([{ data: ['', 'base64'] }, likeAccount(0)])
     expect(await swipe('up')).toBe('advance')
-    expect(m.sendTransactions.mock.calls[0][0]).toHaveLength(1)
-    expect(m.api.recordSwipe).toHaveBeenCalledWith(expect.objectContaining({ kind: 'super', signature: 'sig1' }))
+    expect(m.sendTransactions).toHaveBeenCalledTimes(1)
+    expect(m.api.recordSwipe).toHaveBeenCalledWith(expect.objectContaining({ kind: 'super', signature: SIG }))
   })
 
   it('faucet 503 returns with a toast', async () => {
@@ -169,7 +187,7 @@ describe('useSwipeActions', () => {
   it('success records the swipe and refreshes me', async () => {
     expect(await swipe('right')).toBe('advance')
     expect(m.api.recordSwipe).toHaveBeenCalledWith({
-      signature: 'sig1',
+      signature: SIG,
       network: 'devnet',
       mint: card.mint,
       deck: 'fresh',
@@ -182,9 +200,7 @@ describe('useSwipeActions', () => {
     m.api.recordSwipe.mockRejectedValue(new m.ApiError(503, 'verification_unavailable'))
     expect(await swipe('right')).toBe('advance')
     expect(m.api.recordSwipe).toHaveBeenCalledTimes(4)
-    expect(m.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ signature: 'sig1', mint: card.mint, kind: 'like' }),
-    )
+    expect(m.enqueue).toHaveBeenCalledWith(expect.objectContaining({ signature: SIG, mint: card.mint, kind: 'like' }))
   })
 
   it('treats 400 already_recorded as success', async () => {
@@ -199,6 +215,63 @@ describe('useSwipeActions', () => {
     m.api.recordSwipe.mockRejectedValue(new m.ApiError(429, 'allowance_exceeded'))
     expect(await swipe('right')).toBe('advance')
     expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+  })
+
+  it('signs on the devnet chain explicitly', async () => {
+    await swipe('right')
+    expect(m.withWalletNetwork).toHaveBeenCalledWith('devnet')
+  })
+
+  it('a failed tx toasts, returns, and records nothing', async () => {
+    m.statuses.mockReturnValue([{ confirmationStatus: 'confirmed', err: { InstructionError: [0, 'x'] } }])
+    expect(await swipe('right')).toBe('return')
+    expect(m.toast).toHaveBeenCalledWith('Transaction failed, try again', 'error')
+    expect(m.api.recordSwipe).not.toHaveBeenCalled()
+  })
+
+  it.each(['tx_not_found', 'like_account_not_found'])('400 %s is retried then queued', async (detail) => {
+    m.api.recordSwipe.mockRejectedValue(Object.assign(new m.ApiError(400, 'verification_failed'), { detail }))
+    expect(await swipe('right')).toBe('advance')
+    expect(m.api.recordSwipe).toHaveBeenCalledTimes(4)
+    expect(m.enqueue).toHaveBeenCalledWith(expect.objectContaining({ signature: SIG, wallet: expect.any(String) }))
+  })
+
+  it('a final 400 is not queued', async () => {
+    m.api.recordSwipe.mockRejectedValue(
+      Object.assign(new m.ApiError(400, 'verification_failed'), { detail: 'tx_too_old' }),
+    )
+    await swipe('right')
+    expect(m.api.recordSwipe).toHaveBeenCalledTimes(1)
+    expect(m.enqueue).not.toHaveBeenCalled()
+  })
+
+  it('a 401 during record is queued', async () => {
+    m.api.recordSwipe.mockRejectedValue(new m.ApiError(401, 'unauthorized'))
+    await swipe('right')
+    expect(m.enqueue).toHaveBeenCalled()
+  })
+
+  it('an invalid mint toasts and returns', async () => {
+    const { result } = await renderHook(() => useSwipeActions())
+    let out: string | undefined
+    await act(async () => {
+      out = await result.current.onSwipe({ ...card, mint: 'not-a-mint' }, 'right')
+    })
+    expect(out).toBe('return')
+    expect(m.toast).toHaveBeenCalledWith("This token can't be liked", 'error')
+  })
+
+  it('custom program error 0x0 on create maps to Already matched', async () => {
+    m.sendTransactions.mockRejectedValue(new m.WalletUnavailableError('Simulation failed: custom program error: 0x0'))
+    expect(await swipe('right')).toBe('advance')
+    expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
+  })
+
+  it('needs 0.003 SOL after the faucet', async () => {
+    m.rpc.balance.mockReturnValue(2_000_000n)
+    m.api.faucet.mockResolvedValue({ sent: false, reason: 'cooldown' })
+    expect(await swipe('right')).toBe('return')
+    expect(m.sendTransactions).not.toHaveBeenCalled()
   })
 
   it('mainnet delegates to mainnetBuy', async () => {

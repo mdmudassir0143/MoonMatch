@@ -15,6 +15,8 @@ export interface PendingSwipe {
   deck: DeckId
   kind: SwipeKind
   createdAt: number
+  /** Session wallet that signed; entries are only sent while that wallet is signed in. */
+  wallet?: string
 }
 
 export async function loadPendingSwipes(): Promise<PendingSwipe[]> {
@@ -40,8 +42,13 @@ export async function enqueuePendingSwipe(entry: PendingSwipe) {
 export const isAlreadyRecorded = (e: unknown) =>
   e instanceof ApiError && e.status === 400 && e.detail === 'already_recorded'
 
+/** The tx may simply not be indexed/visible to the Worker yet. */
+const RETRYABLE_400 = new Set(['tx_not_found', 'like_account_not_found'])
 export const isTransient = (e: unknown) =>
-  !(e instanceof ApiError) || e.status === 502 || e.status === 503 || e.status >= 500
+  !(e instanceof ApiError) ||
+  e.status === 401 ||
+  e.status >= 500 ||
+  (e.status === 400 && e.detail !== undefined && RETRYABLE_400.has(e.detail))
 
 export async function refreshMe() {
   try {
@@ -70,16 +77,20 @@ async function doFlush(now: () => number) {
   if (list.length === 0) return
   const keep: PendingSwipe[] = []
   let recorded = false
+  const session = useStore.getState().wallet
   for (const e of list) {
     if (now() - e.createdAt > MAX_AGE_MS) continue
+    if (e.wallet && e.wallet !== session) {
+      keep.push(e)
+      continue
+    }
     try {
-      const { createdAt: _c, ...body } = e
+      const { createdAt: _c, wallet: _w, ...body } = e
       await api.recordSwipe(body)
       recorded = true
     } catch (err) {
       if (isAlreadyRecorded(err)) continue
-      if (err instanceof ApiError && (err.status === 400 || err.status === 429)) continue
-      keep.push(e)
+      if (isTransient(err)) keep.push(e)
     }
   }
   await save(keep)

@@ -20,6 +20,7 @@ vi.mock('expo-secure-store', () => ({
 }))
 vi.mock('../src/api', () => ({ api: m.api, ApiError: m.ApiError }))
 
+import { useStore } from '../src/state/store'
 import { enqueuePendingSwipe, flushPendingSwipes, loadPendingSwipes, MAX_AGE_MS } from '../src/deck/pendingSwipes'
 
 const NOW = 1_000_000_000
@@ -37,6 +38,7 @@ describe('pending swipe queue', () => {
     vi.clearAllMocks()
     await AsyncStorage.clear()
     m.api.me.mockResolvedValue({})
+    useStore.setState({ wallet: 'W1' })
   })
 
   it('dedupes by signature', async () => {
@@ -58,5 +60,14 @@ describe('pending swipe queue', () => {
     expect((await loadPendingSwipes()).map((e) => e.signature)).toEqual(['flaky'])
     expect(m.api.recordSwipe).not.toHaveBeenCalledWith(expect.objectContaining({ signature: 'old' }))
     expect(m.api.me).toHaveBeenCalled()
+  })
+
+  it('keeps entries of another wallet without sending, retries tx_not_found', async () => {
+    await enqueuePendingSwipe({ ...entry('other'), wallet: 'W2' })
+    await enqueuePendingSwipe({ ...entry('mine'), wallet: 'W1' })
+    m.api.recordSwipe.mockRejectedValue(new m.ApiError(400, 'verification_failed', 'tx_not_found'))
+    await flushPendingSwipes(() => NOW)
+    expect(m.api.recordSwipe).toHaveBeenCalledTimes(1)
+    expect((await loadPendingSwipes()).map((e) => e.signature)).toEqual(['other', 'mine'])
   })
 })
