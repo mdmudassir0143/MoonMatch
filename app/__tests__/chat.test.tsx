@@ -114,4 +114,62 @@ describe('chat screen', () => {
     expect(last.length).toBe(10)
     expect(last[9]).toEqual({ role: 'user', content: 'q6' })
   })
+
+  it('mid-stream error drops the partial bubble; Retry re-sends and streams a fresh reply', async () => {
+    m.api.chat.mockImplementationOnce(async function* () {
+      yield 'part'
+      throw new m.Err(200, 'chat_unavailable')
+    })
+    await renderWithProviders(<Chat />)
+    await fireEvent.press(screen.getByText('Who holds you?'))
+    await waitFor(() => expect(screen.getByText("I'm tongue-tied right now, try again in a bit")).toBeTruthy())
+    expect(screen.queryByText('part')).toBeNull()
+    m.api.chat.mockImplementation(() => stream('fresh'))
+    await fireEvent.press(screen.getByText('Retry'))
+    await waitFor(() => expect(screen.getByText('fresh')).toBeTruthy())
+    expect(m.api.chat).toHaveBeenCalledTimes(2)
+    expect(m.api.chat.mock.calls[1][1]).toEqual([{ role: 'user', content: 'Who holds you?' }])
+  })
+
+  it('Stop keeps the partial text and re-enables input without an error notice', async () => {
+    let release: () => void = () => {}
+    m.api.chat.mockImplementation(async function* () {
+      yield 'partial'
+      await new Promise<void>((r) => (release = r))
+      yield 'never'
+    })
+    await renderWithProviders(<Chat />)
+    await fireEvent.press(screen.getByText('Who holds you?'))
+    await waitFor(() => expect(screen.getByText('partial')).toBeTruthy())
+    expect(screen.getByTestId('chat-input').props.editable).toBe(false)
+    await fireEvent.press(screen.getByText('Stop'))
+    await waitFor(() => expect(screen.getByTestId('chat-input').props.editable).toBe(true))
+    expect(screen.getByText('partial')).toBeTruthy()
+    expect(screen.queryByText("I'm tongue-tied right now, try again in a bit")).toBeNull()
+    release()
+  })
+
+  it('shows a typing indicator, no attribution, until text arrives', async () => {
+    let release: () => void = () => {}
+    m.api.chat.mockImplementation(async function* () {
+      await new Promise<void>((r) => (release = r))
+      yield 'hi'
+    })
+    await renderWithProviders(<Chat />)
+    await fireEvent.press(screen.getByText('Who holds you?'))
+    await waitFor(() => expect(screen.getByTestId('typing')).toBeTruthy())
+    expect(screen.queryByText('Data by Coingecko API')).toBeNull()
+    release()
+    await waitFor(() => expect(screen.getByText('hi')).toBeTruthy())
+  })
+
+  it('two chip taps in the same frame start only one stream', async () => {
+    m.api.chat.mockImplementation(() => stream('ok'))
+    await renderWithProviders(<Chat />)
+    const chip = screen.getByText('Who holds you?')
+    fireEvent.press(chip)
+    fireEvent.press(chip)
+    await waitFor(() => expect(screen.getByText('ok')).toBeTruthy())
+    expect(m.api.chat).toHaveBeenCalledTimes(1)
+  })
 })

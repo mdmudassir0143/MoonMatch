@@ -36,6 +36,8 @@ export default function ChatScreen() {
   const scroll = useRef<ScrollViewInstance>(null)
   const iterator = useRef<AsyncGenerator<string> | null>(null)
   const stopped = useRef(false)
+  const busy = useRef(false)
+  const stopResolve = useRef<(() => void) | null>(null)
   const mounted = useRef(true)
 
   useEffect(() => {
@@ -57,32 +59,43 @@ export default function ChatScreen() {
   /** Streams a reply for `history` (which ends in a user message) into a fresh assistant bubble. */
   const run = useCallback(
     async (history: ChatMessage[]) => {
+      if (busy.current) return
+      busy.current = true
       setProblem(null)
       setStreaming(true)
       stopped.current = false
+      const stopSignal = new Promise<'stop'>((resolve) => (stopResolve.current = () => resolve('stop')))
       setMessages([...history, { role: 'assistant', content: '' }])
       let acc = ''
+      let failed = false
       try {
         const it = api.chat(mint, history.slice(-MAX_CONTEXT)) as AsyncGenerator<string>
         iterator.current = it
-        for await (const chunk of it) {
-          if (!mounted.current || stopped.current) break
-          acc += chunk
+        for (;;) {
+          const step = await Promise.race([it.next(), stopSignal])
+          if (step === 'stop' || !mounted.current || stopped.current) break
+          if (step.done) break
+          acc += step.value
           const text = acc
           setMessages((prev) => [...prev.slice(0, -1), { role: 'assistant', content: text }])
         }
       } catch (e) {
+        failed = true
         if (mounted.current) {
           setProblem(e instanceof ApiError && e.code === 'chat_limit' ? 'limit' : 'unavailable')
         }
       } finally {
         iterator.current = null
+        stopResolve.current = null
+        busy.current = false
         if (mounted.current) {
           setStreaming(false)
-          // Drop an empty assistant bubble (error before any text, or stopped immediately).
+          // An errored stream drops its partial bubble so Retry re-runs from the last user message;
+          // a user Stop keeps the partial text. An empty bubble is always dropped.
           setMessages((prev) => {
             const last = prev[prev.length - 1]
-            return last && last.role === 'assistant' && last.content === '' ? prev.slice(0, -1) : prev
+            if (last && last.role === 'assistant' && (failed || last.content === '')) return prev.slice(0, -1)
+            return prev
           })
         }
       }
@@ -93,7 +106,7 @@ export default function ChatScreen() {
   const send = useCallback(
     (text: string) => {
       const t = text.trim()
-      if (!t || streaming || problem === 'limit') return
+      if (!t || streaming || busy.current || problem === 'limit') return
       setInput('')
       void run([...messages, { role: 'user', content: t }])
     },
@@ -101,13 +114,14 @@ export default function ChatScreen() {
   )
 
   const retry = useCallback(() => {
-    if (streaming) return
+    if (streaming || busy.current) return
     const last = messages[messages.length - 1]
     if (last?.role === 'user') void run(messages)
   }, [messages, streaming, run])
 
   const stop = useCallback(() => {
     stopped.current = true
+    stopResolve.current?.()
     iterator.current?.return?.(undefined).catch(() => {})
   }, [])
 
@@ -152,6 +166,12 @@ export default function ChatScreen() {
             m.role === 'user' ? (
               <View key={i} style={[styles.bubble, styles.userBubble]}>
                 <Text style={styles.userText}>{m.content}</Text>
+              </View>
+            ) : m.content === '' ? (
+              <View key={i} style={[styles.bubble, styles.botBubble]}>
+                <Text testID="typing" style={styles.botText}>
+                  …
+                </Text>
               </View>
             ) : (
               <View key={i} style={[styles.bubble, styles.botBubble]}>
