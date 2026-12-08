@@ -127,9 +127,9 @@ describe('GET /leaderboard', () => {
     for (let i = 0; i < 5; i++) await insert('winner', 'up');
     for (let i = 0; i < 5; i++) await insert('loser', 'down');
     for (let i = 0; i < 4; i++) await insert('rookie', 'up');
-    for (let i = 0; i < 5; i++) await insert('rwafan', 'up', { deck: 'rwa' });
+    for (let i = 0; i < 5; i++) await insert('rwafan', 'mid', { deck: 'rwa' });
     await e.CACHE.put('perks:winner', JSON.stringify({ verifiedSeeker: true, skrHolder: false }));
-    const { a } = build({ up: '3', down: '0.5' });
+    const { a } = build({ up: '3', mid: '2', down: '0.5' });
     const body = (await (await get(a, '/leaderboard?network=mainnet')).json()) as { rows: any[] };
     expect(body.rows.map((r) => r.wallet)).toEqual(['winner', 'rwafan', 'loser']);
     expect(body.rows[0]).toEqual({ wallet: 'winner', score: 200, hitRate: 100, picks: 5, verifiedSeeker: true, skrHolder: false });
