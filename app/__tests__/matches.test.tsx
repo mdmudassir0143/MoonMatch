@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
     leaderboard: vi.fn(),
     me: vi.fn(),
     putSettings: vi.fn(),
+    walletDates: vi.fn(),
   },
   params: {} as Record<string, string>,
   focused: true,
@@ -20,6 +21,7 @@ const m = vi.hoisted(() => ({
   disconnect: vi.fn(),
   register: vi.fn(async () => null),
   toast: vi.fn(),
+  copyAddress: vi.fn(),
 }))
 
 vi.mock('expo-secure-store', () => ({
@@ -41,6 +43,7 @@ vi.mock('react-native-view-shot', () => ({ captureRef: vi.fn() }))
 vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }))
 vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: m.sell }) }))
 vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
+vi.mock('../src/components/clipboard', () => ({ copyAddress: m.copyAddress }))
 vi.mock('../src/push/register', () => ({ registerForPush: m.register }))
 vi.mock('../components/seeker-wallet-provider', () => ({
   useSeekerWallet: () => ({ account: null, disconnect: m.disconnect }),
@@ -341,6 +344,93 @@ describe('Hall of Flames', () => {
   })
 })
 
+describe('Hall of Flames dates sheet', () => {
+  const date = (o: Record<string, unknown> = {}) => ({
+    mint: 'DM1',
+    symbol: 'BONK',
+    imageUrl: null,
+    kind: 'like',
+    swipedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+    entryPriceUsd: 1,
+    currentPriceUsd: 1.5,
+    changePct: 50,
+    ...o,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    m.focused = true
+    signedIn()
+    m.api.matches.mockResolvedValue({ matches: [] })
+    m.api.leaderboard.mockResolvedValue({ rows: [leader({})] })
+  })
+
+  const open = async () => {
+    await renderWithProviders(<Leaderboard />)
+    await waitFor(() => expect(screen.getByTestId('flames-row-A1b2c3d4e5f6g7h8')).toBeTruthy())
+    await fireEvent.press(screen.getByTestId('flames-row-A1b2c3d4e5f6g7h8'))
+  }
+
+  it('tapping a row opens the sheet with the short address, stats and the dates for the hall network', async () => {
+    m.api.walletDates.mockResolvedValue({
+      wallet: 'A1b2c3d4e5f6g7h8',
+      dates: [
+        date(),
+        date({ mint: 'DM2', symbol: 'WIF', kind: 'super', changePct: -12.34 }),
+        date({ mint: 'DM3', symbol: 'POPCAT', changePct: null }),
+      ],
+    })
+    await open()
+    const sheet = await waitFor(() => screen.getByTestId('dates-sheet'))
+    expect(within(sheet).getByText('A1b2…g7h8')).toBeTruthy()
+    expect(within(sheet).getByText('68% hit · 31 dates · +142%')).toBeTruthy()
+    expect(m.api.walletDates).toHaveBeenCalledWith('A1b2c3d4e5f6g7h8', 'devnet')
+    await waitFor(() => expect(within(sheet).getByText('BONK')).toBeTruthy())
+    expect(within(sheet).getAllByText('matched 3h ago')).toHaveLength(3)
+    expect(color(within(sheet).getByText('50.0%'))).toBe(colors.up)
+    expect(color(within(sheet).getByText('12.3%'))).toBe(colors.down)
+    expect(within(sheet).getByText('n/a')).toBeTruthy()
+    expect(within(sheet).getByTestId('crush-DM2')).toBeTruthy()
+    expect(within(sheet).queryByTestId('crush-DM1')).toBeNull()
+
+    await fireEvent.press(within(sheet).getByText('WIF'))
+    expect(m.push).toHaveBeenCalledWith('/token/DM2?network=devnet')
+  })
+
+  it('uses the Real network when the hall is on Real, and copies the full address', async () => {
+    m.api.walletDates.mockResolvedValue({ wallet: 'A1b2c3d4e5f6g7h8', dates: [] })
+    await renderWithProviders(<Leaderboard />)
+    await waitFor(() => expect(screen.getByTestId('flames-row-A1b2c3d4e5f6g7h8')).toBeTruthy())
+    await fireEvent.press(screen.getByLabelText('Real'))
+    await waitFor(() => expect(m.api.leaderboard).toHaveBeenCalledWith('mainnet', undefined))
+    await fireEvent.press(await waitFor(() => screen.getByTestId('flames-row-A1b2c3d4e5f6g7h8')))
+    await waitFor(() => expect(m.api.walletDates).toHaveBeenCalledWith('A1b2c3d4e5f6g7h8', 'mainnet'))
+    await waitFor(() => expect(screen.getByText('No dates yet')).toBeTruthy())
+    await fireEvent.press(screen.getByLabelText('Copy address'))
+    expect(m.copyAddress).toHaveBeenCalledWith('A1b2c3d4e5f6g7h8')
+  })
+
+  it('shows a loading skeleton, then an error with retry', async () => {
+    let reject: (e: Error) => void = () => {}
+    m.api.walletDates.mockReturnValueOnce(new Promise((_, r) => (reject = r)))
+    await open()
+    expect(await waitFor(() => screen.getByTestId('dates-skeleton'))).toBeTruthy()
+    m.api.walletDates.mockResolvedValue({ wallet: 'A1b2c3d4e5f6g7h8', dates: [date()] })
+    await act(async () => reject(new Error('down')))
+    await waitFor(() => expect(screen.getByText("Couldn't load dates")).toBeTruthy())
+    await fireEvent.press(screen.getByLabelText('Retry dates'))
+    await waitFor(() => expect(screen.getByText('BONK')).toBeTruthy())
+  })
+
+  it('closes from the close button', async () => {
+    m.api.walletDates.mockResolvedValue({ wallet: 'A1b2c3d4e5f6g7h8', dates: [] })
+    await open()
+    await waitFor(() => expect(screen.getByTestId('dates-sheet')).toBeTruthy())
+    await fireEvent.press(screen.getByLabelText('Close dates'))
+    expect(screen.queryByTestId('dates-sheet')).toBeNull()
+  })
+})
+
 const ME = {
   wallet: 'Ab12cdefghijklmnopqrstuvwxyz9xYz',
   dailyAllowance: 10,
@@ -367,6 +457,8 @@ describe('You tab', () => {
     await renderWithProviders(<Profile />)
     await waitFor(() => expect(screen.getByText('Make 5 picks to join the Hall of Flames')).toBeTruthy())
     expect(screen.getByText('Ab12…9xYz')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('Copy wallet address'))
+    expect(m.copyAddress).toHaveBeenCalledWith(ME.wallet)
     expect(screen.getByText('Seeker')).toBeTruthy()
     expect(screen.getByText('SKR holder')).toBeTruthy()
     expect(screen.getByText('Taste score')).toBeTruthy()

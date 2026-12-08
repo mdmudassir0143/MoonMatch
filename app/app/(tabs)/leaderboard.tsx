@@ -2,7 +2,7 @@ import { TASTE, tasteScore, type DeckId, type LeaderRow, type Network } from '@m
 import { useQuery } from '@tanstack/react-query'
 import { useIsFocused } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { api } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
@@ -12,6 +12,7 @@ import { Segmented, type SegmentOption } from '../../src/components/Segmented'
 import { copy } from '../../src/copy'
 import { shortWallet } from '../../src/deck/format'
 import { INITIAL_VISIBLE_ROWS, ownRowPin } from '../../src/flames/ownRow'
+import { WalletDatesSheet, type DatesSheetTarget } from '../../src/flames/WalletDatesSheet'
 import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { useStore } from '../../src/state/store'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
@@ -42,14 +43,34 @@ interface RowView {
   verifiedSeeker: boolean
   skrHolder: boolean
   line: string
+  hitRate: number
+  picks: number
   score: number | null
 }
 
-function FlamesRow({ v, mine, testID }: { v: RowView; mine: boolean; testID?: string }) {
+function FlamesRow({
+  v,
+  mine,
+  testID,
+  onPress,
+}: {
+  v: RowView
+  mine: boolean
+  testID?: string
+  onPress: (v: RowView) => void
+}) {
   return (
-    <View
+    <Pressable
       testID={testID}
-      style={[styles.row, mine && styles.mine, { borderColor: mine ? colors.brand : 'transparent' }]}
+      onPress={() => onPress(v)}
+      accessibilityRole="button"
+      accessibilityLabel={copy.flames.openDates(mine ? copy.flames.you : shortWallet(v.wallet))}
+      style={({ pressed }) => [
+        styles.row,
+        mine && styles.mine,
+        pressed && styles.pressed,
+        { borderColor: mine ? colors.brand : 'transparent' },
+      ]}
     >
       <Text style={[styles.rank, v.index !== null && v.index < 3 && { color: colors.warn }]}>{v.rank}</Text>
       {mine ? (
@@ -76,7 +97,7 @@ function FlamesRow({ v, mine, testID }: { v: RowView; mine: boolean; testID?: st
       <Text style={[styles.score, { color: v.score === null ? colors.muted : v.score < 0 ? colors.down : colors.up }]}>
         {v.score === null ? 'n/a' : scoreText(v.score)}
       </Text>
-    </View>
+    </Pressable>
   )
 }
 
@@ -87,6 +108,8 @@ const toView = (r: LeaderRow, index: number): RowView => ({
   verifiedSeeker: r.verifiedSeeker,
   skrHolder: r.skrHolder,
   line: copy.flames.hitLine(r.hitRate, r.picks),
+  hitRate: r.hitRate,
+  picks: r.picks,
   score: r.score,
 })
 
@@ -96,6 +119,17 @@ export default function LeaderboardScreen() {
   const me = useStore((s) => s.me)
   const [network, setNetwork] = useState<Network>(() => useStore.getState().network)
   const [deck, setDeck] = useState<DeckId | undefined>(undefined)
+  const [dates, setDates] = useState<DatesSheetTarget | null>(null)
+  const openDates = useCallback(
+    (v: RowView) =>
+      setDates({
+        wallet: v.wallet,
+        hitRate: v.hitRate,
+        picks: v.picks,
+        scoreText: v.score === null ? 'n/a' : scoreText(v.score),
+      }),
+    [],
+  )
   const [lastVisible, setLastVisible] = useState(INITIAL_VISIBLE_ROWS - 1)
   const q = useQuery({ queryKey: ['leaderboard', network, deck], queryFn: () => api.leaderboard(network, deck) })
   const rows = useMemo(() => q.data?.rows ?? [], [q.data])
@@ -135,6 +169,8 @@ export default function LeaderboardScreen() {
       verifiedSeeker: me?.verifiedSeeker ?? false,
       skrHolder: me?.skrHolder ?? false,
       line: onBoard ? copy.flames.hitLine(local.hitRate, local.picks) : copy.flames.joinHint(TASTE.minPicks),
+      hitRate: local.hitRate,
+      picks: local.picks,
       score: local.picks === 0 ? null : local.score,
     }
   }, [pin, wallet, rows, local, me])
@@ -170,15 +206,21 @@ export default function LeaderboardScreen() {
           )
         }
         renderItem={({ item, index }) => (
-          <FlamesRow v={toView(item, index)} mine={item.wallet === wallet} testID={`flames-row-${item.wallet}`} />
+          <FlamesRow
+            v={toView(item, index)}
+            mine={item.wallet === wallet}
+            testID={`flames-row-${item.wallet}`}
+            onPress={openDates}
+          />
         )}
       />
       {pinnedRow ? (
         <View style={styles.pinned}>
-          <FlamesRow v={pinnedRow} mine testID="pinned-own-row" />
+          <FlamesRow v={pinnedRow} mine testID="pinned-own-row" onPress={openDates} />
         </View>
       ) : null}
       <Attribution />
+      <WalletDatesSheet target={dates} network={network} onClose={() => setDates(null)} />
     </SafeAreaView>
   )
 }
@@ -202,6 +244,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   mine: { backgroundColor: colors.surface },
+  pressed: { backgroundColor: colors.surface2 },
   rank: { width: 28, fontFamily: fonts.display, fontSize: 17, color: colors.muted, textAlign: 'center' },
   grow: { flex: 1, minWidth: 0 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },

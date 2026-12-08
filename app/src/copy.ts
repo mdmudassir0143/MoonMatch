@@ -224,6 +224,16 @@ export const copy = {
     hitLine: (hit: number, picks: number) => `${hit}% hit · ${picks} date${picks === 1 ? '' : 's'}`,
     error: "Couldn't load the Hall of Flames",
     joinHint: (n: number) => `Make ${n} picks to get on the board`,
+    /** Dates sheet header: "68% hit · 31 dates · +142%". */
+    statsLine: (hit: number, picks: number, score: string) =>
+      `${hit}% hit · ${picks} date${picks === 1 ? '' : 's'} · ${score}`,
+    openDates: (who: string) => `See ${who}'s dates`,
+    matchedAgo: (ago: string) => `matched ${ago}`,
+    noDates: 'No dates yet',
+    datesError: "Couldn't load dates",
+    retryDates: 'Retry dates',
+    closeDates: 'Close dates',
+    copyAddress: 'Copy address',
   },
 
   // You tab
@@ -238,6 +248,7 @@ export const copy = {
     spendingLimits: 'Spending limits',
     ghostedAlerts: 'Ghosted alerts',
     disconnect: 'Disconnect',
+    copyWallet: 'Copy wallet address',
     joinHint: (n: number) => `Make ${n} picks to join the Hall of Flames`,
     alertsFailed: "Couldn't update Ghosted alerts, try again",
   },

@@ -12,6 +12,7 @@ import type {
   SwipeKind,
   TokenCard,
   TrendingRow,
+  WalletDatesResponse,
 } from '@moonmatch/shared'
 
 export class ApiError extends Error {
@@ -198,6 +199,9 @@ export function createApi(baseUrl: string, getJwt: () => string | null, opts: Ap
     walletPnl: () => req<WalletPnlRow[]>('GET', '/matches/wallet-pnl'),
     leaderboard: (network: Network, deck?: DeckId) =>
       req<{ rows: LeaderRow[] }>('GET', `/leaderboard${q({ network, deck })}`),
+    /** A wallet's public dates (Hall of Flames sheet) on one network. */
+    walletDates: (wallet: string, network: Network) =>
+      req<WalletDatesResponse>('GET', `/wallets/${m(wallet)}/dates${q({ network })}`),
     registerPush: (token: string) => req<{ ok: boolean }>('POST', '/push/register', { token }),
     putSettings: (body: { spend?: SpendSettings; alertsEnabled?: boolean }) =>
       req<{ ok: boolean }>('PUT', '/settings', body),

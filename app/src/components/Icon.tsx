@@ -14,6 +14,7 @@ import { CheckIcon } from 'phosphor-react-native/src/icons/Check'
 import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle'
 import { CircleIcon } from 'phosphor-react-native/src/icons/Circle'
 import { CircleNotchIcon } from 'phosphor-react-native/src/icons/CircleNotch'
+import { CopyIcon } from 'phosphor-react-native/src/icons/Copy'
 import { CrownSimpleIcon } from 'phosphor-react-native/src/icons/CrownSimple'
 import { DeviceMobileIcon } from 'phosphor-react-native/src/icons/DeviceMobile'
 import { DropIcon } from 'phosphor-react-native/src/icons/Drop'
@@ -67,6 +68,7 @@ const ICONS = {
   'check-circle': CheckCircleIcon,
   circle: CircleIcon,
   'circle-notch': CircleNotchIcon,
+  copy: CopyIcon,
   'crown-simple': CrownSimpleIcon,
   'device-mobile': DeviceMobileIcon,
   drop: DropIcon,

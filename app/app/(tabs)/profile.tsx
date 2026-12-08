@@ -8,6 +8,7 @@ import { useSeekerWallet } from '../../components/seeker-wallet-provider'
 import { api } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
+import { copyAddress } from '../../src/components/clipboard'
 import { Icon, type IconName } from '../../src/components/Icon'
 import { NetworkToggle } from '../../src/components/NetworkToggle'
 import { toast } from '../../src/components/Toast'
@@ -141,9 +142,22 @@ export default function ProfileScreen() {
         <View style={styles.header}>
           <Avatar name="ME" label="ME" size={64} ring />
           <View style={styles.grow}>
-            <Text style={styles.wallet} numberOfLines={1}>
-              {address ? shortWallet(address) : ''}
-            </Text>
+            {address ? (
+              <View style={styles.walletRow}>
+                <Text style={styles.wallet} numberOfLines={1}>
+                  {shortWallet(address)}
+                </Text>
+                <Pressable
+                  onPress={() => copyAddress(address)}
+                  accessibilityRole="button"
+                  accessibilityLabel={copy.you.copyWallet}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.copyButton, pressed && styles.copyPressed]}
+                >
+                  <Icon name="copy" size={18} color={colors.text} />
+                </Pressable>
+              </View>
+            ) : null}
             {badges.length > 0 ? (
               <View style={styles.badges}>
                 {me?.verifiedSeeker ? <Icon name="seal-check" size={14} color={colors.crush} /> : null}
@@ -211,7 +225,17 @@ const styles = StyleSheet.create({
   body: { paddingBottom: spacing.lg, flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingTop: 20 },
   grow: { flex: 1, minWidth: 0 },
-  wallet: { ...typography.display, fontSize: 26 },
+  walletRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  wallet: { flexShrink: 1, fontFamily: fonts.mono, color: colors.text, fontSize: 20 },
+  copyButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  copyPressed: { backgroundColor: colors.surface2 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   badgeItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   badge: { fontFamily: fonts.uiMedium, color: colors.muted, fontSize: 13 },

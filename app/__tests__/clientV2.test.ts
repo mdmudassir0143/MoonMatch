@@ -47,4 +47,10 @@ describe('createApi v2 routes', () => {
     expect(err.status).toBe(403)
     expect(err.code).toBe('not_matched')
   })
+
+  it("walletDates reads a wallet's public dates for a network", async () => {
+    const f = mockFetch(200, { wallet: 'W/1', dates: [] })
+    expect(await make(f).walletDates('W/1', 'mainnet')).toEqual({ wallet: 'W/1', dates: [] })
+    expect(f.mock.calls[0][0]).toBe('http://x/wallets/W%2F1/dates?network=mainnet')
+  })
 })
