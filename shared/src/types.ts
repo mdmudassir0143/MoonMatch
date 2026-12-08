@@ -1,0 +1,100 @@
+export type Network = 'devnet' | 'mainnet';
+export type DeckId = 'fresh' | 'ai' | 'rwa';
+export type SwipeKind = 'like' | 'super';
+
+export type FlagId =
+  | 'mint_authority'
+  | 'freeze_authority'
+  | 'issuer_controls'
+  | 'top10_concentration'
+  | 'dev_holding'
+  | 'honeypot'
+  | 'low_liquidity'
+  | 'no_mint_authority'
+  | 'healthy_spread'
+  | 'gt_score_high'
+  | 'bonding_curve';
+
+export interface Flag {
+  id: FlagId;
+  tone: 'red' | 'green' | 'info';
+  label: string;
+}
+
+export interface TokenCard {
+  mint: string;
+  poolAddress: string;
+  deck: DeckId;
+  symbol: string;
+  name: string;
+  imageUrl: string | null;
+  priceUsd: number | null;
+  change24hPct: number | null;
+  liquidityUsd: number | null;
+  holders: number | null;
+  top10Pct: number | null;
+  poolCreatedAt: string | null;
+  gtScore: number | null;
+  flags: Flag[];
+  rwa: { issuer: string; referencePriceUsd: number; premiumPct: number } | null;
+}
+
+export interface DeckPage {
+  cards: TokenCard[];
+  nextCursor: string | null;
+}
+
+export interface Dealbreakers {
+  minLiquidityUsd: number;
+  maxTop10Pct: number | null;
+  hideMintAuthority: boolean;
+  hideFreezeAuthority: boolean;
+  hideHoneypots: boolean;
+  minPoolAgeHours: number;
+}
+
+export interface SpendSettings {
+  presetsUsd: number[];
+  superMultiplier: number;
+  dailyCapUsd: number;
+  slippageBps: number;
+}
+
+export interface MatchRow {
+  mint: string;
+  symbol: string;
+  imageUrl: string | null;
+  network: Network;
+  deck: DeckId;
+  kind: SwipeKind;
+  signature: string;
+  swipedAt: string;
+  entryPriceUsd: number;
+  currentPriceUsd: number | null;
+  changePct: number | null;
+  usdAmount: number | null;
+}
+
+export interface LeaderRow {
+  wallet: string;
+  score: number;
+  hitRate: number;
+  picks: number;
+  verifiedSeeker: boolean;
+  skrHolder: boolean;
+}
+
+export interface Me {
+  wallet: string;
+  verifiedSeeker: boolean;
+  skrHolder: boolean;
+  dailyAllowance: number;
+  rightSwipesUsedToday: number;
+  spend: SpendSettings;
+  alertsEnabled: boolean;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}

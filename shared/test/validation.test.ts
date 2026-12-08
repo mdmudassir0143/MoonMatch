@@ -1,0 +1,31 @@
+import { describe, it, expect } from 'vitest';
+import { validateSpendSettings, buyUsd, DEFAULT_SPEND } from '../src';
+
+describe('validateSpendSettings', () => {
+  it('accepts defaults', () => {
+    expect(validateSpendSettings(DEFAULT_SPEND)).toEqual({ ok: true });
+  });
+  it('rejects a preset above the per-buy max', () => {
+    const r = validateSpendSettings({ ...DEFAULT_SPEND, presetsUsd: [1, 5, 60] });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('50');
+  });
+  it('rejects super buys above the per-buy max', () => {
+    const r = validateSpendSettings({ ...DEFAULT_SPEND, presetsUsd: [20], superMultiplier: 3 });
+    expect(r.ok).toBe(false);
+  });
+  it('rejects daily cap above max', () => {
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, dailyCapUsd: 501 }).ok).toBe(false);
+  });
+  it('rejects slippage out of range', () => {
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, slippageBps: 50 }).ok).toBe(false);
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, slippageBps: 1001 }).ok).toBe(false);
+  });
+});
+
+describe('buyUsd', () => {
+  it('multiplies for super', () => {
+    expect(buyUsd(5, 'super', DEFAULT_SPEND)).toBe(15);
+    expect(buyUsd(5, 'like', DEFAULT_SPEND)).toBe(5);
+  });
+});

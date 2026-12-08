@@ -1,3 +1,12 @@
 .superpowers/
 node_modules/
 .DS_Store
+.env*
+!*.example
+.dev.vars
+program/target
+**/*-keypair.json
+*.keypair.json
+.expo
+dist
+*.apk
