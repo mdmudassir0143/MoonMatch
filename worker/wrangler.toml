@@ -18,8 +18,6 @@ id = "161569e8909442d19629643dc47b72cb"
 crons = ["*/2 * * * *"]
 
 [vars]
-DEVNET_RPC_URL = "https://solana-devnet.api.onfinality.io/public"
-MAINNET_RPC_URL = "https://api.mainnet-beta.solana.com"
 JUPITER_API_URL = "https://api.jup.ag"
 CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 
