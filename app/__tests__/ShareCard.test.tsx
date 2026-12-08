@@ -1,0 +1,29 @@
+import { render, screen } from '@testing-library/react-native'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('expo-image', async () => {
+  const { View } = await import('react-native')
+  return { Image: View }
+})
+vi.mock('react-native-view-shot', () => ({ captureRef: vi.fn() }))
+vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }))
+vi.mock('../src/components/Toast', () => ({ toast: vi.fn() }))
+
+import { ShareCard, shareTitle, shareVariant } from '../src/share/ShareCard'
+
+describe('ShareCard', () => {
+  it('picks breakup for -12 and renders the title', async () => {
+    expect(shareVariant(-12)).toBe('breakup')
+    expect(shareVariant(0)).toBe('dating')
+    await render(
+      <ShareCard variant={shareVariant(-12)} data={{ symbol: 'WIF', imageUrl: null, changePct: -12, tasteScore: 4 }} />,
+    )
+    expect(screen.getByText('We broke up 💔 (-12%)')).toBeTruthy()
+    expect(screen.getByText('Data by Coingecko API · moonmatch')).toBeTruthy()
+  })
+
+  it('titles round to integers', () => {
+    expect(shareTitle('dating', 12.6)).toBe('Still dating, 13%')
+    expect(shareTitle('match', 0)).toBe("It's a Match 💘")
+  })
+})

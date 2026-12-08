@@ -1,3 +1,4 @@
+import { tasteScore } from '@moonmatch/shared';
 import { env } from 'cloudflare:test';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -5,7 +6,6 @@ import { signJwt } from '../src/auth/jwt';
 import { requireAuth } from '../src/auth/middleware';
 import type { AppEnv, Env } from '../src/env';
 import { makeMatchRoutes } from '../src/matches/routes';
-import { tasteScore } from '../src/matches/taste';
 
 const e = env as unknown as Env;
 const W = 'MatchWallet11111111111111111111111111111111';

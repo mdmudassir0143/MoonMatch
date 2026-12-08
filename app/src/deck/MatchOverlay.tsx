@@ -8,6 +8,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated'
+import { openShare } from '../share/shareStore'
 import { colors, fontSizes, radii, spacing } from '../theme'
 import { solscanUrl, useMatchOverlay, type MatchInfo } from './matchOverlayStore'
 
@@ -53,6 +54,18 @@ export function MatchOverlay({ match, onClose }: { match: MatchInfo; onClose: ()
         >
           <Text style={styles.link}>View on Solscan</Text>
         </Pressable>
+        <Pressable
+          onPress={() => {
+            setPinned(true)
+            openShare({
+              variant: 'match',
+              data: { symbol: match.symbol, imageUrl: match.imageUrl, changePct: 0, tasteScore: null },
+            })
+          }}
+          style={styles.share}
+        >
+          <Text style={styles.shareText}>Share</Text>
+        </Pressable>
       </Animated.View>
     </Pressable>
   )
@@ -88,5 +101,12 @@ const styles = StyleSheet.create({
   heart: { fontSize: 44 },
   title: { color: colors.text, fontSize: fontSizes.xl, fontWeight: '900' },
   symbol: { color: colors.green, fontSize: fontSizes.lg, fontWeight: '800' },
+  share: {
+    backgroundColor: colors.primary,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  shareText: { color: colors.primaryText, fontWeight: '800', fontSize: fontSizes.md },
   link: { color: colors.info, fontSize: fontSizes.sm, textDecorationLine: 'underline', paddingTop: spacing.sm },
 })

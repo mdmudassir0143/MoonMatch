@@ -1,11 +1,13 @@
+import type { Network } from '@moonmatch/shared'
 import type { PropsWithChildren } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useStore } from '../state/store'
 import { colors, radii } from '../theme'
 
 /** On devnet: dims and disables the child and shows a small badge. On mainnet: renders the child untouched. */
-export function MainnetOnly({ children }: PropsWithChildren) {
-  const network = useStore((s) => s.network)
+export function MainnetOnly({ children, network: override }: PropsWithChildren<{ network?: Network }>) {
+  const stored = useStore((s) => s.network)
+  const network = override ?? stored
   if (network === 'mainnet') return <>{children}</>
   return (
     <View>

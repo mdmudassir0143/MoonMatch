@@ -34,3 +34,13 @@ export function relativeAge(iso: string | null, now = Date.now()): string | null
   if (hours < 48) return `${hours}h ago`
   return `${Math.floor(hours / 24)}d ago`
 }
+
+/** `Ab12…9xYz` */
+export const shortWallet = (a: string) => (a.length > 9 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a)
+
+/** Integer percent with sign for positives; `n/a` when unknown. */
+export function formatChip(p: number | null): string {
+  if (p === null || !Number.isFinite(p)) return NA
+  const v = Math.round(p * 10) / 10
+  return `${v > 0 ? '+' : ''}${v}%`
+}

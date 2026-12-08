@@ -1,10 +1,9 @@
-import { TASTE, type DeckId, type LeaderRow, type MatchRow, type Network, type SwipeKind } from '@moonmatch/shared';
+import { TASTE, tasteScore, type DeckId, type LeaderRow, type MatchRow, type Network, type SwipeKind } from '@moonmatch/shared';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import { tokenPrices, walletPnl } from '../coingecko/endpoints';
 import type { WalletPnlResponse } from '../coingecko/types';
 import { getCachedPerks } from '../solana/perks';
-import { tasteScore } from './taste';
 
 export interface MatchDeps {
   prices?: (env: Env, mints: string[]) => Promise<Record<string, string>>;

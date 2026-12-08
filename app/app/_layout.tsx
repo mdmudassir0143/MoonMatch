@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
 import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
+import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
 import { useStore } from '../src/state/store'
 import { colors } from '../src/theme'
@@ -39,6 +40,7 @@ export default function RootLayout() {
       <AppProviders>
         <RootNavigator />
         <ConfirmSheetHost />
+        <ShareHost />
         <ToastHost />
         <StatusBar style="light" />
       </AppProviders>

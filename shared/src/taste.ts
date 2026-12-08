@@ -1,4 +1,5 @@
-import { TASTE, type SwipeKind } from '@moonmatch/shared';
+import { TASTE } from './constants';
+import type { SwipeKind } from './types';
 
 export interface Pick {
   entryPriceUsd: number;
