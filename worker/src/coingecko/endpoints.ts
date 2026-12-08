@@ -86,6 +86,40 @@ export async function tokenPrices(env: Env, mints: string[]): Promise<Record<str
   return Object.assign({}, ...results.map((r) => r.data.attributes.token_prices ?? {}));
 }
 
+export interface PriceReserve {
+  priceUsd: number | null;
+  reserveUsd: number | null;
+}
+const num = (v: string | undefined): number | null => {
+  const n = v === undefined || v === null ? NaN : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+// Same endpoint as tokenPrices with include_total_reserve_in_usd=true: price and liquidity in one call.
+export async function tokenPricesDetailed(env: Env, mints: string[]): Promise<Record<string, PriceReserve>> {
+  const unique = [...new Set(mints)];
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += PRICE_BATCH) chunks.push(unique.slice(i, i + PRICE_BATCH));
+  const results = await Promise.all(
+    chunks.map((chunk) =>
+      cgFetch<TokenPricesResponse>(
+        env,
+        `/onchain/simple/networks/${NET}/token_price/${chunk.join(',')}`,
+        { include_total_reserve_in_usd: 'true' },
+        TTL.prices,
+      ),
+    ),
+  );
+  const out: Record<string, PriceReserve> = {};
+  for (const r of results) {
+    const a = r.data.attributes;
+    for (const [mint, price] of Object.entries(a.token_prices ?? {})) {
+      out[mint] = { priceUsd: num(price), reserveUsd: num(a.total_reserve_in_usd?.[mint]) };
+    }
+  }
+  return out;
+}
+
 // https://docs.coingecko.com/reference/categories-list
 export const categories = (env: Env) =>
   cgFetch<CategoriesResponse>(env, '/onchain/categories', {}, TTL.static);

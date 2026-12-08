@@ -6,6 +6,8 @@ import { deckRoutes } from './deck/routes';
 import type { AppEnv, Env } from './env';
 import { matchRoutes } from './matches/routes';
 import { meRoutes } from './me/routes';
+import { runGhostCron } from './push/cron';
+import { pushRoutes } from './push/routes';
 import { settingsRoutes, swapRoutes } from './swap/routes';
 import { swipeRoutes } from './swipes/routes';
 import { tokenRoutes } from './token/routes';
@@ -34,12 +36,16 @@ app.route('/', meRoutes);
 
 app.use('/swap/*', requireAuth);
 app.route('/swap', swapRoutes);
+app.use('/push/*', requireAuth);
+app.route('/push', pushRoutes);
 app.use('/settings', requireAuth);
 app.route('/settings', settingsRoutes);
 
 export default {
   fetch: app.fetch,
-  // Cron handler (every 2 minutes); filled in by later tasks.
-  async scheduled(_event: ScheduledController, _env: Env, _ctx: ExecutionContext) {},
+  // Cron handler (every 2 minutes): Ghosted push alerts.
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runGhostCron(env).catch((err) => console.error('ghost cron failed', err)));
+  },
 };
 export { app };
