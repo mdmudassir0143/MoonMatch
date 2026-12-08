@@ -69,6 +69,8 @@ export interface SwipeBody {
   deck: DeckId
   kind: SwipeKind
   side?: 'buy' | 'sell'
+  /** Real sells only: share of the position sold (100 = sold out, the match leaves /matches). */
+  percent?: number
 }
 
 export interface ApiOptions {

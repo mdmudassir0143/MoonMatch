@@ -47,6 +47,16 @@ describe('pending swipe queue', () => {
     expect(await loadPendingSwipes()).toHaveLength(1)
   })
 
+  it('a queued Real sell keeps its percent when flushed', async () => {
+    await enqueuePendingSwipe({ ...entry('sell'), network: 'mainnet', side: 'sell', percent: 100, wallet: 'W1' })
+    m.api.recordSwipe.mockResolvedValue({ recorded: true })
+    await flushPendingSwipes(() => NOW)
+    expect(m.api.recordSwipe).toHaveBeenCalledWith(
+      expect.objectContaining({ signature: 'sell', side: 'sell', percent: 100 }),
+    )
+    expect(m.api.recordSwipe.mock.calls[0][0]).not.toHaveProperty('wallet')
+  })
+
   it('drops expired entries and 400s, keeps transient failures, removes successes', async () => {
     for (const e of [entry('old', MAX_AGE_MS + 1), entry('bad'), entry('dup'), entry('flaky'), entry('ok')])
       await enqueuePendingSwipe(e)

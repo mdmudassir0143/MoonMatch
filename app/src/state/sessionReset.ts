@@ -1,16 +1,22 @@
-import { resetChatted } from '../matches/chattedStore'
+import { chattedStore, resetChatted, useChatted } from '../matches/chattedStore'
 import { resetMatches } from '../matches/matchesStore'
 import { useStore } from './store'
 
 /**
- * Clears per-wallet caches (matches, chatted mints) whenever the signed-in wallet changes,
- * including logout / disconnect and a 401-forced logout. Returns the unsubscribe.
+ * Keeps per-wallet caches in step with the signed-in wallet. Whenever the wallet changes (sign-in,
+ * switch, logout / disconnect, a 401-forced logout, or hydration at startup) matches and chatted mints
+ * are cleared; when a wallet is signed in, its persisted chatted mints are loaded.
+ * Returns the unsubscribe.
  */
 export function installSessionReset(): () => void {
+  const initial = useStore.getState().wallet
+  // Already-signed-in wallet (store hydrated before install): load its set unless it is already in memory.
+  if (initial && useChatted.getState().wallet !== initial) void chattedStore.load(initial)
   return useStore.subscribe((s, prev) => {
     if (s.wallet !== prev.wallet || (prev.jwt !== null && s.jwt === null)) {
       resetMatches()
       resetChatted()
+      if (s.wallet && s.wallet !== prev.wallet) void chattedStore.load(s.wallet)
     }
   })
 }

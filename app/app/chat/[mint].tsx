@@ -112,6 +112,8 @@ export default function ChatScreen() {
           const step = await Promise.race([it.next(), stopSignal])
           if (step === 'stop' || !mounted.current || stopped.current) break
           if (step.done) break
+          // Counts as a conversation (Matches: "Messages", not "New matches") once the token answers.
+          if (acc === '') void chattedStore.mark(mint)
           acc += step.value
           const text = acc
           setMessages((prev) => [...prev.slice(0, -1), { role: 'assistant', content: text }])
@@ -146,10 +148,9 @@ export default function ChatScreen() {
       const t = text.trim()
       if (!t || streaming || busy.current || problem === 'limit') return
       setInput('')
-      void chattedStore.mark(mint)
       void run([...messages, { role: 'user', content: t }])
     },
-    [messages, streaming, problem, run, mint],
+    [messages, streaming, problem, run],
   )
 
   const retry = useCallback(() => {

@@ -15,6 +15,8 @@ export interface PendingSwipe {
   deck: DeckId
   kind: SwipeKind
   side?: 'buy' | 'sell'
+  /** Real sells: share of the position sold, kept so a queued 100% sell still clears the match. */
+  percent?: number
   createdAt: number
   /** Session wallet that signed; entries are only sent while that wallet is signed in. */
   wallet?: string

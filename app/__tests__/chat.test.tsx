@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
@@ -85,53 +85,6 @@ describe('chat screen', () => {
     m.api.matches.mockResolvedValue({ matches: [] })
     // Chat is only for matches.
     useMatches.setState({ byMint: { MINT1: entry }, network: 'devnet' })
-  })
-
-  describe('matched-only gating', () => {
-    it('header shows status + % since match, the match date and Solscan', async () => {
-      await renderWithProviders(<Chat />)
-      await waitFor(() => expect(screen.getByText('Still dating')).toBeTruthy())
-      expect(screen.getByText('100%')).toBeTruthy()
-      expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
-      expect(screen.getByLabelText('Solscan ↗')).toBeTruthy()
-    })
-
-    it('an unmatched mint shows Match first instead of the composer', async () => {
-      useMatches.setState({ byMint: {}, network: 'devnet' })
-      await renderWithProviders(<Chat />)
-      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
-      expect(screen.queryByTestId('chat-input')).toBeNull()
-      expect(screen.queryByText('Who holds you?')).toBeNull()
-      await fireEvent.press(screen.getByLabelText('Back to profile'))
-      expect(m.replace).toHaveBeenCalledWith('/token/MINT1')
-    })
-
-    it('loads matches first when the store is empty, then gates', async () => {
-      resetMatches()
-      await renderWithProviders(<Chat />)
-      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
-      expect(m.api.matches).toHaveBeenCalledWith('devnet')
-      expect(m.api.chat).not.toHaveBeenCalled()
-    })
-
-    it('a 403 not_matched from the Worker shows the Match first state', async () => {
-      m.api.chat.mockImplementation(async function* () {
-        throw new m.Err(403, 'not_matched')
-      })
-      await renderWithProviders(<Chat />)
-      await fireEvent.press(screen.getByText('Who holds you?'))
-      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
-      expect(screen.queryByTestId('chat-input')).toBeNull()
-      expect(screen.queryByText("I'm tongue-tied right now, try again in a bit")).toBeNull()
-    })
-
-    it('sending a message marks the mint as chatted', async () => {
-      m.api.chat.mockImplementation(() => stream('ok'))
-      await renderWithProviders(<Chat />)
-      expect(chattedStore.has('MINT1')).toBe(false)
-      await fireEvent.press(screen.getByText('Who holds you?'))
-      await waitFor(() => expect(chattedStore.has('MINT1')).toBe(true))
-    })
   })
 
   it('appends streamed chunks into one assistant bubble in order', async () => {
@@ -240,9 +193,70 @@ describe('chat screen', () => {
     m.api.chat.mockImplementation(() => stream('ok'))
     await renderWithProviders(<Chat />)
     const chip = screen.getByText('Who holds you?')
-    fireEvent.press(chip)
-    fireEvent.press(chip)
+    // Both presses land in the same act() batch (same frame), and the act is awaited so nothing leaks.
+    await act(async () => {
+      fireEvent.press(chip)
+      fireEvent.press(chip)
+    })
     await waitFor(() => expect(screen.getByText('ok')).toBeTruthy())
     expect(m.api.chat).toHaveBeenCalledTimes(1)
+  })
+
+  describe('matched-only gating', () => {
+    it('header shows status + % since match, the match date and Solscan', async () => {
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByText('Still dating')).toBeTruthy())
+      expect(screen.getByText('100%')).toBeTruthy()
+      expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
+      expect(screen.getByLabelText('Solscan ↗')).toBeTruthy()
+    })
+
+    it('an unmatched mint shows Match first instead of the composer', async () => {
+      useMatches.setState({ byMint: {}, network: 'devnet' })
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
+      expect(screen.queryByTestId('chat-input')).toBeNull()
+      expect(screen.queryByText('Who holds you?')).toBeNull()
+      await fireEvent.press(screen.getByLabelText('Back to profile'))
+      expect(m.replace).toHaveBeenCalledWith('/token/MINT1')
+    })
+
+    it('loads matches first when the store is empty, then gates', async () => {
+      resetMatches()
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
+      expect(m.api.matches).toHaveBeenCalledWith('devnet')
+      expect(m.api.chat).not.toHaveBeenCalled()
+    })
+
+    it('a 403 not_matched from the Worker shows the Match first state', async () => {
+      m.api.chat.mockImplementation(async function* () {
+        throw new m.Err(403, 'not_matched')
+      })
+      await renderWithProviders(<Chat />)
+      await fireEvent.press(screen.getByText('Who holds you?'))
+      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
+      expect(screen.queryByTestId('chat-input')).toBeNull()
+      expect(screen.queryByText("I'm tongue-tied right now, try again in a bit")).toBeNull()
+      expect(chattedStore.has('MINT1')).toBe(false)
+    })
+
+    it('a failed request (no chunk) does not mark the mint as chatted', async () => {
+      m.api.chat.mockImplementation(async function* () {
+        throw new m.Err(502, 'chat_unavailable')
+      })
+      await renderWithProviders(<Chat />)
+      await fireEvent.press(screen.getByText('Who holds you?'))
+      await waitFor(() => expect(screen.getByText("I'm tongue-tied right now, try again in a bit")).toBeTruthy())
+      expect(chattedStore.has('MINT1')).toBe(false)
+    })
+
+    it('the first streamed chunk marks the mint as chatted', async () => {
+      m.api.chat.mockImplementation(() => stream('ok'))
+      await renderWithProviders(<Chat />)
+      expect(chattedStore.has('MINT1')).toBe(false)
+      await fireEvent.press(screen.getByText('Who holds you?'))
+      await waitFor(() => expect(chattedStore.has('MINT1')).toBe(true))
+    })
   })
 })

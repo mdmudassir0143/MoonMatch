@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { waitFor } from '@testing-library/react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('expo-secure-store', () => ({
@@ -7,14 +9,15 @@ vi.mock('expo-secure-store', () => ({
 }))
 vi.mock('../src/api', () => ({ api: {}, ApiError: class extends Error {} }))
 
-import { useChatted } from '../src/matches/chattedStore'
+import { chattedKey, chattedStore, useChatted } from '../src/matches/chattedStore'
 import { useMatches } from '../src/matches/matchesStore'
 import { installSessionReset } from '../src/state/sessionReset'
 import { useStore } from '../src/state/store'
 
 describe('session reset', () => {
   let off: () => void = () => {}
-  beforeEach(() => {
+  beforeEach(async () => {
+    await AsyncStorage.clear()
     useStore.setState({ ...useStore.getInitialState(), wallet: 'W1', jwt: 'j' }, true)
     useMatches.setState({ byMint: { M: {} as never }, network: 'devnet' })
     useChatted.setState({ wallet: 'W1', mints: { M: true } })
@@ -39,5 +42,33 @@ describe('session reset', () => {
     useStore.getState().setPresetUsd(5)
     expect(Object.keys(useMatches.getState().byMint)).toEqual(['M'])
     expect(useChatted.getState().mints).toEqual({ M: true })
+  })
+
+  it('a new wallet (sign-in, switch, or hydration) loads its persisted chatted mints', async () => {
+    await AsyncStorage.setItem(chattedKey('W2'), JSON.stringify(['C1']))
+    useStore.getState().setSession('j2', 'W2')
+    await waitFor(() => expect(chattedStore.has('C1')).toBe(true))
+    expect(useChatted.getState().wallet).toBe('W2')
+  })
+
+  it('logout loads nothing', async () => {
+    useStore.getState().logout()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(useChatted.getState()).toEqual({ wallet: null, mints: {} })
+  })
+})
+
+describe('session reset at startup', () => {
+  it('loads the chatted mints of a wallet that is already signed in when installed', async () => {
+    await AsyncStorage.clear()
+    await AsyncStorage.setItem(chattedKey('W9'), JSON.stringify(['X']))
+    useChatted.setState({ wallet: null, mints: {} })
+    useStore.setState({ ...useStore.getInitialState(), wallet: 'W9', jwt: 'j' }, true)
+    const off = installSessionReset()
+    try {
+      await waitFor(() => expect(chattedStore.has('X')).toBe(true))
+    } finally {
+      off()
+    }
   })
 })

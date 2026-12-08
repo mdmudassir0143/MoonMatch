@@ -232,7 +232,15 @@ export function useSwap() {
       if (!signature) return false
 
       await recordSwipeResilient(
-        { signature, network: 'mainnet', mint, deck: useStore.getState().activeDeck, kind: 'like', side: 'sell' },
+        {
+          signature,
+          network: 'mainnet',
+          mint,
+          deck: useStore.getState().activeDeck,
+          kind: 'like',
+          side: 'sell',
+          percent,
+        },
         account,
       )
       await refreshMe()

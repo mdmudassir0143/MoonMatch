@@ -476,7 +476,9 @@ describe('useSwap', () => {
         percent: 50,
       })
       expect(m.confirm).toHaveBeenCalledWith(expect.objectContaining({ side: 'sell', percent: 50 }))
-      expect(m.api.recordSwipe).toHaveBeenCalledWith(expect.objectContaining({ side: 'sell', network: 'mainnet' }))
+      expect(m.api.recordSwipe).toHaveBeenCalledWith(
+        expect.objectContaining({ side: 'sell', network: 'mainnet', percent: 50 }),
+      )
       expect(m.toast).toHaveBeenCalledWith('Sold ✅', 'success')
     })
 
