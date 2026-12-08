@@ -51,6 +51,20 @@ describe('toFlagInput', () => {
     const i = toFlagInput(clean as TokenInfoResponse, holders as TopHoldersResponse, pool, false);
     expect(i.top10PctExLp).toBe(35);
   });
+  const mk = (hs: { address: string; label?: string | null; percentage: string | undefined }[]) =>
+    ({ data: { attributes: { holders: hs.map((h, n) => ({ rank: n + 1, label: null, ...h })) } } }) as unknown as TopHoldersResponse;
+  const t10 = (h: TopHoldersResponse) => toFlagInput(clean as TokenInfoResponse, h, pool, false);
+  it('empty holders -> null, no healthy_spread', () => {
+    const i = t10(mk([]));
+    expect(i.top10PctExLp).toBeNull();
+    expect(computeFlags(i).map((x) => x.id)).not.toContain('healthy_spread');
+  });
+  it('all holders LP -> null', () =>
+    expect(t10(mk([{ address: 'POOLADDR', percentage: '50' }, { address: 'z', label: 'AMM pool', percentage: '5' }])).top10PctExLp).toBeNull());
+  it('unparseable percentage -> null', () =>
+    expect(t10(mk([{ address: 'a', percentage: '10' }, { address: 'b', percentage: undefined }])).top10PctExLp).toBeNull());
+  it('Hammer label is not LP', () =>
+    expect(t10(mk([{ address: 'a', label: 'Hammer', percentage: '10' }])).top10PctExLp).toBe(10));
   it('falls back to null without holders', () => {
     expect(toFlagInput(clean as TokenInfoResponse, null, pool, false).top10PctExLp).toBeNull();
   });

@@ -59,7 +59,7 @@ function num(v: string | number | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const POOL_LABEL = /pool|\blp\b|liquidity|amm/i;
+const POOL_LABEL = /\b(pool|lp|liquidity|amm)\b/i;
 
 export function toFlagInput(
   info: TokenInfoResponse,
@@ -75,7 +75,8 @@ export function toFlagInput(
       .filter((h) => h.address !== pool.address && !(h.label && POOL_LABEL.test(h.label)))
       .sort((x, y) => x.rank - y.rank)
       .slice(0, 10);
-    top10 = kept.reduce((s, h) => s + (num(h.percentage) ?? 0), 0);
+    const pcts = kept.map((h) => num(h.percentage));
+    if (kept.length > 0 && pcts.every((p): p is number => p != null)) top10 = pcts.reduce((s, p) => s + p, 0);
   }
   return {
     mintAuthority: tri(a.mint_authority),
