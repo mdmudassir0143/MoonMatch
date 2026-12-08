@@ -180,7 +180,7 @@ export const categoryPools = (env: Env, id: string, page = 1) =>
   cgFetch<PoolsResponse>(
     env,
     `/onchain/categories/${id}/pools`,
-    { include: POOL_INCLUDE, page: String(page) },
+    { include: POOL_INCLUDE, page: String(page), sort: "h24_volume_usd_desc" },
     TTL.pools,
   );
 

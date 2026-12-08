@@ -281,6 +281,13 @@ describe("ai deck", () => {
     expect(page.cards.map((c) => c.mint)).toEqual([a]);
     expect(page.cards[0].deck).toBe("ai");
     expect(listed).toBe(false);
+    expect(
+      calls.some(
+        (c) =>
+          c.includes("/categories/ai-agents/pools?") &&
+          c.includes("sort=h24_volume_usd_desc"),
+      ),
+    ).toBe(true);
   });
   it("still builds when KV writes fail", async () => {
     routes["/categories/ai-agents/pools$"] = () =>
