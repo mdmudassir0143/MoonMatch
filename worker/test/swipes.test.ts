@@ -170,6 +170,23 @@ describe('POST /swipes devnet super upgrade', () => {
     expect(((await res.json()) as any).match).toEqual(r1.match);
     expect(await count()).toBe(1);
   });
+  it('an upgrade (and a repeat of it) on a hidden row un-hides it', async () => {
+    await post(build(), devBody());
+    await e.DB.prepare('UPDATE swipes SET hidden = 1').run();
+    const hidden = () => e.DB.prepare('SELECT hidden FROM swipes').first<{ hidden: number }>().then((r) => r!.hidden);
+    expect((await post(superChain(), devBody({ signature: SIG2, kind: 'super' }))).status).toBe(200);
+    expect(await hidden()).toBe(0);
+    await e.DB.prepare('UPDATE swipes SET hidden = 1').run();
+    expect((await post(superChain(), devBody({ signature: SIG2, kind: 'super' }))).status).toBe(200);
+    expect(await hidden()).toBe(0);
+  });
+  it('a repeat of the original signature on a hidden row un-hides it', async () => {
+    await post(build(), devBody());
+    await e.DB.prepare('UPDATE swipes SET hidden = 1').run();
+    const res = await post(build(), devBody());
+    expect(((await res.json()) as any).recorded).toBe(true);
+    expect((await e.DB.prepare('SELECT hidden FROM swipes').first<{ hidden: number }>())!.hidden).toBe(0);
+  });
   it('super on a row that is already super is already_recorded', async () => {
     await post(superChain(), devBody({ kind: 'super' }));
     const res = await post(superChain(), devBody({ signature: SIG2, kind: 'super' }));

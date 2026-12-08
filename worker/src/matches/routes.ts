@@ -5,12 +5,15 @@ import { tokenPrices, walletPnl } from '../coingecko/endpoints';
 import type { WalletPnlResponse } from '../coingecko/types';
 import { getCachedPerks } from '../solana/perks';
 import { cacheGet, cachePut } from '../cache';
+import { defaultSwipeChain, type SwipeChain } from '../solana/verifySwipe';
 
 export interface MatchDeps {
   prices?: (env: Env, mints: string[]) => Promise<Record<string, string>>;
   pnl?: (env: Env, wallet: string) => Promise<WalletPnlResponse>;
+  chain?: (env: Env) => SwipeChain;
 }
 
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const NETWORKS = ['devnet', 'mainnet'];
 const DECKS = ['fresh', 'ai', 'rwa'];
 const MATCH_CHUNK = 30;
@@ -39,9 +42,28 @@ const num = (v: string | null | undefined): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+function toMatchRow(x: DbRow, cur: number | null): MatchRow {
+  const entry = x.entry_price_usd ?? 0;
+  return {
+    mint: x.mint,
+    symbol: x.symbol ?? x.mint.slice(0, 4),
+    imageUrl: x.image_url,
+    network: x.network,
+    deck: x.deck,
+    kind: x.kind,
+    signature: x.signature,
+    swipedAt: new Date((x.block_time ?? 0) * 1000).toISOString(),
+    entryPriceUsd: entry,
+    currentPriceUsd: cur,
+    changePct: cur !== null && entry > 0 ? Math.round((cur / entry - 1) * 10000) / 100 : null,
+    usdAmount: x.usd_amount,
+  };
+}
+
 export function makeMatchRoutes(deps: MatchDeps = {}) {
   const prices = deps.prices ?? tokenPrices;
   const pnl = deps.pnl ?? walletPnl;
+  const chainOf = deps.chain ?? defaultSwipeChain;
   const r = new Hono<AppEnv>();
 
   async function priceMap(env: Env, mints: string[], chunk: number): Promise<Record<string, number>> {
@@ -95,6 +117,29 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     return c.json({ ok: true });
   });
 
+  r.post('/matches/:mint/rematch', async (c) => {
+    const mint = c.req.param('mint');
+    const body = (await c.req.json().catch(() => null)) as { network?: unknown } | null;
+    if (body?.network !== 'devnet' || !BASE58.test(mint)) return c.json({ error: 'invalid_request' }, 400);
+    const wallet = c.get('wallet');
+    try {
+      if (!(await chainOf(c.env).getLikeAccount(wallet, mint))) return c.json({ error: 'not_liked' }, 404);
+    } catch {
+      return c.json({ error: 'verification_unavailable' }, 503);
+    }
+    const row = await c.env.DB.prepare(
+      `SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet' AND ${NOT_SELL}`,
+    )
+      .bind(wallet, mint)
+      .first<DbRow>();
+    if (!row) return c.json({ error: 'not_liked' }, 404);
+    await c.env.DB.prepare("UPDATE swipes SET hidden = 0 WHERE wallet = ? AND mint = ? AND network = 'devnet'")
+      .bind(wallet, mint)
+      .run();
+    const cur = (await priceMap(c.env, [mint], 1))[mint] ?? null;
+    return c.json({ ok: true, match: toMatchRow(row, cur) });
+  });
+
   r.get('/matches', async (c) => {
     const network = c.req.query('network') ?? '';
     if (!NETWORKS.includes(network)) return c.json({ error: 'invalid network' }, 400);
@@ -104,24 +149,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
       .bind(c.get('wallet'), network)
       .all<DbRow>();
     const current = await priceMap(c.env, results.map((x) => x.mint), MATCH_CHUNK);
-    const matches: MatchRow[] = results.map((x) => {
-      const entry = x.entry_price_usd ?? 0;
-      const cur = current[x.mint] ?? null;
-      return {
-        mint: x.mint,
-        symbol: x.symbol ?? x.mint.slice(0, 4),
-        imageUrl: x.image_url,
-        network: x.network,
-        deck: x.deck,
-        kind: x.kind,
-        signature: x.signature,
-        swipedAt: new Date((x.block_time ?? 0) * 1000).toISOString(),
-        entryPriceUsd: entry,
-        currentPriceUsd: cur,
-        changePct: cur !== null && entry > 0 ? Math.round((cur / entry - 1) * 10000) / 100 : null,
-        usdAmount: x.usd_amount,
-      };
-    });
+    const matches: MatchRow[] = results.map((x) => toMatchRow(x, current[x.mint] ?? null));
     return c.json({ matches });
   });
 

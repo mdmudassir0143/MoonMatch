@@ -59,6 +59,16 @@ function toMatch(r: Row): MatchRow {
   };
 }
 
+/** A recorded:true response must never leave a devnet row hidden (an unmatched like being re-confirmed). */
+async function unhide(env: Env, wallet: string, mint: string, network: Network) {
+  if (network !== "devnet") return;
+  await env.DB.prepare(
+    "UPDATE swipes SET hidden = 0 WHERE wallet = ? AND mint = ? AND network = 'devnet' AND hidden = 1",
+  )
+    .bind(wallet, mint)
+    .run();
+}
+
 export function makeSwipeRoutes(deps: SwipeDeps = {}) {
   const r = new Hono<AppEnv>();
 
@@ -100,6 +110,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
       .first<Row>();
     if (existing) {
       if (existing.wallet !== wallet) return bad("already_recorded");
+      await unhide(c.env, wallet, existing.mint, existing.network);
       return c.json({ recorded: true, match: toMatch(existing) });
     }
     if (network === "devnet") {
@@ -115,6 +126,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
           dup.kind === "super" &&
           dup.upgrade_signature === signature
         ) {
+          await unhide(c.env, wallet, mint, "devnet");
           return c.json({ recorded: true, match: toMatch(dup) });
         }
         if (kind !== "super" || dup.kind !== "like")
@@ -135,7 +147,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
           return c.json({ error: "verification_unavailable" }, 503);
         }
         await c.env.DB.prepare(
-          "UPDATE swipes SET kind = 'super', upgrade_signature = ? WHERE wallet = ? AND mint = ? AND network = 'devnet' AND kind = 'like'",
+          "UPDATE swipes SET kind = 'super', upgrade_signature = ?, hidden = 0 WHERE wallet = ? AND mint = ? AND network = 'devnet' AND kind = 'like'",
         )
           .bind(signature, wallet, mint)
           .run();

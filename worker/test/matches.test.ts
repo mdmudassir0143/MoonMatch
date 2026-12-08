@@ -53,7 +53,7 @@ async function insert(wallet: string, mint: string, over: Record<string, unknown
 
 const failCacheWrites = (): Env => cacheWritesFail(e);
 
-function build(prices: Record<string, string> | 'fail' = {}, pnl?: unknown) {
+function build(prices: Record<string, string> | 'fail' = {}, pnl?: unknown, chain?: () => unknown) {
   const calls: string[][] = [];
   const a = new Hono<AppEnv>();
   a.route(
@@ -65,6 +65,7 @@ function build(prices: Record<string, string> | 'fail' = {}, pnl?: unknown) {
       .route(
         '/',
         makeMatchRoutes({
+          chain: chain as never,
           prices: async (_e, mints) => {
             calls.push(mints);
             if (prices === 'fail') throw new Error('cg down');
@@ -257,5 +258,62 @@ describe('unmatch + hidden rows', () => {
     await e.DB.prepare('DELETE FROM cache').run();
     const after = (await (await get(a, '/leaderboard?network=devnet')).json()) as { rows: unknown[] };
     expect(after.rows).toEqual([]); // 4 visible picks < minPicks
+  });
+});
+
+describe('POST /matches/:mint/rematch', () => {
+  const M = 'RematchMint11111111111111111111111111111111';
+  const likeChain = (found: boolean | 'throw') => () => ({
+    getLikeAccount: async () => {
+      if (found === 'throw') throw new Error('rpc down');
+      return found ? { pda: 'pda', data: new Uint8Array(90) } : null;
+    },
+  });
+  const post = async (a: Hono<AppEnv>, mint: string, body: unknown, wallet = W) =>
+    a.request(
+      `/matches/${mint}/rematch`,
+      { method: 'POST', headers: { authorization: `Bearer ${await signJwt(e, wallet)}`, 'content-type': 'application/json' }, body: JSON.stringify(body) },
+      e,
+    );
+  const hiddenOf = async (wallet: string) =>
+    (await e.DB.prepare('SELECT hidden FROM swipes WHERE wallet = ? AND mint = ?').bind(wallet, M).first<{ hidden: number }>())!.hidden;
+
+  it('un-hides after an unmatch and the mint reappears in /matches; other wallets untouched', async () => {
+    const { a } = build({ [M]: '2' }, undefined, likeChain(true));
+    await insert(W, M, { network: 'devnet', usd: null });
+    await insert('Other', M, { network: 'devnet', usd: null });
+    await e.DB.exec('UPDATE swipes SET hidden = 1');
+    expect(((await (await get(a, '/matches?network=devnet')).json()) as { matches: unknown[] }).matches).toHaveLength(0);
+    const res = await post(a, M, { network: 'devnet' });
+    expect(res.status).toBe(200);
+    const j = (await res.json()) as { ok: boolean; match: { mint: string; currentPriceUsd: number } };
+    expect(j.ok).toBe(true);
+    expect(j.match).toMatchObject({ mint: M, currentPriceUsd: 2 });
+    expect(await hiddenOf(W)).toBe(0);
+    expect(await hiddenOf('Other')).toBe(1);
+    const list = (await (await get(a, '/matches?network=devnet')).json()) as { matches: { mint: string }[] };
+    expect(list.matches.map((m) => m.mint)).toEqual([M]);
+  });
+  it('404 not_liked when the PDA does not exist (row stays hidden)', async () => {
+    const { a } = build({}, undefined, likeChain(false));
+    await insert(W, M, { network: 'devnet', usd: null });
+    await e.DB.exec('UPDATE swipes SET hidden = 1');
+    const res = await post(a, M, { network: 'devnet' });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not_liked' });
+    expect(await hiddenOf(W)).toBe(1);
+  });
+  it('503 when the RPC fails', async () => {
+    const { a } = build({}, undefined, likeChain('throw'));
+    const res = await post(a, M, { network: 'devnet' });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'verification_unavailable' });
+  });
+  it('400 for mainnet, missing network, invalid mint; 401 without auth', async () => {
+    const { a } = build({}, undefined, likeChain(true));
+    expect((await post(a, M, { network: 'mainnet' })).status).toBe(400);
+    expect((await post(a, M, {})).status).toBe(400);
+    expect((await post(a, 'bad!', { network: 'devnet' })).status).toBe(400);
+    expect((await a.request(`/matches/${M}/rematch`, { method: 'POST', body: '{"network":"devnet"}' }, e)).status).toBe(401);
   });
 });
