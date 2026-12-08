@@ -30,17 +30,12 @@ export default function DeckScreen() {
 
   const onSwipe = useCallback(
     async (card: TokenCard, dir: SwipeDir): Promise<SwipeOutcome> => {
-      inFlight.current = true
-      try {
-        const outcome = dir === 'left' ? 'advance' : await handleLikeSwipe(card, dir)
-        if (outcome === 'advance') {
-          if (dir === 'left') undo.pushLeft(card)
-          removeTop(card.mint)
-        }
-        return outcome
-      } finally {
-        inFlight.current = false
+      const outcome = dir === 'left' ? 'advance' : await handleLikeSwipe(card, dir)
+      if (outcome === 'advance') {
+        if (dir === 'left') undo.pushLeft(card)
+        removeTop(card.mint)
       }
+      return outcome
     },
     [undo, removeTop],
   )
@@ -59,7 +54,17 @@ export default function DeckScreen() {
 
   let body: ReactNode
   if (cards.length > 0) {
-    body = <SwipeDeck cards={cards} charts={charts} onSwipe={onSwipe} onTap={onTap} onNeedMore={loadMore} />
+    body = (
+      <SwipeDeck
+        cards={cards}
+        charts={charts}
+        onSwipe={onSwipe}
+        onTap={onTap}
+        onNeedMore={loadMore}
+        onCommitStart={() => (inFlight.current = true)}
+        onCommitEnd={() => (inFlight.current = false)}
+      />
+    )
   } else if (status === 'error') {
     body = (
       <Centered>

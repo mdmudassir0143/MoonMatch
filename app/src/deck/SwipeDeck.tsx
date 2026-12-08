@@ -15,6 +15,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import type { ChartPoint } from '../api/client'
 import { colors, radii, spacing } from '../theme'
+import { createCommitGuard, type CommitGuard } from './commitGuard'
 import { TokenCard } from './TokenCard'
 
 export type SwipeDir = 'left' | 'right' | 'up'
@@ -31,6 +32,9 @@ interface Props {
   onSwipe: (card: TokenCardData, dir: SwipeDir) => Promise<SwipeOutcome>
   onTap: (card: TokenCardData) => void
   onNeedMore: () => void
+  /** Fired when a swipe commits (start of the fling) and when its onSwipe settles. */
+  onCommitStart?: () => void
+  onCommitEnd?: () => void
 }
 
 interface CardHandle {
@@ -43,11 +47,25 @@ interface StackCardProps {
   position: number
   progress: SharedValue<number>
   commit: (card: TokenCardData, dir: SwipeDir) => Promise<SwipeOutcome>
+  guard: CommitGuard
+  onCommitStart: () => void
+  onCommitEnd: () => void
   onTap: (card: TokenCardData) => void
   ref?: Ref<CardHandle>
 }
 
-const StackCard = memo(function StackCard({ card, chart, position, progress, commit, onTap, ref }: StackCardProps) {
+const StackCard = memo(function StackCard({
+  card,
+  chart,
+  position,
+  progress,
+  commit,
+  guard,
+  onCommitStart,
+  onCommitEnd,
+  onTap,
+  ref,
+}: StackCardProps) {
   const { width, height } = useWindowDimensions()
   const tx = useSharedValue(0)
   const ty = useSharedValue(0)
@@ -55,23 +73,45 @@ const StackCard = memo(function StackCard({ card, chart, position, progress, com
   const committed = useSharedValue(false)
   const active = position === 0
 
+  // JS-thread guard (single source of truth); the shared value above is only the animation fast path.
+  const pending = useRef(false)
+  useEffect(() => {
+    // A freshly mounted card (first load or shake-undo restore) may be swiped again.
+    guard.release(card.mint)
+  }, [guard, card.mint])
+
+  const begin = useCallback(() => {
+    if (!guard.tryBegin(card.mint)) return
+    pending.current = true
+    onCommitStart()
+  }, [guard, card.mint, onCommitStart])
+
   const finish = useCallback(
     async (dir: SwipeDir) => {
-      const outcome = await commit(card, dir).catch((): SwipeOutcome => 'return')
+      if (!pending.current) return
+      pending.current = false
+      let outcome: SwipeOutcome
+      try {
+        outcome = await commit(card, dir).catch((): SwipeOutcome => 'return')
+      } finally {
+        onCommitEnd()
+      }
       if (outcome === 'return') {
+        guard.release(card.mint)
         tx.value = withSpring(0, { damping: 14, stiffness: 160 })
         ty.value = withSpring(0, { damping: 14, stiffness: 160 })
         progress.value = withSpring(0)
         committed.value = false
       }
     },
-    [card, commit, tx, ty, progress, committed],
+    [card, commit, tx, ty, progress, committed, guard, onCommitEnd],
   )
 
   const flingTo = (dir: SwipeDir) => {
     'worklet'
     if (committed.value) return
     committed.value = true
+    scheduleOnRN(begin)
     const dur = { duration: 220 }
     if (dir === 'up') {
       ty.value = withTiming(-height, dur, (done) => {
@@ -171,7 +211,18 @@ const StackCard = memo(function StackCard({ card, chart, position, progress, com
 
 const EMPTY: ChartPoint[] = []
 
-export function SwipeDeck({ cards, charts, onSwipe, onTap, onNeedMore }: Props) {
+const noop = () => {}
+
+export function SwipeDeck({
+  cards,
+  charts,
+  onSwipe,
+  onTap,
+  onNeedMore,
+  onCommitStart = noop,
+  onCommitEnd = noop,
+}: Props) {
+  const guard = useRef(createCommitGuard()).current
   const progress = useSharedValue(0)
   const busy = useRef(false)
   const top = useRef<CardHandle>(null)
@@ -221,6 +272,9 @@ export function SwipeDeck({ cards, charts, onSwipe, onTap, onNeedMore }: Props) 
               position={position}
               progress={progress}
               commit={commit}
+              guard={guard}
+              onCommitStart={onCommitStart}
+              onCommitEnd={onCommitEnd}
               onTap={onTap}
             />
           ))
