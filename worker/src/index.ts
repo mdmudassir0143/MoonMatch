@@ -4,6 +4,7 @@ import { authRoutes } from './auth/routes';
 import { deckRoutes } from './deck/routes';
 import type { AppEnv, Env } from './env';
 import { meRoutes } from './me/routes';
+import { swipeRoutes } from './swipes/routes';
 import { tokenRoutes } from './token/routes';
 
 const app = new Hono<AppEnv>();
@@ -14,6 +15,9 @@ app.use('/deck', requireAuth);
 app.route('/deck', deckRoutes);
 app.use('/token/*', requireAuth);
 app.route('/token', tokenRoutes);
+
+app.use('/swipes', requireAuth);
+app.route('/swipes', swipeRoutes);
 
 app.use('/faucet', requireAuth);
 app.use('/me', requireAuth);

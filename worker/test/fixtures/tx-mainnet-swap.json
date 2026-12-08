@@ -1,0 +1,22 @@
+{
+  "blockTime": 1765200000,
+  "transaction": {
+    "message": {
+      "accountKeys": [
+        { "pubkey": "SwapWallet11111111111111111111111111111111", "signer": true, "writable": true },
+        { "pubkey": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", "signer": false, "writable": false }
+      ]
+    }
+  },
+  "meta": {
+    "err": null,
+    "preBalances": [5000000000, 1],
+    "postBalances": [4899995000, 1],
+    "preTokenBalances": [
+      { "accountIndex": 2, "mint": "MintBuy1111111111111111111111111111111111111", "owner": "SwapWallet11111111111111111111111111111111", "uiTokenAmount": { "amount": "1000" } }
+    ],
+    "postTokenBalances": [
+      { "accountIndex": 2, "mint": "MintBuy1111111111111111111111111111111111111", "owner": "SwapWallet11111111111111111111111111111111", "uiTokenAmount": { "amount": "501000" } }
+    ]
+  }
+}

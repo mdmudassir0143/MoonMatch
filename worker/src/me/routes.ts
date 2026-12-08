@@ -2,6 +2,7 @@ import { DEFAULT_SPEND, type Me, type SpendSettings } from '@moonmatch/shared';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import { defaultFaucetChain, requestFaucet, type FaucetChain } from '../solana/faucet';
+import { rightSwipesUsedToday } from '../swipes/usage';
 import { dailyAllowance, getPerks, type Perks } from '../solana/perks';
 
 export interface MeDeps {
@@ -30,17 +31,11 @@ export function makeMeRoutes(deps: MeDeps = {}) {
     const user = await c.env.DB.prepare('SELECT alerts_enabled, spend_json FROM users WHERE wallet = ?')
       .bind(wallet)
       .first<{ alerts_enabled: number; spend_json: string | null }>();
-    const startOfDaySec = Math.floor(new Date().setUTCHours(0, 0, 0, 0) / 1000);
-    const used = await c.env.DB.prepare(
-      'SELECT COUNT(*) AS n FROM swipes WHERE wallet = ? AND block_time >= ? AND (usd_amount IS NULL OR usd_amount >= 0)',
-    )
-      .bind(wallet, startOfDaySec)
-      .first<{ n: number }>();
     const me: Me = {
       wallet,
       ...perks,
       dailyAllowance: dailyAllowance(perks),
-      rightSwipesUsedToday: used?.n ?? 0,
+      rightSwipesUsedToday: await rightSwipesUsedToday(c.env, wallet),
       spend: user?.spend_json ? (JSON.parse(user.spend_json) as SpendSettings) : DEFAULT_SPEND,
       alertsEnabled: user ? !!user.alerts_enabled : true,
     };
