@@ -1,6 +1,6 @@
 import type { Me, TokenCard } from '@moonmatch/shared'
 import { act, renderHook } from '@testing-library/react-native'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => {
   class ApiError extends Error {
@@ -54,6 +54,7 @@ vi.mock('../src/deck/pendingSwipes', async (orig) => ({
 }))
 
 import { useMatchOverlay } from '../src/deck/matchOverlayStore'
+import { useSwipeProgress, type SwipeStep } from '../src/deck/swipeProgress'
 import { useStore } from '../src/state/store'
 import { useSwap } from '../src/swap/useSwap'
 import { __resetSwapCaches } from '../src/swap/caches'
@@ -380,6 +381,77 @@ describe('useSwap', () => {
     expect(m.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({ signature: 'SIG1', network: 'mainnet', side: 'buy', wallet: expect.any(String) }),
     )
+  })
+
+  describe('swipe progress', () => {
+    let steps: (SwipeStep | null)[]
+    let unsub: () => void
+    beforeEach(() => {
+      useSwipeProgress.getState().clear()
+      steps = []
+      unsub = useSwipeProgress.subscribe((s, prev) => {
+        if (s.step !== prev.step && s.step !== null) steps.push(s.step)
+      })
+    })
+    afterEach(() => unsub())
+    const idle = () => expect(useSwipeProgress.getState()).toMatchObject({ mint: null, step: null })
+    const buy = async () => {
+      const r = await hook()
+      let out
+      await act(async () => {
+        out = await r.current.buy(card, 'like')
+      })
+      return out
+    }
+
+    it('buy reports quote → awaiting_signature → confirming and clears after success', async () => {
+      expect(await buy()).toBe('advance')
+      expect(steps).toEqual(['quote', 'awaiting_signature', 'confirming'])
+      idle()
+    })
+
+    it('clears when the confirm sheet is cancelled', async () => {
+      m.confirm.mockResolvedValue(false)
+      expect(await buy()).toBe('return')
+      expect(steps).toEqual(['quote'])
+      idle()
+    })
+
+    it('clears on a wallet rejection and on a failed tx', async () => {
+      m.send.mockRejectedValueOnce(new m.WalletRejectedError('no'))
+      expect(await buy()).toBe('return')
+      idle()
+      m.statuses.mockReturnValue([{ confirmationStatus: 'confirmed', err: { InstructionError: [0, 'x'] } }])
+      expect(await buy()).toBe('return')
+      idle()
+    })
+
+    it('clears when an error escapes buy', async () => {
+      m.api.swapBuild.mockRejectedValue(new m.ApiError(400, 'no_route'))
+      m.toast.mockImplementation(() => {
+        throw new Error('toast exploded')
+      })
+      const r = await hook()
+      await act(async () => {
+        await expect(r.current.buy(card, 'like')).rejects.toThrow('toast exploded')
+      })
+      m.toast.mockReset()
+      idle()
+    })
+
+    it('the match screen gets the entry price from the record response', async () => {
+      m.api.recordSwipe.mockResolvedValue({ recorded: true, match: { mint: card.mint, entryPriceUsd: 2.5 } })
+      await buy()
+      expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, priceUsd: 2.5 })
+    })
+
+    it('a sell from the profile never shows deck progress', async () => {
+      const r = await hook()
+      await act(async () => {
+        await r.current.sell(card.mint, 50, 'WIF')
+      })
+      expect(steps).toEqual([])
+    })
   })
 
   describe('sell', () => {

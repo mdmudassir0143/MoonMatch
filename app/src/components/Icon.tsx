@@ -21,6 +21,7 @@ import { FlagIcon } from 'phosphor-react-native/src/icons/Flag'
 import { GhostIcon } from 'phosphor-react-native/src/icons/Ghost'
 import { HeartIcon } from 'phosphor-react-native/src/icons/Heart'
 import { HeartBreakIcon } from 'phosphor-react-native/src/icons/HeartBreak'
+import { HourglassIcon } from 'phosphor-react-native/src/icons/Hourglass'
 import { InfoIcon } from 'phosphor-react-native/src/icons/Info'
 import { LockSimpleIcon } from 'phosphor-react-native/src/icons/LockSimple'
 import { PaperPlaneRightIcon } from 'phosphor-react-native/src/icons/PaperPlaneRight'
@@ -72,6 +73,7 @@ const ICONS = {
   ghost: GhostIcon,
   heart: HeartIcon,
   'heart-break': HeartBreakIcon,
+  hourglass: HourglassIcon,
   info: InfoIcon,
   'lock-simple': LockSimpleIcon,
   'paper-plane-right': PaperPlaneRightIcon,

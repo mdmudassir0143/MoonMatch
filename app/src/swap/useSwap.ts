@@ -1,13 +1,14 @@
 import { DEFAULT_SPEND, SPEND_LIMITS, type SwipeKind, type TokenCard } from '@moonmatch/shared'
 import { getBase64Encoder } from '@solana/kit'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useSeekerWallet } from '../../components/seeker-wallet-provider'
 import { api, ApiError, type SwapBuild } from '../api'
 import { toast } from '../components/Toast'
 import { checkAllowance } from '../deck/allowance'
-import { useMatchOverlay } from '../deck/matchOverlayStore'
+import { celebrateMatch } from '../deck/matchOverlayStore'
 import { refreshMe } from '../deck/pendingSwipes'
-import { recordSwipeResilient } from '../deck/recordSwipe'
+import { recordSwipeDetailed, recordSwipeResilient } from '../deck/recordSwipe'
+import { setSwipeStep, trackSwipe, useSwipeProgress } from '../deck/swipeProgress'
 import { waitForConfirmation } from '../solana/confirmTx'
 import { connectionFor } from '../solana/rpc'
 import { sendPrebuiltOnNetwork } from '../solana/sendTx'
@@ -86,6 +87,8 @@ export function useSwap() {
       const slippageBps = useStore.getState().me?.spend.slippageBps ?? DEFAULT_SPEND.slippageBps
 
       const build = async (): Promise<SwapBuild> => {
+        // Only shows when this mint is the deck's tracked swipe (never for a profile sell).
+        setSwipeStep(req.mint, 'quote')
         try {
           return await api.swapBuild(req)
         } catch (e) {
@@ -109,8 +112,10 @@ export function useSwap() {
           },
         })
       }
-      const send = (b: SwapBuild) =>
-        sendPrebuiltOnNetwork(wallet, 'mainnet', new Uint8Array(getBase64Encoder().encode(b.swapTransaction)))
+      const send = (b: SwapBuild) => {
+        setSwipeStep(req.mint, 'awaiting_signature')
+        return sendPrebuiltOnNetwork(wallet, 'mainnet', new Uint8Array(getBase64Encoder().encode(b.swapTransaction)))
+      }
 
       try {
         let quote = await build()
@@ -140,6 +145,7 @@ export function useSwap() {
           }
         }
 
+        setSwipeStep(req.mint, 'confirming')
         if ((await waitForConfirmation(connectionFor('mainnet'), signature)) === 'failed') {
           toast(MSG.txFailed, 'error')
           return null
@@ -154,7 +160,16 @@ export function useSwap() {
     [wallet],
   )
 
-  const buy = useCallback(
+  /** Mint of this instance's in-flight buy, so unmounting clears only our own progress overlay. */
+  const tracked = useRef<string | null>(null)
+  useEffect(
+    () => () => {
+      if (tracked.current) useSwipeProgress.getState().clear(tracked.current)
+    },
+    [],
+  )
+
+  const buyOnce = useCallback(
     async (card: TokenCard, kind: SwipeKind): Promise<'advance' | 'return'> => {
       const account = wallet.account?.address ?? useStore.getState().wallet
       if (!account) {
@@ -177,19 +192,32 @@ export function useSwap() {
       const signature = await execute({ mint: card.mint, side: 'buy', usd }, card.symbol)
       if (!signature) return 'return'
 
-      const outcome = await recordSwipeResilient(
-        { signature, network: 'mainnet', mint: card.mint, deck: card.deck ?? activeDeck, kind, side: 'buy' },
+      const deck = card.deck ?? activeDeck
+      const { outcome, match } = await recordSwipeDetailed(
+        { signature, network: 'mainnet', mint: card.mint, deck, kind, side: 'buy' },
         account,
       )
       if (outcome === 'allowance_exceeded') toast(MSG.outOfSwipes, 'error')
       else if (outcome === 'dropped') toast(MSG.notSaved, 'error')
       await refreshMe()
       if (outcome !== 'dropped' && outcome !== 'allowance_exceeded') {
-        useMatchOverlay.getState().show({ symbol: card.symbol, imageUrl: card.imageUrl, signature, network: 'mainnet' })
+        celebrateMatch(card, { signature, network: 'mainnet', kind, deck, row: match })
       }
       return 'advance'
     },
     [wallet, execute],
+  )
+
+  const buy = useCallback(
+    async (card: TokenCard, kind: SwipeKind): Promise<'advance' | 'return'> => {
+      tracked.current = card.mint
+      try {
+        return await trackSwipe(card.mint, () => buyOnce(card, kind))
+      } finally {
+        if (tracked.current === card.mint) tracked.current = null
+      }
+    },
+    [buyOnce],
   )
 
   const sell = useCallback(

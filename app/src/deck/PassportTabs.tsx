@@ -1,43 +1,55 @@
 import type { DeckId } from '@moonmatch/shared'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { colors, deckAccent, fontSizes, radii, spacing } from '../theme'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { Icon, type IconName } from '../components/Icon'
+import { Segmented } from '../components/Segmented'
+import { copy } from '../copy'
+import { colors } from '../theme'
 
-export const DECK_LABELS: Record<DeckId, string> = {
-  fresh: 'Solana Fresh',
-  ai: 'AI Tokens',
-  rwa: 'Stocks & RWAs',
-}
+export const DECK_LABELS: Record<DeckId, string> = { fresh: 'Fresh', ai: 'AI', rwa: 'RWAs' }
+const ICONS: Record<DeckId, IconName> = { fresh: 'sparkle', ai: 'robot', rwa: 'bank' }
 const ORDER: DeckId[] = ['fresh', 'ai', 'rwa']
 
-export function PassportTabs({ value, onChange }: { value: DeckId; onChange: (d: DeckId) => void }) {
+/** Passport tabs (Fresh / AI / RWAs) plus the Dealbreakers (filters) button. */
+export function PassportTabs({
+  value,
+  onChange,
+  onFilters,
+}: {
+  value: DeckId
+  onChange: (d: DeckId) => void
+  onFilters?: () => void
+}) {
   return (
     <View style={styles.row}>
-      {ORDER.map((id) => {
-        const active = id === value
-        return (
-          <Pressable
-            key={id}
-            onPress={() => onChange(id)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            style={[styles.tab, active && { backgroundColor: deckAccent[id] + '26', borderColor: deckAccent[id] }]}
-          >
-            <Text style={[styles.label, active && { color: deckAccent[id] }]}>{DECK_LABELS[id]}</Text>
-          </Pressable>
-        )
-      })}
+      <Segmented
+        options={ORDER.map((id) => ({ id, label: DECK_LABELS[id], icon: ICONS[id] }))}
+        value={value}
+        onChange={onChange}
+      />
+      {onFilters ? (
+        <Pressable
+          onPress={onFilters}
+          accessibilityRole="button"
+          accessibilityLabel={copy.dealbreakers}
+          hitSlop={6}
+          style={styles.filters}
+        >
+          <Icon name="sliders-horizontal" size={18} color={colors.muted} />
+        </Pressable>
+      ) : null}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: spacing.sm },
-  tab: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filters: {
+    minHeight: 36,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  label: { color: colors.textDim, fontSize: fontSizes.sm, fontWeight: '700' },
 })

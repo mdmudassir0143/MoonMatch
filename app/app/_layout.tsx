@@ -1,17 +1,19 @@
 import { useFonts } from 'expo-font'
 import { SplashScreen, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
 import { API_CONFIGURED } from '../src/api'
+import { MatchOverlayHost } from '../src/deck/MatchOverlay'
 import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
 import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
 import { usePush } from '../src/push/usePush'
 import { fontAssets } from '../src/fonts'
+import { FONT_TIMEOUT_MS, fontsSettled } from '../src/fontsReady'
 import { useStore } from '../src/state/store'
 import { colors } from '../src/theme'
 
@@ -20,9 +22,14 @@ SplashScreen.preventAutoHideAsync()
 function RootNavigator() {
   const hydrated = useStore((s) => s.hydrated)
   const signedIn = useStore((s) => s.jwt !== null)
-  // A font that fails to load falls back to the system face rather than holding the splash forever.
+  // A font that fails (or takes over FONT_TIMEOUT_MS) falls back to the system face rather than holding the splash.
   const [fontsLoaded, fontError] = useFonts(fontAssets)
-  const ready = hydrated && (fontsLoaded || fontError !== null)
+  const [fontsTimedOut, setFontsTimedOut] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setFontsTimedOut(true), FONT_TIMEOUT_MS)
+    return () => clearTimeout(t)
+  }, [])
+  const ready = hydrated && fontsSettled(fontsLoaded, fontError, fontsTimedOut)
   usePush()
   useEffect(() => {
     if (ready) SplashScreen.hideAsync()
@@ -64,6 +71,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AppProviders>
         <RootNavigator />
+        <MatchOverlayHost />
         <ConfirmSheetHost />
         <ShareHost />
         <ToastHost />

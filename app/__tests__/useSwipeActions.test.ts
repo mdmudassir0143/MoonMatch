@@ -1,7 +1,7 @@
 import type { Me, TokenCard } from '@moonmatch/shared'
 import { getBase58Decoder } from '@solana/kit'
 import { act, renderHook } from '@testing-library/react-native'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => {
   class ApiError extends Error {
@@ -78,6 +78,8 @@ vi.mock('../src/deck/pendingSwipes', async (orig) => ({
 import { useStore } from '../src/state/store'
 import { useSwipeActions } from '../src/deck/useSwipeActions'
 import { useMatchOverlay } from '../src/deck/matchOverlayStore'
+import { useSwipeProgress, type SwipeStep } from '../src/deck/swipeProgress'
+import { useMatches } from '../src/matches/matchesStore'
 
 const card = { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL', imageUrl: null } as TokenCard
 const me = { dailyAllowance: 50, rightSwipesUsedToday: 0 } as Me
@@ -317,5 +319,101 @@ describe('useSwipeActions', () => {
     expect(await swipe('up')).toBe('return')
     expect(m.mainnetBuy).toHaveBeenCalledWith(card, 'super')
     expect(m.sendTransactions).not.toHaveBeenCalled()
+  })
+
+  describe('swipe progress', () => {
+    let steps: (SwipeStep | null)[]
+    let unsub: () => void
+    beforeEach(() => {
+      useSwipeProgress.getState().clear()
+      useMatches.setState(useMatches.getInitialState(), true)
+      steps = []
+      unsub = useSwipeProgress.subscribe((s, prev) => {
+        if (s.step !== prev.step && s.step !== null) steps.push(s.step)
+      })
+    })
+    afterEach(() => unsub())
+    const idle = () => expect(useSwipeProgress.getState()).toMatchObject({ mint: null, step: null })
+
+    it('reports awaiting_signature then confirming, and clears after success', async () => {
+      expect(await swipe('right')).toBe('advance')
+      expect(steps).toEqual(['awaiting_signature', 'confirming'])
+      idle()
+    })
+
+    it('reports topping_up only when the faucet is actually called', async () => {
+      m.rpc.balance.mockReturnValueOnce(0n).mockReturnValue(SOL)
+      m.api.faucet.mockResolvedValue({ sent: true, signature: 'f' })
+      await swipe('right')
+      expect(steps).toEqual(['topping_up', 'awaiting_signature', 'confirming'])
+      idle()
+    })
+
+    it('clears on a wallet rejection (return)', async () => {
+      m.sendTransactions.mockRejectedValue(new m.WalletRejectedError('no'))
+      expect(await swipe('right')).toBe('return')
+      expect(steps).toEqual(['awaiting_signature'])
+      idle()
+    })
+
+    it('clears when something throws mid-swipe (handled → return)', async () => {
+      m.rpc.accounts.mockImplementation(() => {
+        throw new Error('rpc down')
+      })
+      expect(await swipe('right')).toBe('return')
+      idle()
+    })
+
+    it('clears even when the error escapes onSwipe', async () => {
+      m.rpc.accounts.mockImplementation(() => {
+        throw new Error('rpc down')
+      })
+      m.toast.mockImplementation(() => {
+        throw new Error('toast exploded')
+      })
+      const { result } = await renderHook(() => useSwipeActions())
+      await act(async () => {
+        await expect(result.current.onSwipe(card, 'right')).rejects.toThrow('toast exploded')
+      })
+      m.toast.mockReset()
+      idle()
+    })
+
+    it('clears on unmount while a swipe is still in flight', async () => {
+      let release: (v: Uint8Array) => void = () => {}
+      m.sendTransactions.mockReturnValue(new Promise<Uint8Array>((r) => (release = r)))
+      const { result, unmount } = await renderHook(() => useSwipeActions())
+      let p: Promise<unknown> = Promise.resolve()
+      await act(async () => {
+        p = result.current.onSwipe(card, 'right')
+        for (let i = 0; i < 50 && useSwipeProgress.getState().step === null; i++) {
+          await new Promise((r) => setTimeout(r, 0))
+        }
+      })
+      expect(useSwipeProgress.getState().step).toBe('awaiting_signature')
+      await unmount()
+      idle()
+      release(new Uint8Array(64).fill(1))
+      await act(async () => {
+        await p
+      })
+      idle()
+    })
+
+    it('a recorded match lands in the matches store with the entry price from the record response', async () => {
+      m.api.recordSwipe.mockResolvedValue({
+        recorded: true,
+        match: { mint: card.mint, entryPriceUsd: 0.0412, signature: SIG, network: 'devnet' },
+      })
+      await swipe('right')
+      expect(useMatches.getState().isMatched(card.mint)).toBe(true)
+      expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, priceUsd: 0.0412 })
+    })
+
+    it('without a match row in the response the card price is used', async () => {
+      await swipe('right')
+      expect(useMatches.getState().isMatched(card.mint)).toBe(true)
+      expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, priceUsd: null })
+    })
   })
 })

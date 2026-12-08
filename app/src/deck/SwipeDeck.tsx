@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
   FadeIn,
+  FadeOut,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
@@ -14,8 +15,11 @@ import Animated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import type { ChartPoint } from '../api/client'
-import { colors, radii, spacing } from '../theme'
+import { Icon, type IconName } from '../components/Icon'
+import { copy } from '../copy'
+import { colors, fonts, spacing } from '../theme'
 import { createCommitGuard, type CommitGuard } from './commitGuard'
+import { PendingOverlay } from './PendingOverlay'
 import { TokenCard } from './TokenCard'
 
 export type SwipeDir = 'left' | 'right' | 'up'
@@ -25,13 +29,20 @@ const THRESH = 120
 const MAX_VISIBLE = 3
 const NEED_MORE_AT = 3
 const SCALE = [1, 0.95, 0.9]
+/** Where a Like / Crush card holds (tilted, on screen) while its transaction is in flight. */
+const HOLD = { right: { x: 18, tilt: 6 }, up: { y: -28, tilt: -3 } } as const
 
 interface Props {
   cards: TokenCardData[]
   charts?: Record<string, ChartPoint[]>
   onSwipe: (card: TokenCardData, dir: SwipeDir) => Promise<SwipeOutcome>
+  /** Info button → token profile. */
   onTap: (card: TokenCardData) => void
   onNeedMore: () => void
+  /** Rewind button (same as shake): bring back the last passed card. */
+  onRewind?: () => void
+  /** Mints already matched on this network (marked on the card). */
+  matched?: Record<string, unknown>
   /** Fired when a swipe commits (start of the fling) and when its onSwipe settles. */
   onCommitStart?: () => void
   onCommitEnd?: () => void
@@ -45,6 +56,7 @@ interface StackCardProps {
   card: TokenCardData
   chart: ChartPoint[]
   position: number
+  matched: boolean
   progress: SharedValue<number>
   commit: (card: TokenCardData, dir: SwipeDir) => Promise<SwipeOutcome>
   guard: CommitGuard
@@ -58,6 +70,7 @@ const StackCard = memo(function StackCard({
   card,
   chart,
   position,
+  matched,
   progress,
   commit,
   guard,
@@ -66,9 +79,13 @@ const StackCard = memo(function StackCard({
   onTap,
   ref,
 }: StackCardProps) {
-  const { width, height } = useWindowDimensions()
+  const { width } = useWindowDimensions()
   const tx = useSharedValue(0)
   const ty = useSharedValue(0)
+  /** Extra tilt while a Like / Crush holds on screen. */
+  const tilt = useSharedValue(0)
+  /** 0 = free, 1 = holding a Like, 2 = holding a Crush (keeps that stamp shown). */
+  const held = useSharedValue(0)
   // Set the moment a swipe commits (before the fling) so exactly one onSwipe fires per card per commit.
   const committed = useSharedValue(false)
   const active = position === 0
@@ -100,11 +117,13 @@ const StackCard = memo(function StackCard({
         guard.release(card.mint)
         tx.value = withSpring(0, { damping: 14, stiffness: 160 })
         ty.value = withSpring(0, { damping: 14, stiffness: 160 })
+        tilt.value = withSpring(0)
+        held.value = 0
         progress.value = withSpring(0)
         committed.value = false
       }
     },
-    [card, commit, tx, ty, progress, committed, guard, onCommitEnd],
+    [card, commit, tx, ty, tilt, held, progress, committed, guard, onCommitEnd],
   )
 
   const flingTo = (dir: SwipeDir) => {
@@ -113,13 +132,17 @@ const StackCard = memo(function StackCard({
     committed.value = true
     scheduleOnRN(begin)
     const dur = { duration: 220 }
-    if (dir === 'up') {
-      ty.value = withTiming(-height, dur, (done) => {
+    if (dir === 'left') {
+      // A pass needs no wallet: fling straight off screen.
+      tx.value = withTiming(-width * 1.3, dur, (done) => {
         if (done) scheduleOnRN(finish, dir)
       })
     } else {
-      const sign = dir === 'right' ? 1 : -1
-      tx.value = withTiming(sign * width * 1.3, dur, (done) => {
+      // Like / Crush: hold the card on screen, tilted, under the pending overlay until onSwipe settles.
+      held.value = dir === 'right' ? 1 : 2
+      tilt.value = withTiming(dir === 'right' ? HOLD.right.tilt : HOLD.up.tilt, dur)
+      ty.value = withTiming(dir === 'up' ? HOLD.up.y : 0, dur)
+      tx.value = withTiming(dir === 'right' ? HOLD.right.x : 0, dur, (done) => {
         if (done) scheduleOnRN(finish, dir)
       })
     }
@@ -164,7 +187,7 @@ const StackCard = memo(function StackCard({
         transform: [
           { translateX: tx.value },
           { translateY: ty.value },
-          { rotate: `${interpolate(tx.value, [-width, 0, width], [-14, 0, 14])}deg` },
+          { rotate: `${interpolate(tx.value, [-width, 0, width], [-14, 0, 14]) + tilt.value}deg` },
         ],
       }
     }
@@ -177,31 +200,36 @@ const StackCard = memo(function StackCard({
       ],
     }
   })
-  const likeStyle = useAnimatedStyle(() => ({ opacity: interpolate(tx.value, [20, THRESH], [0, 1], 'clamp') }))
-  const passStyle = useAnimatedStyle(() => ({ opacity: interpolate(tx.value, [-THRESH, -20], [1, 0], 'clamp') }))
-  const superStyle = useAnimatedStyle(() => ({ opacity: interpolate(ty.value, [-THRESH, -20], [1, 0], 'clamp') }))
+  const likeStyle = useAnimatedStyle(() => ({
+    opacity: held.value === 1 ? 1 : interpolate(tx.value, [20, THRESH], [0, 1], 'clamp'),
+  }))
+  const nopeStyle = useAnimatedStyle(() => ({ opacity: interpolate(tx.value, [-THRESH, -20], [1, 0], 'clamp') }))
+  const crushStyle = useAnimatedStyle(() => ({
+    opacity: held.value === 2 ? 1 : interpolate(ty.value, [-THRESH, -20], [1, 0], 'clamp'),
+  }))
+  const info = useCallback(() => onTap(card), [onTap, card])
 
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
         entering={FadeIn.duration(180)}
+        exiting={FadeOut.duration(180)}
         style={[styles.cardWrap, { zIndex: MAX_VISIBLE - position }, style]}
         pointerEvents={active ? 'auto' : 'none'}
       >
-        <Pressable style={styles.fill} onPress={() => onTap(card)} disabled={!active}>
-          <TokenCard card={card} chart={chart} />
-        </Pressable>
+        <TokenCard card={card} chart={chart} matched={matched} onInfo={active ? info : undefined} />
         {active ? (
           <>
             <Animated.View style={[styles.stamp, styles.stampLike, likeStyle]} pointerEvents="none">
-              <Text style={[styles.stampText, { color: colors.green }]}>LIKE</Text>
+              <Text style={[styles.stampText, { color: colors.up }]}>{copy.stamps.like}</Text>
             </Animated.View>
-            <Animated.View style={[styles.stamp, styles.stampPass, passStyle]} pointerEvents="none">
-              <Text style={[styles.stampText, { color: colors.red }]}>PASS</Text>
+            <Animated.View style={[styles.stamp, styles.stampNope, nopeStyle]} pointerEvents="none">
+              <Text style={[styles.stampText, { color: colors.down }]}>{copy.stamps.nope}</Text>
             </Animated.View>
-            <Animated.View style={[styles.stamp, styles.stampSuper, superStyle]} pointerEvents="none">
-              <Text style={[styles.stampText, { color: colors.info }]}>SUPER</Text>
+            <Animated.View style={[styles.stamp, styles.stampCrush, crushStyle]} pointerEvents="none">
+              <Text style={[styles.stampText, { color: colors.crush }]}>{copy.stamps.crush}</Text>
             </Animated.View>
+            <PendingOverlay mint={card.mint} symbol={card.symbol} />
           </>
         ) : null}
       </Animated.View>
@@ -219,6 +247,8 @@ export function SwipeDeck({
   onSwipe,
   onTap,
   onNeedMore,
+  onRewind = noop,
+  matched,
   onCommitStart = noop,
   onCommitEnd = noop,
 }: Props) {
@@ -270,6 +300,7 @@ export function SwipeDeck({
               card={card}
               chart={charts?.[card.mint] ?? EMPTY}
               position={position}
+              matched={!!matched?.[card.mint]}
               progress={progress}
               commit={commit}
               guard={guard}
@@ -281,34 +312,60 @@ export function SwipeDeck({
           .reverse()}
       </View>
       <View style={styles.buttons}>
-        <RoundButton label="✕" color={colors.red} size={60} onPress={() => press('left')} />
-        <RoundButton label="⭐" color={colors.info} size={48} onPress={() => press('up')} />
-        <RoundButton label="♥" color={colors.green} size={60} onPress={() => press('right')} />
+        <RoundButton
+          label={copy.rewind}
+          icon="arrow-counter-clockwise"
+          color={colors.warn}
+          size={48}
+          onPress={() => {
+            if (!busy.current) onRewind()
+          }}
+        />
+        <RoundButton label={copy.pass} icon="x" color={colors.down} size={66} onPress={() => press('left')} />
+        <RoundButton label={copy.crush} icon="star" color={colors.crush} size={48} onPress={() => press('up')} />
+        <RoundButton
+          label={copy.like}
+          icon="heart"
+          color={colors.onBrand}
+          size={66}
+          fill
+          onPress={() => press('right')}
+        />
       </View>
     </View>
   )
 }
 
+/** Action-bar button; `fill` = the Like button (brand fill, filled heart). */
 function RoundButton({
   label,
+  icon,
   color,
   size,
+  fill,
   onPress,
 }: {
   label: string
+  icon: IconName
   color: string
   size: number
+  fill?: boolean
   onPress: () => void
 }) {
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
       style={({ pressed }) => [
         styles.round,
-        { width: size, height: size, borderRadius: size / 2, borderColor: color, opacity: pressed ? 0.6 : 1 },
+        { width: size, height: size, borderRadius: size / 2 },
+        fill && styles.roundFill,
+        pressed && styles.pressed,
       ]}
     >
-      <Text style={{ color, fontSize: size * 0.42, fontWeight: '900' }}>{label}</Text>
+      <Icon name={icon} size={Math.round(size * 0.44)} color={color} weight={fill ? 'fill' : 'bold'} />
     </Pressable>
   )
 }
@@ -317,24 +374,25 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   stack: { flex: 1, marginHorizontal: spacing.md, marginBottom: spacing.sm },
   cardWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  fill: { flex: 1 },
   buttons: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: spacing.lg,
+    gap: 18,
     paddingVertical: spacing.md,
   },
-  round: { alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, backgroundColor: colors.surface },
+  round: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  roundFill: { backgroundColor: colors.brand },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.94 }] },
   stamp: {
     position: 'absolute',
+    zIndex: 2,
     borderWidth: 4,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 2,
+    borderRadius: 8,
+    paddingHorizontal: 10,
   },
-  stampLike: { top: 36, left: 24, transform: [{ rotate: '-14deg' }], borderColor: colors.green },
-  stampPass: { top: 36, right: 24, transform: [{ rotate: '14deg' }], borderColor: colors.red },
-  stampSuper: { top: 120, alignSelf: 'center', borderColor: colors.info },
-  stampText: { fontSize: 32, fontWeight: '900', letterSpacing: 2 },
+  stampLike: { top: 44, left: 22, transform: [{ rotate: '-14deg' }], borderColor: colors.up },
+  stampNope: { top: 44, right: 22, transform: [{ rotate: '14deg' }], borderColor: colors.down },
+  stampCrush: { top: 150, alignSelf: 'center', transform: [{ rotate: '-8deg' }], borderColor: colors.crush },
+  stampText: { fontFamily: fonts.display, fontSize: 40, lineHeight: 48, letterSpacing: 1 },
 })

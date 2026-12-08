@@ -1,41 +1,18 @@
 import type { Flag } from '@moonmatch/shared'
 import { memo } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
-import { colors, fontSizes, radii, spacing } from '../theme'
+import { Chip, type ChipTone } from '../components/Chip'
+import type { IconName } from '../components/Icon'
 
-function emoji(flag: Flag): string {
-  if (flag.id === 'bonding_curve') return '⏳'
-  if (flag.tone === 'red') return '🚩'
-  if (flag.tone === 'green') return '✅'
-  return 'ℹ️'
+function icon(flag: Flag): IconName {
+  if (flag.id === 'bonding_curve') return 'hourglass'
+  if (flag.tone === 'red') return 'flag'
+  if (flag.tone === 'green') return 'shield-check'
+  return 'info'
 }
 
-const tint = { red: colors.red, green: colors.green, info: colors.info } as const
+const tone: Record<Flag['tone'], ChipTone> = { red: 'red', green: 'green', info: 'neutral' }
 
+/** A red / green / info flag as a Cherry chip (Phosphor Bold icon, no emoji). */
 export const FlagChip = memo(function FlagChip({ flag }: { flag: Flag }) {
-  const c = tint[flag.tone]
-  return (
-    <View style={[styles.chip, { borderColor: c + '66', backgroundColor: c + '1A' }]}>
-      <Text style={styles.emoji}>{emoji(flag)}</Text>
-      <Text style={[styles.label, { color: c }]} numberOfLines={1}>
-        {flag.label}
-      </Text>
-    </View>
-  )
-})
-
-const styles = StyleSheet.create({
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    maxWidth: '100%',
-  },
-  emoji: { fontSize: 20 },
-  label: { fontSize: fontSizes.sm, fontWeight: '700', flexShrink: 1 },
+  return <Chip label={flag.label} tone={tone[flag.tone]} icon={icon(flag)} />
 })

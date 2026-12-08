@@ -81,6 +81,30 @@ export const copy = {
   solscanReceipt: 'Solscan receipt',
   share: 'Share',
 
+  // Deck card
+  matched: 'Matched',
+  /** Verified seal rule: no red-tone flags and a GeckoTerminal score of 70 or more. */
+  verified: 'Verified: no red flags and GT Score 70+',
+  likesLeft: (n: number) => `${n} left`,
+  openProfile: (symbol: string) => `Open ${symbol} profile`,
+  pager: { previous: 'Previous photo', next: 'Next photo' },
+  admirersPage: { admirers: 'Admirers', top10: 'Top 10 own', liquidity: 'Liquidity' },
+
+  // Filters (Dealbreakers) sheet
+  filters: {
+    title: 'Filters',
+    subtitle: 'Dealbreakers — never show me tokens that…',
+    close: 'Close filters',
+    mint: 'Can still mint more',
+    freeze: 'Can freeze my wallet',
+    honeypot: 'Look like honeypots',
+    minLiquidity: 'Min liquidity',
+    maxTop10: 'Max top-10 ownership',
+    minAge: 'Min age',
+    off: 'Off',
+    any: 'Any',
+  },
+
   // Token profile
   messageToken: (symbol: string) => `Message ${symbol}`,
   sinceYouMatched: 'Since you matched',

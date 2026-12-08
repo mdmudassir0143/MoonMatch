@@ -1,6 +1,6 @@
 import type { Flag, TokenCard as TokenCardData } from '@moonmatch/shared'
 import { ATTRIBUTION_TEXT } from '@moonmatch/shared'
-import { screen } from '@testing-library/react-native'
+import { fireEvent, screen } from '@testing-library/react-native'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
@@ -36,22 +36,38 @@ const base: TokenCardData = {
 
 const flag = (i: number): Flag => ({ id: 'honeypot', tone: i % 2 ? 'red' : 'green', label: `Flag number ${i}` })
 
+const green = (label: string): Flag => ({ id: 'healthy_spread', tone: 'green', label })
+
 describe('TokenCard', () => {
   it('renders n/a and a placeholder initial when every nullable field is null', async () => {
     await renderWithProviders(<TokenCard card={base} chart={[]} />)
-    expect(screen.getByText('$WIF')).toBeTruthy()
-    expect(screen.getByText('Age n/a')).toBeTruthy()
+    expect(screen.getByText('WIF')).toBeTruthy()
+    expect(screen.getByText('n/a · n/a admirers ·')).toBeTruthy()
+    // 24h change and the liquidity chip
     expect(screen.getAllByText('n/a')).toHaveLength(2)
-    expect(screen.getByText('n/a liq · n/a holders')).toBeTruthy()
     expect(screen.getByText('W')).toBeTruthy()
   })
 
-  it('shows only the first 3 of 5 flags', async () => {
+  it('shows at most 3 chips (best green, worst red, liquidity); the flags page lists every flag', async () => {
     await renderWithProviders(<TokenCard card={{ ...base, flags: [1, 2, 3, 4, 5].map(flag) }} chart={[]} />)
     expect(screen.getByText('Flag number 1')).toBeTruthy()
-    expect(screen.getByText('Flag number 3')).toBeTruthy()
+    expect(screen.queryByText('Flag number 3')).toBeNull()
     expect(screen.queryByText('Flag number 4')).toBeNull()
-    expect(screen.queryByText('Flag number 5')).toBeNull()
+    await fireEvent.press(screen.getByLabelText('Next photo'))
+    await fireEvent.press(screen.getByLabelText('Next photo'))
+    for (const i of [1, 2, 3, 4, 5]) expect(screen.getAllByText(`Flag number ${i}`).length).toBeGreaterThan(0)
+  })
+
+  it('pages logo → chart → flags → admirers with tap halves and a 4-segment bar', async () => {
+    await renderWithProviders(<TokenCard card={{ ...base, holders: 41_000, top10Pct: 65 }} chart={[]} />)
+    expect(screen.getAllByTestId(/^pager-segment-/)).toHaveLength(4)
+    expect(screen.getByTestId('pager-segment-0').props.accessibilityState).toEqual({ selected: true })
+    await fireEvent.press(screen.getByLabelText('Previous photo'))
+    expect(screen.getByTestId('pager-segment-0').props.accessibilityState).toEqual({ selected: true })
+    for (let i = 0; i < 5; i++) await fireEvent.press(screen.getByLabelText('Next photo'))
+    expect(screen.getByTestId('pager-segment-3').props.accessibilityState).toEqual({ selected: true })
+    expect(screen.getByText('41K')).toBeTruthy()
+    expect(screen.getByText('65%')).toBeTruthy()
   })
 
   it('shows the RWA premium line', async () => {
@@ -75,8 +91,29 @@ describe('TokenCard', () => {
       poolCreatedAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
     }
     await renderWithProviders(<TokenCard card={card} chart={[]} />)
-    expect(screen.getByText('Born 3h ago')).toBeTruthy()
+    expect(screen.getByText('3h · 1.2K admirers ·')).toBeTruthy()
     expect(screen.getByText('-12.34%')).toBeTruthy()
-    expect(screen.getByText(/\$25K liq/)).toBeTruthy()
+    expect(screen.getByText('$25K')).toBeTruthy()
+  })
+
+  it('Verified seal only with no red flags and GT score ≥ 70', async () => {
+    const ok = { ...base, gtScore: 80, flags: [green('Healthy holder spread')] }
+    const r = await renderWithProviders(<TokenCard card={ok} chart={[]} />)
+    expect(screen.getByLabelText('Verified: no red flags and GT Score 70+')).toBeTruthy()
+    await r.rerender(<TokenCard card={{ ...ok, flags: [flag(1)] }} chart={[]} />)
+    expect(screen.queryByLabelText('Verified: no red flags and GT Score 70+')).toBeNull()
+  })
+
+  it('marks an already matched token and opens the profile from the info button', async () => {
+    const onInfo = vi.fn()
+    await renderWithProviders(<TokenCard card={base} chart={[]} matched onInfo={onInfo} />)
+    expect(screen.getByText('Matched')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('Open WIF profile'))
+    expect(onInfo).toHaveBeenCalled()
+  })
+
+  it('no Matched chip otherwise', async () => {
+    await renderWithProviders(<TokenCard card={base} chart={[]} />)
+    expect(screen.queryByText('Matched')).toBeNull()
   })
 })
