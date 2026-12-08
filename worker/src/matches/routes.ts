@@ -17,6 +17,7 @@ const MATCH_CHUNK = 30;
 const MAX_LEADER_MINTS = 3000;
 const LEADER_TTL = 60;
 const NOT_SELL = '(usd_amount IS NULL OR usd_amount >= 0)';
+const VISIBLE = `${NOT_SELL} AND hidden = 0`;
 
 interface DbRow {
   wallet: string;
@@ -79,11 +80,26 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     }
   });
 
+  r.post('/matches/:mint/unmatch', async (c) => {
+    const mint = c.req.param('mint');
+    let body: { network?: unknown } | null = null;
+    try {
+      body = await c.req.json();
+    } catch {
+      // fall through to validation
+    }
+    if (body?.network !== 'devnet') return c.json({ error: 'invalid network' }, 400);
+    await c.env.DB.prepare("UPDATE swipes SET hidden = 1 WHERE wallet = ? AND mint = ? AND network = 'devnet'")
+      .bind(c.get('wallet'), mint)
+      .run();
+    return c.json({ ok: true });
+  });
+
   r.get('/matches', async (c) => {
     const network = c.req.query('network') ?? '';
     if (!NETWORKS.includes(network)) return c.json({ error: 'invalid network' }, 400);
     const { results } = await c.env.DB.prepare(
-      `SELECT * FROM swipes WHERE wallet = ? AND network = ? AND ${NOT_SELL} ORDER BY block_time DESC`,
+      `SELECT * FROM swipes WHERE wallet = ? AND network = ? AND ${VISIBLE} ORDER BY block_time DESC`,
     )
       .bind(c.get('wallet'), network)
       .all<DbRow>();
@@ -121,7 +137,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
 
     const { results } = await c.env.DB.prepare(
       `SELECT wallet, mint, kind, entry_price_usd, block_time FROM swipes
-       WHERE network = ? AND ${NOT_SELL} AND entry_price_usd > 0 ${deck ? 'AND deck = ?' : ''}
+       WHERE network = ? AND ${VISIBLE} AND entry_price_usd > 0 ${deck ? 'AND deck = ?' : ''}
        ORDER BY block_time DESC`,
     )
       .bind(...(deck ? [network, deck] : [network]))

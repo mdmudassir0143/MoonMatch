@@ -208,3 +208,54 @@ describe('D1 query budget', () => {
     }
   });
 });
+
+describe('unmatch + hidden rows', () => {
+  const post = async (a: Hono<AppEnv>, mint: string, body: unknown, wallet = W) =>
+    a.request(
+      `/matches/${mint}/unmatch`,
+      { method: 'POST', headers: { authorization: `Bearer ${await signJwt(e, wallet)}`, 'content-type': 'application/json' }, body: JSON.stringify(body) },
+      e,
+    );
+  it('mainnet or missing network -> 400, nothing hidden', async () => {
+    const { a } = build({ MA: '1' });
+    await insert(W, 'MA', { network: 'devnet' });
+    expect((await post(a, 'MA', { network: 'mainnet' })).status).toBe(400);
+    expect((await post(a, 'MA', {})).status).toBe(400);
+    const row = await e.DB.prepare("SELECT hidden FROM swipes WHERE mint = 'MA'").first<{ hidden: number }>();
+    expect(row!.hidden).toBe(0);
+  });
+  it('requires auth', async () => {
+    const { a } = build();
+    expect((await a.request('/matches/MA/unmatch', { method: 'POST', body: '{"network":"devnet"}' }, e)).status).toBe(401);
+  });
+  it('hides only the caller devnet rows; excluded from /matches and leaderboard; allowance unaffected', async () => {
+    const { a } = build({ MA: '2', MB: '2' });
+    await insert(W, 'MA', { network: 'devnet', usd: null });
+    await insert(W, 'MB', { network: 'devnet', usd: null });
+    await insert('Other', 'MA', { network: 'devnet', usd: null });
+    await insert(W, 'MA', { network: 'mainnet' });
+    const res = await post(a, 'MA', { network: 'devnet' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    const dev = (await (await get(a, '/matches?network=devnet')).json()) as { matches: { mint: string }[] };
+    expect(dev.matches.map((m) => m.mint)).toEqual(['MB']);
+    const main = (await (await get(a, '/matches?network=mainnet')).json()) as { matches: { mint: string }[] };
+    expect(main.matches.map((m) => m.mint)).toEqual(['MA']);
+    const hidden = await e.DB.prepare("SELECT wallet FROM swipes WHERE hidden = 1").all();
+    expect(hidden.results).toEqual([{ wallet: W }]);
+    const { rightSwipesUsedToday } = await import('../src/swipes/usage');
+    await e.DB.exec('UPDATE swipes SET block_time = ' + Math.floor(Date.now() / 1000));
+    expect(await rightSwipesUsedToday(e, W)).toBe(3);
+  });
+  it('hidden rows are excluded from the leaderboard', async () => {
+    const mints = Array.from({ length: 6 }, (_, i) => 'MH' + i);
+    for (const m of mints) await insert(W, m, { network: 'devnet' });
+    const { a } = build(Object.fromEntries(mints.map((m) => [m, '2'])));
+    const before = (await (await get(a, '/leaderboard?network=devnet')).json()) as { rows: { picks: number }[] };
+    expect(before.rows.map((r) => r.picks)).toEqual([6]);
+    await e.DB.exec("UPDATE swipes SET hidden = 1 WHERE mint IN ('MH0','MH1')");
+    await e.DB.prepare('DELETE FROM cache').run();
+    const after = (await (await get(a, '/leaderboard?network=devnet')).json()) as { rows: unknown[] };
+    expect(after.rows).toEqual([]); // 4 visible picks < minPicks
+  });
+});

@@ -51,6 +51,7 @@ const ELIGIBLE = `
     LEFT JOIN users u ON u.wallet = s.wallet
     WHERE s.kind IN ('like', 'super')
       AND (s.usd_amount IS NULL OR s.usd_amount >= 0)
+      AND s.hidden = 0
       AND (u.wallet IS NULL OR u.alerts_enabled = 1)
       AND EXISTS (SELECT 1 FROM push_tokens p WHERE p.wallet = s.wallet)
       AND NOT (s.network = 'mainnet' AND EXISTS (SELECT 1 FROM sold_out o WHERE o.wallet = s.wallet AND o.mint = s.mint))

@@ -9,6 +9,7 @@ import type { AppEnv, Env } from './env';
 import { matchRoutes } from './matches/routes';
 import { meRoutes } from './me/routes';
 import { runGhostCron } from './push/cron';
+import { picksRoutes } from './picks/routes';
 import { pushRoutes } from './push/routes';
 import { settingsRoutes, swapRoutes } from './swap/routes';
 import { swipeRoutes } from './swipes/routes';
@@ -43,6 +44,10 @@ app.use('/matches', requireAuth);
 app.use('/matches/*', requireAuth);
 app.use('/leaderboard', requireAuth);
 app.route('/', matchRoutes);
+
+app.use('/picks', requireAuth);
+app.use('/trending', requireAuth);
+app.route('/', picksRoutes);
 
 app.use('/faucet', requireAuth);
 app.use('/me', requireAuth);

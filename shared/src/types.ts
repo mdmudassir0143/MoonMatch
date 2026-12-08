@@ -98,3 +98,16 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
 }
+
+export interface PicksResponse {
+  picks: TokenCard[];
+  /** Unix ms of the next 00:00 UTC, when the picks are re-chosen. */
+  refreshesAt: number;
+}
+
+export interface TrendingRow {
+  mint: string;
+  symbol: string;
+  imageUrl: string | null;
+  likes24h: number;
+}

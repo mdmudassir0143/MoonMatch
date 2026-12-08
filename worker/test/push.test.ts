@@ -112,11 +112,11 @@ describe('runGhostCron', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   async function like(wallet: string, extra: Record<string, unknown> = {}) {
-    const r = { id: crypto.randomUUID(), network: 'mainnet', deck: 'new', kind: 'like', block_time: 1000, entry_price_usd: 1, usd_amount: 5, symbol: 'BONK', ...extra };
+    const r = { id: crypto.randomUUID(), network: 'mainnet', deck: 'new', kind: 'like', block_time: 1000, entry_price_usd: 1, usd_amount: 5, symbol: 'BONK', hidden: 0, ...extra };
     await e.DB.prepare(
-      'INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, hidden) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
     )
-      .bind(r.id, wallet, r.network, mint, r.deck, r.kind, crypto.randomUUID(), r.block_time, r.entry_price_usd, r.usd_amount, r.symbol)
+      .bind(r.id, wallet, r.network, mint, r.deck, r.kind, crypto.randomUUID(), r.block_time, r.entry_price_usd, r.usd_amount, r.symbol, r.hidden)
       .run();
   }
   const token = (wallet: string, t: string) => e.DB.prepare('INSERT INTO push_tokens (wallet, token) VALUES (?, ?)').bind(wallet, t).run();
@@ -136,6 +136,12 @@ describe('runGhostCron', () => {
     expect(pushBodies).toHaveLength(1);
     // after the cooldown it can fire again
     expect((await runGhostCron(e, NOW + 7 * 3600_000)).sent).toBe(1);
+  });
+
+  it('does not alert on hidden (unmatched) likes', async () => {
+    await like('W1', { hidden: 1 });
+    await token('W1', 'ExponentPushToken[a]');
+    expect((await runGhostCron(e, NOW)).sent).toBe(0);
   });
 
   it('skips users with alerts disabled', async () => {

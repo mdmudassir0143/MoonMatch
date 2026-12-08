@@ -28,6 +28,14 @@ describe('systemPrompt', () => {
   });
 });
 
+async function seedSwipe(wallet: string, mint: string, over: { usd?: number | null; hidden?: number; network?: string } = {}) {
+  await e.DB.prepare(
+    "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, usd_amount, hidden) VALUES (?, ?, ?, ?, 'fresh', 'like', ?, 1000, ?, ?)",
+  )
+    .bind(crypto.randomUUID(), wallet, over.network ?? 'devnet', mint, crypto.randomUUID(), over.usd ?? null, over.hidden ?? 0)
+    .run();
+}
+
 let routes: Record<string, () => Response>;
 let aiCalls: { model: string; input: any }[];
 let aiImpl: () => unknown;
@@ -46,6 +54,8 @@ beforeEach(async () => {
   aiCalls = [];
   aiImpl = () => streamOf([ev('Hi '), ev('there'), `data: {"response":"","usage":{"completion_tokens":2}}\n\n`, 'data: [DONE]\n\n']);
   await e.DB.prepare('DELETE FROM chat_usage').run();
+  await e.DB.exec('DELETE FROM swipes;');
+  await seedSwipe('WalletChat', MINT);
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     const path = url.pathname.replace('/api/v3', '');
@@ -107,6 +117,36 @@ const post = async (body: unknown, mint = MINT) =>
     body: JSON.stringify(body),
   }, fakeEnv());
 const msgs = (n: number) => Array.from({ length: n }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: `m${i}` }));
+
+describe('chat gating', () => {
+  const used = async () =>
+    (await e.DB.prepare('SELECT COALESCE(SUM(count),0) AS n FROM chat_usage').first<{ n: number }>())!.n;
+  it('403 not_matched without a swipe, and the refused request does not consume a message', async () => {
+    await e.DB.exec('DELETE FROM swipes;');
+    const res = await post({ messages: msgs(1) });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'not_matched' });
+    expect(await used()).toBe(0);
+    expect(aiCalls).toHaveLength(0);
+  });
+  it('invalid body still 400 for an unmatched wallet', async () => {
+    await e.DB.exec('DELETE FROM swipes;');
+    expect((await post({})).status).toBe(400);
+  });
+  it('403 when the only row is hidden or a sell; 200 with a like', async () => {
+    await e.DB.exec('DELETE FROM swipes;');
+    await seedSwipe('WalletChat', MINT, { hidden: 1 });
+    await seedSwipe('WalletChat', MINT, { usd: -5, network: 'mainnet' });
+    expect((await post({ messages: msgs(1) })).status).toBe(403);
+    await seedSwipe('WalletChat', MINT, { usd: 5, network: 'mainnet' });
+    expect((await post({ messages: msgs(1) })).status).toBe(200);
+  });
+  it("another wallet's swipe does not match", async () => {
+    await e.DB.exec('DELETE FROM swipes;');
+    await seedSwipe('OtherWallet', MINT);
+    expect((await post({ messages: msgs(1) })).status).toBe(403);
+  });
+});
 
 describe('POST /token/:mint/chat', () => {
   it('401 without auth', async () => {

@@ -51,6 +51,13 @@ chatRoutes.post('/:mint/chat', async (c) => {
   const messages = parseMessages(body);
   if (!messages) return c.json({ error: 'invalid_request' }, 400);
 
+  const matched = await c.env.DB.prepare(
+    'SELECT 1 AS ok FROM swipes WHERE wallet = ? AND mint = ? AND hidden = 0 AND (usd_amount IS NULL OR usd_amount >= 0) LIMIT 1',
+  )
+    .bind(c.get('wallet'), mint)
+    .first();
+  if (!matched) return c.json({ error: 'not_matched' }, 403);
+
   if ((await bump(c.env.DB, c.get('wallet'))) > CHAT_DAILY_LIMIT) return c.json({ error: 'chat_limit' }, 429);
 
   try {
