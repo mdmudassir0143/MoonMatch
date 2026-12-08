@@ -1,12 +1,10 @@
-import {
-  SeekerConnectError,
-  type SeekerSignInPayload,
-  type SeekerSignInResult,
-} from '@solana-mobile/seeker-connect-react-native'
+import { SeekerConnectError } from '@solana-mobile/seeker-connect-react-native'
 import { Base64 } from 'js-base64'
 import type { Api } from '../api/client'
 import type { SeekerWalletContextValue } from '../../components/seeker-wallet-provider'
-import { WalletRejectedError, WalletUnavailableError } from './errors'
+import type { WalletSignInPayload, WalletSignInResult } from './backend'
+import { mapMwaError } from './mwa'
+import { SignInUnsupportedError, WalletRejectedError, WalletUnavailableError } from './errors'
 
 // Must equal the Worker's SIWS_DOMAIN / SIWS_STATEMENT (worker/src/auth/siws.ts).
 export const SIWS_DOMAIN = 'moonmatch.app'
@@ -22,12 +20,13 @@ export function mapWalletError(err: unknown): Error {
   if (err instanceof SeekerConnectError) {
     return REJECT_CODES.has(err.code) ? new WalletRejectedError(err.message) : new WalletUnavailableError(err.message)
   }
-  return new WalletUnavailableError(err instanceof Error ? err.message : String(err))
+  // Mobile Wallet Adapter errors (non-Seeker phones); anything unknown becomes WalletUnavailableError.
+  return mapMwaError(err)
 }
 
 /** SIWS text, byte-identical to the ABNF the Worker's parseSignInMessage expects. */
 export function buildSiwsMessage(
-  p: Required<Pick<SeekerSignInPayload, 'domain' | 'address' | 'statement' | 'nonce' | 'issuedAt' | 'uri' | 'version'>>,
+  p: Required<Pick<WalletSignInPayload, 'domain' | 'address' | 'statement' | 'nonce' | 'issuedAt' | 'uri' | 'version'>>,
 ): string {
   return [
     `${p.domain} wants you to sign in with your Solana account:`,
@@ -50,7 +49,7 @@ export async function signIn(
 ): Promise<{ jwt: string; wallet: string }> {
   const { nonce } = await api.nonce()
   const issuedAt = new Date().toISOString()
-  const payload: SeekerSignInPayload = {
+  const payload: WalletSignInPayload = {
     domain: SIWS_DOMAIN,
     statement: SIWS_STATEMENT,
     nonce,
@@ -59,14 +58,16 @@ export async function signIn(
     version: '1',
   }
 
-  let result: SeekerSignInResult | undefined
+  let result: WalletSignInResult | undefined
   try {
-    // SeekerConnect.signIn authorizes with sign_in_payload; the library persists the auth_token itself
-    // and the provider mirrors it (restore) so withWallet can reauthorize without a prompt.
+    // Both backends authorize with sign_in_payload and persist the auth_token (Seeker Connect itself, MWA in
+    // SecureStore); the provider mirrors it (restore) so withWallet can reauthorize without a prompt.
     result = await wallet.signIn(payload)
   } catch (err) {
     // Only "wallet can't do sign_in_payload" falls back; transport/user errors surface as-is.
-    if (!(err instanceof SeekerConnectError && FALLBACK_CODES.has(err.code))) throw mapWalletError(err)
+    const unsupported =
+      err instanceof SignInUnsupportedError || (err instanceof SeekerConnectError && FALLBACK_CODES.has(err.code))
+    if (!unsupported) throw mapWalletError(err)
   }
 
   let address: string

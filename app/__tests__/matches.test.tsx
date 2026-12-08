@@ -1,7 +1,7 @@
 import type { LeaderRow, MatchRow, Me } from '@moonmatch/shared'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react-native'
-import { Alert, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
@@ -399,30 +399,28 @@ describe('You tab', () => {
   })
 
   it('Mode switch to Real asks for confirmation every time', async () => {
-    const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {})
     await renderWithProviders(<Profile />)
     await fireEvent.press(screen.getByText('Real · mainnet'))
-    expect(alert).toHaveBeenCalledTimes(1)
-    expect(alert.mock.calls[0][0]).toBe('Switch to Real mode?')
-    expect(alert.mock.calls[0][1]).toBe(
-      'Real mode uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.',
-    )
+    expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Real mode uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.',
+      ),
+    ).toBeTruthy()
     expect(useStore.getState().network).toBe('devnet')
-    const buttons = alert.mock.calls[0][2] as { text: string; style?: string; onPress?: () => void }[]
-    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Use real SOL'])
-    expect(buttons[0].style).toBe('cancel')
-    buttons.find((b) => b.text === 'Use real SOL')?.onPress?.()
-    expect(useStore.getState().network).toBe('mainnet')
+    expect(screen.getByTestId('dialog-cancel')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('Use real SOL'))
+    await waitFor(() => expect(useStore.getState().network).toBe('mainnet'))
+    expect(screen.queryByText('Switch to Real mode?')).toBeNull()
     await fireEvent.press(screen.getByText('Practice · devnet'))
-    expect(alert).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Switch to Real mode?')).toBeNull()
     expect(useStore.getState().network).toBe('devnet')
     await fireEvent.press(screen.getByText('Real · mainnet'))
-    expect(alert).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
     expect(useStore.getState().network).toBe('devnet')
-    const again = alert.mock.calls[1][2] as { text: string; onPress?: () => void }[]
-    again.find((b) => b.text === 'Cancel')?.onPress?.()
+    await fireEvent.press(screen.getByLabelText('Cancel'))
+    await waitFor(() => expect(screen.queryByText('Switch to Real mode?')).toBeNull())
     expect(useStore.getState().network).toBe('devnet')
-    alert.mockRestore()
   })
 
   it('Ghosted alerts toggle saves and forces push registration on enable', async () => {

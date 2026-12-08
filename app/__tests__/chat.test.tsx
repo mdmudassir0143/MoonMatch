@@ -1,5 +1,4 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react-native'
-import { Alert } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
@@ -234,7 +233,6 @@ describe('chat screen', () => {
               ]
             : [],
       }))
-      const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {})
       await renderWithProviders(<Chat />)
       await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
       expect(screen.queryByTestId('chat-input')).toBeNull()
@@ -242,12 +240,10 @@ describe('chat screen', () => {
       // The match itself is shown (date + receipt), read-only.
       expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
       await fireEvent.press(screen.getByLabelText('Switch to Real'))
-      const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]
-      await act(async () => buttons.find((b) => b.text === 'Use real SOL')?.onPress?.())
+      await fireEvent.press(screen.getByLabelText('Use real SOL'))
       await waitFor(() => expect(screen.getByTestId('chat-input')).toBeTruthy())
       expect(useStore.getState().network).toBe('mainnet')
       expect(m.api.chat).not.toHaveBeenCalled()
-      alert.mockRestore()
     })
 
     it('a Practice match opened in Real shows no composer until Switch to Practice', async () => {

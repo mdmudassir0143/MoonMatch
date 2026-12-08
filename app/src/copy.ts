@@ -130,8 +130,8 @@ export const copy = {
   bornAgo: (name: string, age: string) => `${name} · born ${age} ago`,
 
   // Break up
-  breakUpConfirm: (symbol: string) =>
-    `Break up with ${symbol}? It'll disappear from your matches. Your on-chain like stays as history.`,
+  breakUpTitle: (symbol: string) => `Break up with ${symbol}?`,
+  breakUpBody: "It'll disappear from your matches. Your on-chain like stays as history.",
   brokeUp: (symbol: string) => `You broke up with ${symbol}`,
   breakUpFailed: "Couldn't break up right now, try again",
   sellHowMuch: (symbol: string) => `Break up with ${symbol}: sell how much?`,

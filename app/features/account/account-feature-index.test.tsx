@@ -124,6 +124,16 @@ describe('AccountFeatureIndex', () => {
       expect(wallet.current!.connect).toHaveBeenCalledOnce()
     })
 
+    it('on a non-Seeker phone shows a plain Connect wallet button, never the Seeker one', async () => {
+      wallet.current = createSeekerWalletMock({ account: null, backend: 'mwa' })
+      const screen = await renderWithProviders(<AccountFeatureIndex />)
+
+      expect(screen.queryByTestId('connect-with-seeker')).toBeNull()
+      await fireEvent.press(screen.getByTestId('connect-wallet'))
+
+      expect(wallet.current!.connect).toHaveBeenCalledOnce()
+    })
+
     it('does not query the balance', async () => {
       await renderWithProviders(<AccountFeatureIndex />)
 

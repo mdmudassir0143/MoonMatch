@@ -1,0 +1,299 @@
+import {
+  address,
+  compileTransaction,
+  createTransactionMessage,
+  getBase58Decoder,
+  getBase64EncodedWireTransaction,
+  getTransactionEncoder,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  type Transaction,
+} from '@solana/kit'
+import { Base64 } from 'js-base64'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { signIn as appSignIn } from '../src/wallet/auth'
+import type { WalletBackend } from '../src/wallet/backend'
+import {
+  NO_WALLET_MESSAGE,
+  SignInUnsupportedError,
+  WalletRejectedError,
+  WalletUnavailableError,
+} from '../src/wallet/errors'
+import { createMwaBackend, mapMwaError, type MwaTokenStore, type StoredMwaAuth } from '../src/wallet/mwa'
+
+const identity = { name: 'Moonmatch', uri: 'https://moonmatch.app' }
+const devnet = { chain: 'solana:devnet', identity }
+const mainnet = { chain: 'solana:mainnet', identity }
+
+const PUBKEY = new Uint8Array(32).fill(7)
+const ADDRESS = getBase58Decoder().decode(PUBKEY)
+const PUBKEY_B64 = Base64.fromUint8Array(PUBKEY)
+const TOKEN = 'secret-auth-token'
+
+/** Errors shaped like the MWA library's (it is never imported here; the backend reads name / code only). */
+function protocolError(code: number, message = 'wallet said no') {
+  return Object.assign(new Error(message), { name: 'SolanaMobileWalletAdapterProtocolError', code })
+}
+function adapterError(code: string, message = code) {
+  return Object.assign(new Error(message), { name: 'SolanaMobileWalletAdapterError', code })
+}
+
+function memoryStore(): MwaTokenStore & { data: Map<string, StoredMwaAuth> } {
+  const data = new Map<string, StoredMwaAuth>()
+  return {
+    data,
+    get: vi.fn(async (chain: string) => data.get(chain) ?? null),
+    set: vi.fn(async (chain: string, auth: StoredMwaAuth) => void data.set(chain, auth)),
+    clear: vi.fn(async (chain: string) => void data.delete(chain)),
+  }
+}
+
+function fakeWallet() {
+  return {
+    authorize: vi.fn(async (_p: Record<string, unknown>) => ({
+      accounts: [{ address: PUBKEY_B64, label: 'Fake Wallet' }],
+      auth_token: TOKEN,
+      wallet_uri_base: 'https://fakewallet.example',
+    })),
+    deauthorize: vi.fn(async () => ({})),
+    signMessages: vi.fn(async ({ payloads }: { addresses: string[]; payloads: Uint8Array[] }) =>
+      payloads.map((p) => new Uint8Array([...p, ...new Uint8Array(64).fill(9)])),
+    ),
+    signAndSendTransactions: vi.fn(async ({ transactions }: { transactions: Transaction[] }) =>
+      transactions.map(() => new Uint8Array(64).fill(5)),
+    ),
+  }
+}
+
+let wallet: ReturnType<typeof fakeWallet>
+let store: ReturnType<typeof memoryStore>
+let transact: ReturnType<typeof vi.fn>
+let backend: WalletBackend
+
+beforeEach(() => {
+  wallet = fakeWallet()
+  store = memoryStore()
+  transact = vi.fn(async (cb: (w: unknown) => Promise<unknown>) => cb(wallet))
+  backend = createMwaBackend({ transact: transact as never, store })
+})
+
+const tx = pipe(
+  createTransactionMessage({ version: 0 }),
+  (t) => setTransactionMessageFeePayer(address(ADDRESS), t),
+  (t) =>
+    setTransactionMessageLifetimeUsingBlockhash(
+      { blockhash: '4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi' as never, lastValidBlockHeight: 1n },
+      t,
+    ),
+  compileTransaction,
+)
+const txBytes = new Uint8Array(getTransactionEncoder().encode(tx))
+
+describe('MWA connect / reauthorize', () => {
+  it('authorizes with the app identity on the requested chain and caches the token per chain', async () => {
+    const auth = await backend.connect(devnet)
+    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:devnet' })
+    expect(auth).toEqual({ accounts: [{ address: ADDRESS, label: 'Fake Wallet' }], chain: 'solana:devnet' })
+    expect(store.data.get('solana:devnet')?.authToken).toBe(TOKEN)
+    expect(store.data.has('solana:mainnet')).toBe(false)
+    expect(await backend.restore(devnet)).toEqual(auth)
+    expect(await backend.restore(mainnet)).toBeNull()
+  })
+
+  it('reauthorizes with the cached auth_token (no fresh authorize)', async () => {
+    await backend.connect(devnet)
+    wallet.authorize.mockClear()
+    await backend.connect(devnet)
+    expect(wallet.authorize).toHaveBeenCalledTimes(1)
+    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:devnet', auth_token: TOKEN })
+  })
+
+  it('a stale token (authorization failed) is dropped and a fresh authorize follows in the same session', async () => {
+    await backend.connect(devnet)
+    wallet.authorize.mockClear()
+    wallet.authorize.mockRejectedValueOnce(protocolError(-1))
+    await backend.connect(devnet)
+    expect(transact).toHaveBeenCalledTimes(2)
+    expect(wallet.authorize.mock.calls.map((c) => c[0])).toEqual([
+      { identity, chain: 'solana:devnet', auth_token: TOKEN },
+      { identity, chain: 'solana:devnet' },
+    ])
+  })
+})
+
+describe('MWA Sign In With Solana', () => {
+  const payload = { domain: 'moonmatch.app', statement: 'Sign in to Moonmatch', nonce: 'n1', version: '1' }
+
+  it('authorizes with sign_in_payload and maps sign_in_result to the shape /auth/verify needs', async () => {
+    const signedMessage = new TextEncoder().encode('moonmatch.app wants you to sign in')
+    const signature = new Uint8Array(64).fill(3)
+    wallet.authorize.mockResolvedValueOnce({
+      accounts: [{ address: PUBKEY_B64, label: 'Fake Wallet' }],
+      auth_token: TOKEN,
+      wallet_uri_base: 'x',
+      sign_in_result: {
+        address: PUBKEY_B64,
+        signed_message: Base64.fromUint8Array(signedMessage),
+        signature: Base64.fromUint8Array(signature),
+      },
+    } as never)
+    const out = await backend.signIn(devnet, payload)
+    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:devnet', sign_in_payload: payload })
+    expect(out.address).toBe(ADDRESS)
+    expect(out.publicKey).toEqual(PUBKEY)
+    expect(out.signedMessage).toEqual(signedMessage)
+    expect(out.signature).toEqual(signature)
+    // The provider restores right after sign-in, so the token must already be cached.
+    expect((await backend.restore(devnet))?.accounts[0].address).toBe(ADDRESS)
+  })
+
+  it('reads the base64url SIWS text the MWA library produces when it signs the message itself', async () => {
+    const text = 'moonmatch.app wants you to sign in with your Solana account:\n???>>>'
+    const b64url = Base64.encodeURI(text)
+    expect(b64url).toMatch(/[-_]/)
+    wallet.authorize.mockResolvedValueOnce({
+      accounts: [{ address: PUBKEY_B64 }],
+      auth_token: TOKEN,
+      wallet_uri_base: 'x',
+      sign_in_result: {
+        address: PUBKEY_B64,
+        signed_message: b64url,
+        signature: Base64.fromUint8Array(new Uint8Array(64)),
+      },
+    } as never)
+    const out = await backend.signIn(devnet, payload)
+    expect(new TextDecoder().decode(out.signedMessage)).toBe(text)
+  })
+
+  it('defaults the SIWS domain to the identity host', async () => {
+    await backend.signIn(devnet, { nonce: 'n' }).catch(() => {})
+    expect(wallet.authorize.mock.calls[0][0].sign_in_payload).toEqual({ domain: 'moonmatch.app', nonce: 'n' })
+  })
+
+  it('no sign_in_result or a wallet that rejects the payload format means SignInUnsupportedError', async () => {
+    await expect(backend.signIn(devnet, payload)).rejects.toBeInstanceOf(SignInUnsupportedError)
+    wallet.authorize.mockRejectedValueOnce(protocolError(-32602, 'invalid params'))
+    await expect(backend.signIn(devnet, payload)).rejects.toBeInstanceOf(SignInUnsupportedError)
+  })
+
+  it('a declined sign-in is a WalletRejectedError, a missing wallet is unavailable', async () => {
+    wallet.authorize.mockRejectedValueOnce(protocolError(-1))
+    await expect(backend.signIn(devnet, payload)).rejects.toBeInstanceOf(WalletRejectedError)
+    transact.mockRejectedValueOnce(adapterError('ERROR_WALLET_NOT_FOUND'))
+    await expect(backend.signIn(devnet, payload)).rejects.toThrow(NO_WALLET_MESSAGE)
+  })
+
+  it('app signIn() falls back to connect + signMessages when the wallet cannot do sign_in_payload', async () => {
+    const api = {
+      nonce: vi.fn(async () => ({ nonce: 'abc' })),
+      verify: vi.fn(async () => ({ token: 'jwt', wallet: ADDRESS })),
+    }
+    const walletApi = {
+      account: undefined,
+      signIn: (p?: object) => backend.signIn(devnet, p),
+      connect: async () => {
+        const a = await backend.connect(devnet)
+        return { address: a.accounts[0].address as never, label: 'x' }
+      },
+      signMessages: (msg: Uint8Array, addr?: string) => backend.signMessages(devnet, addr!, msg),
+    }
+    const out = await appSignIn(walletApi, api)
+    expect(out).toEqual({ jwt: 'jwt', wallet: ADDRESS })
+    expect(wallet.signMessages.mock.calls[0][0].addresses).toEqual([PUBKEY_B64])
+    const sent = (api.verify.mock.calls as unknown as [{ address: string; signature: string }][])[0][0]
+    expect(sent.address).toBe(ADDRESS)
+    expect(Base64.toUint8Array(sent.signature)).toEqual(new Uint8Array(64).fill(9))
+  })
+})
+
+describe('MWA explicit-chain signing', () => {
+  it('signs and sends prebuilt bytes on mainnet untouched, returning the raw signatures', async () => {
+    const sigs = await backend.signAndSendTransactions(mainnet, [txBytes])
+    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:mainnet' })
+    const sent = wallet.signAndSendTransactions.mock.calls[0][0].transactions[0]
+    expect(getBase64EncodedWireTransaction(sent)).toBe(Base64.fromUint8Array(txBytes))
+    expect(sigs).toEqual([new Uint8Array(64).fill(5)])
+    expect(store.data.has('solana:mainnet')).toBe(true)
+  })
+
+  it('session() authorizes on the given chain once, then runs every request in the same wallet launch', async () => {
+    await backend.session(devnet, async (s) => {
+      await s.signMessages([ADDRESS], [new Uint8Array([1])])
+      await s.signAndSendTransactions([txBytes])
+    })
+    expect(transact).toHaveBeenCalledTimes(1)
+    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:devnet' })
+    expect(wallet.signMessages.mock.calls[0][0].addresses).toEqual([PUBKEY_B64])
+  })
+
+  it('signMessages signs for the explicit address', async () => {
+    const out = await backend.signMessages(devnet, ADDRESS, new Uint8Array([1, 2]))
+    expect(wallet.signMessages).toHaveBeenCalledWith({ addresses: [PUBKEY_B64], payloads: [new Uint8Array([1, 2])] })
+    expect(out.length).toBe(66)
+  })
+
+  it('a declined signature is WalletRejectedError', async () => {
+    wallet.signAndSendTransactions.mockRejectedValueOnce(protocolError(-3))
+    await expect(backend.signAndSendTransactions(mainnet, [txBytes])).rejects.toBeInstanceOf(WalletRejectedError)
+  })
+})
+
+describe('MWA disconnect', () => {
+  it('deauthorizes every cached token and forgets them', async () => {
+    await backend.connect(devnet)
+    await backend.connect(mainnet)
+    await backend.disconnect(devnet)
+    expect(wallet.deauthorize).toHaveBeenCalledWith({ auth_token: TOKEN })
+    expect(store.data.size).toBe(0)
+    expect(await backend.restore(devnet)).toBeNull()
+  })
+
+  it('forgets the token even when the wallet cannot be reached', async () => {
+    await backend.connect(devnet)
+    transact.mockRejectedValueOnce(adapterError('ERROR_WALLET_NOT_FOUND'))
+    await expect(backend.disconnect(devnet)).resolves.toBeUndefined()
+    expect(store.data.size).toBe(0)
+  })
+
+  it('does not launch the wallet when nothing is cached', async () => {
+    await backend.disconnect(devnet)
+    expect(transact).not.toHaveBeenCalled()
+  })
+})
+
+describe('mapMwaError', () => {
+  it.each([
+    [protocolError(-1), WalletRejectedError],
+    [protocolError(-3), WalletRejectedError],
+    [protocolError(-4), WalletUnavailableError],
+    [adapterError('ERROR_ASSOCIATION_CANCELLED'), WalletRejectedError],
+    [adapterError('Session not established: Local association cancelled by user'), WalletRejectedError],
+    [adapterError('ERROR_SESSION_TIMEOUT'), WalletUnavailableError],
+    [adapterError('Timed out waiting for local association to be ready'), WalletUnavailableError],
+    [new Error('boom'), WalletUnavailableError],
+  ])('%s', (err, type) => {
+    expect(mapMwaError(err)).toBeInstanceOf(type)
+  })
+
+  it('no wallet installed gets the install hint as the toast text', () => {
+    const mapped = mapMwaError(adapterError('ERROR_WALLET_NOT_FOUND', 'Found no installed wallet'))
+    expect(mapped).toBeInstanceOf(WalletUnavailableError)
+    expect(mapped.message).toBe('No Solana wallet found. Install Phantom, Solflare or another Solana wallet.')
+  })
+})
+
+describe('auth_token stays out of logs', () => {
+  const spies: ReturnType<typeof vi.spyOn>[] = []
+  afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()))
+
+  it('never reaches console during connect, sign, reauthorize or disconnect', async () => {
+    for (const k of ['log', 'info', 'warn', 'error', 'debug'] as const) spies.push(vi.spyOn(console, k))
+    await backend.connect(devnet)
+    await backend.signAndSendTransactions(devnet, [txBytes])
+    wallet.authorize.mockRejectedValueOnce(protocolError(-1))
+    await backend.connect(devnet)
+    await backend.disconnect(devnet)
+    for (const s of spies) expect(JSON.stringify(s.mock.calls)).not.toContain(TOKEN)
+  })
+})

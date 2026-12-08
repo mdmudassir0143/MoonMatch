@@ -1,6 +1,5 @@
 import type { TokenCard } from '@moonmatch/shared'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react-native'
-import { Alert } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
@@ -210,9 +209,8 @@ describe('token profile', () => {
       await render()
       await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
       await fireEvent.press(screen.getByLabelText('Break up'))
-      expect(
-        screen.getByText("Break up with WIF? It'll disappear from your matches. Your on-chain like stays as history."),
-      ).toBeTruthy()
+      expect(screen.getByText('Break up with WIF?')).toBeTruthy()
+      expect(screen.getByText("It'll disappear from your matches. Your on-chain like stays as history.")).toBeTruthy()
       expect(m.api.unmatch).not.toHaveBeenCalled()
       await fireEvent.press(screen.getByTestId('confirm-break-up'))
       await waitFor(() => expect(m.router.back).toHaveBeenCalled())
@@ -305,7 +303,6 @@ describe('token profile', () => {
               ]
             : [],
       }))
-      const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {})
       await render()
       await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
       expect(m.api.matches).toHaveBeenCalledWith('mainnet')
@@ -316,13 +313,11 @@ describe('token profile', () => {
       expect(useMatches.getState().network).not.toBe('mainnet')
 
       await fireEvent.press(screen.getByLabelText('Switch to Real'))
-      expect(alert.mock.calls[0][0]).toBe('Switch to Real mode?')
-      const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]
-      await act(async () => buttons.find((b) => b.text === 'Use real SOL')?.onPress?.())
+      expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
+      await fireEvent.press(screen.getByLabelText('Use real SOL'))
       await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
       expect(useStore.getState().network).toBe('mainnet')
       expect(screen.queryByText('This match is in Real mode')).toBeNull()
-      alert.mockRestore()
     })
 
     it('a Practice match opened in Real is read-only; Switch to Practice switches straight away', async () => {

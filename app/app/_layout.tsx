@@ -11,6 +11,7 @@ import { MatchOverlayHost } from '../src/deck/MatchOverlay'
 import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
 import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
+import { DialogHost } from '../src/components/Dialog'
 import { usePush } from '../src/push/usePush'
 import { fontAssets } from '../src/fonts'
 import { FONT_TIMEOUT_MS, fontsSettled } from '../src/fontsReady'
@@ -85,6 +86,7 @@ export default function RootLayout() {
         <ConfirmSheetHost />
         <ShareHost />
         <ToastHost />
+        <DialogHost />
         <StatusBar style="light" />
       </AppProviders>
     </GestureHandlerRootView>

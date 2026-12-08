@@ -1,13 +1,14 @@
 import type { Network, TokenCard as TokenCardData } from '@moonmatch/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Svg, { Line, Polyline } from 'react-native-svg'
 import { api, type ChartPoint, type Holder, type Trade } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
 import { Button } from '../../src/components/Button'
+import { confirm } from '../../src/components/Dialog'
 import { CrossModeBanner } from '../../src/components/CrossModeBanner'
 import { Icon, type IconName } from '../../src/components/Icon'
 import { Segmented } from '../../src/components/Segmented'
@@ -208,43 +209,6 @@ function ProfileChart({ points, matchedAtSec }: { points: ChartPoint[]; matchedA
   )
 }
 
-function ConfirmBreakUp({
-  symbol,
-  visible,
-  busy,
-  onConfirm,
-  onCancel,
-}: {
-  symbol: string
-  visible: boolean
-  busy: boolean
-  onConfirm: () => void
-  onCancel: () => void
-}) {
-  return (
-    <Modal transparent animationType="fade" visible={visible} onRequestClose={onCancel}>
-      <View style={styles.backdrop}>
-        <View style={styles.dialog}>
-          <Icon name="heart-break" size={32} color={colors.down} />
-          <Text style={styles.dialogText}>{copy.breakUpConfirm(symbol)}</Text>
-          <Button
-            label={copy.breakUp}
-            variant="danger"
-            icon="heart-break"
-            loading={busy}
-            onPress={onConfirm}
-            testID="confirm-break-up"
-            style={styles.fullWidth}
-          />
-          <Pressable onPress={onCancel} accessibilityRole="button" hitSlop={8} disabled={busy}>
-            <Text style={styles.cancel}>{copy.cancel}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
-  )
-}
-
 function RoundAction({
   label,
   icon,
@@ -296,7 +260,6 @@ export default function TokenProfile() {
   const [cardError, setCardError] = useState(false)
   const [tfIdx, setTfIdx] = useState(1)
   const [busy, setBusy] = useState(false)
-  const [confirming, setConfirming] = useState(false)
   const [picking, setPicking] = useState(false)
   const { onSwipe } = useSwipeActions()
   const { sell } = useSwap()
@@ -348,16 +311,25 @@ export default function TokenProfile() {
   const breakUp = () => {
     if (!entry || readOnly) return
     if (entry.network === 'mainnet') setPicking(true)
-    else setConfirming(true)
+    else void confirmPracticeBreakUp()
   }
 
   const confirmPracticeBreakUp = async () => {
     if (busy) return
+    const ok = await confirm({
+      title: copy.breakUpTitle(symbol),
+      message: copy.breakUpBody,
+      confirmLabel: copy.breakUp,
+      cancelLabel: copy.cancel,
+      tone: 'danger',
+      icon: 'heart-break',
+      confirmTestID: 'confirm-break-up',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       await api.unmatch(mint, 'devnet')
       useMatches.getState().remove(mint)
-      setConfirming(false)
       toast(copy.brokeUp(symbol), 'success')
       router.back()
     } catch {
@@ -563,13 +535,6 @@ export default function TokenProfile() {
         </View>
       )}
 
-      <ConfirmBreakUp
-        symbol={symbol}
-        visible={confirming}
-        busy={busy}
-        onConfirm={confirmPracticeBreakUp}
-        onCancel={() => setConfirming(false)}
-      />
       <SellPicker
         visible={picking}
         title={copy.sellHowMuch(symbol)}
@@ -643,15 +608,4 @@ const styles = StyleSheet.create({
   roundFill: { backgroundColor: colors.brand },
   pressed: { transform: [{ scale: 0.94 }] },
   off: { opacity: 0.45 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,15,17,0.8)', justifyContent: 'center', padding: spacing.lg },
-  dialog: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-    alignItems: 'center',
-  },
-  dialogText: { fontFamily: fonts.ui, color: colors.text, fontSize: 16, lineHeight: 23, textAlign: 'center' },
-  fullWidth: { alignSelf: 'stretch' },
-  cancel: { color: colors.muted, fontFamily: fonts.uiSemiBold, fontSize: 15, padding: spacing.sm },
 })

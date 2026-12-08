@@ -3,6 +3,7 @@ import { render } from '@testing-library/react-native'
 import { Address, Instruction } from '@solana/kit'
 import { ReactElement } from 'react'
 import { vi } from 'vitest'
+import { DialogHost, useDialog } from '../src/components/Dialog'
 
 /** A fixed address so assertions stay deterministic. */
 export const TEST_ADDRESS = 'GsbwXfJraMomNxBcjK9jJ3YuPBQTd7pTvbwEfJvvZoP1' as Address
@@ -22,7 +23,14 @@ export async function renderWithProviders(ui: ReactElement) {
 
   // The client is returned so a test can force a refetch and exercise the
   // success-then-failure path, where React Query keeps the last value and still reports an error.
-  const screen = await render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>)
+  // The app's confirm dialog host is mounted like in the root layout; a dialog left open by a previous test is closed.
+  useDialog.getState().settle(false)
+  const screen = await render(
+    <QueryClientProvider client={queryClient}>
+      {ui}
+      <DialogHost />
+    </QueryClientProvider>,
+  )
 
   return Object.assign(screen, { queryClient })
 }
@@ -37,6 +45,8 @@ export interface SeekerWalletMockOptions {
    * first read succeed and fails every refetch after it.
    */
   failRpcAfter?: number
+  /** Active wallet transport; `mwa` is any non-Seeker phone. */
+  backend?: 'seeker' | 'mwa'
 }
 
 /**
@@ -49,6 +59,7 @@ export interface SeekerWalletMockOptions {
 export function createSeekerWalletMock({
   account,
   balance = 1_500_000_000n,
+  backend = 'seeker',
   failRpcAfter,
 }: SeekerWalletMockOptions = {}) {
   const sends: Record<string, number> = {}
@@ -66,6 +77,7 @@ export function createSeekerWalletMock({
 
   return {
     account: account === undefined ? { address: TEST_ADDRESS, label: 'Test Wallet' } : account,
+    backend: backend as 'seeker' | 'mwa',
     chain: 'solana:devnet',
     client: {
       rpc: {

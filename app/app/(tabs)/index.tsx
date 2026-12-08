@@ -153,7 +153,7 @@ export default function DeckScreen() {
         <Text style={styles.brand}>{copy.appName}</Text>
         <View style={styles.headerRight}>
           <Pressable
-            onPress={() => requestNetwork(network === 'devnet' ? 'mainnet' : 'devnet')}
+            onPress={() => void requestNetwork(network === 'devnet' ? 'mainnet' : 'devnet')}
             disabled={modeLocked}
             accessibilityState={{ disabled: modeLocked }}
             accessibilityRole="button"

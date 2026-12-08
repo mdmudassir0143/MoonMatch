@@ -25,7 +25,7 @@ export function CrossModeBanner({ network }: { network: Network }) {
         label={copy.crossMode.switchTo(mode)}
         variant="secondary"
         disabled={swipeInFlight}
-        onPress={() => requestNetwork(network)}
+        onPress={() => void requestNetwork(network)}
       />
     </View>
   )
