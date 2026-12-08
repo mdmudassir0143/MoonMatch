@@ -72,7 +72,7 @@ describe('Top Picks tab', () => {
     expect(screen.getByText('GT 90')).toBeTruthy()
     await waitFor(() => expect(screen.getByText('CLAUDIA')).toBeTruthy())
     expect(screen.getByText('Trending crushes')).toBeTruthy()
-    expect(screen.getByText('128 right swipes today')).toBeTruthy()
+    expect(screen.getByText('128 admirers today')).toBeTruthy()
     expect(m.api.trending).toHaveBeenCalledWith('devnet')
     expect(screen.getByLabelText('Data by Coingecko API')).toBeTruthy()
   })

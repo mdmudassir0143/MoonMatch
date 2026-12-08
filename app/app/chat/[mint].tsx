@@ -1,4 +1,4 @@
-import type { ChatMessage, TokenCard } from '@moonmatch/shared'
+import type { ChatMessage, Network, TokenCard } from '@moonmatch/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -19,13 +19,16 @@ import { api, ApiError } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
 import { Button } from '../../src/components/Button'
+import { CrossModeBanner } from '../../src/components/CrossModeBanner'
 import { Icon } from '../../src/components/Icon'
 import { copy, relationshipStatus } from '../../src/copy'
 import { getCachedCard } from '../../src/deck/cardCache'
 import { formatChip } from '../../src/deck/format'
 import { solscanUrl } from '../../src/deck/matchOverlayStore'
 import { chattedStore } from '../../src/matches/chattedStore'
+import { profileHref, viewNetworkOf } from '../../src/matches/links'
 import { useMatches } from '../../src/matches/matchesStore'
+import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { changeSinceMatch, formatMatchDate } from '../../src/matches/relationship'
 import { useStore } from '../../src/state/store'
 import { colors, fonts, radii, spacing } from '../../src/theme'
@@ -37,12 +40,17 @@ const TONGUE_TIED = "I'm tongue-tied right now, try again in a bit"
 
 type Problem = 'limit' | 'unavailable' | null
 
-/** 'checking' while /matches loads; 'open' when matched (or when matches could not be checked: the Worker gates). */
-type Gate = 'checking' | 'open' | 'not_matched'
+/**
+ * 'checking' while /matches loads; 'open' when matched (or when matches could not be checked: the Worker
+ * gates); 'read_only' when the chat was opened for the other mode's match (no composer until switching).
+ */
+type Gate = 'checking' | 'open' | 'not_matched' | 'read_only'
 
-function useChatGate(mint: string) {
+function useChatGate(mint: string, viewNetwork: Network) {
   const network = useStore((s) => s.network)
-  const entry = useMatches((s) => (s.network === network ? s.byMint[mint] : undefined))
+  const readOnly = viewNetwork !== network
+  const other = useNetworkMatches(viewNetwork, { enabled: readOnly })
+  const storeEntry = useMatches((s) => (s.network === network ? s.byMint[mint] : undefined))
   const loaded = useMatches((s) => s.network === network)
   // The check that last finished; a new network (or retry) is 'checking' until its own check settles.
   const [checkedFor, setCheckedFor] = useState<string | null>(null)
@@ -57,13 +65,21 @@ function useChatGate(mint: string) {
       live = false
     }
   }, [network])
+  if (readOnly) {
+    const entry = other.items.find((e) => e.mint === mint)
+    return { gate: (other.status === 'loading' ? 'checking' : 'read_only') as Gate, entry }
+  }
+  const entry = storeEntry
   const gate: Gate = entry ? 'open' : loaded ? 'not_matched' : checkedFor !== network ? 'checking' : 'open'
   return { gate, entry }
 }
 
 export default function ChatScreen() {
-  const { mint } = useLocalSearchParams<{ mint: string }>()
-  const { gate, entry } = useChatGate(mint)
+  const params = useLocalSearchParams<{ mint: string; network?: string; from?: string }>()
+  const mint = params.mint
+  const storeNetwork = useStore((s) => s.network)
+  const viewNetwork = viewNetworkOf(params.network, storeNetwork)
+  const { gate, entry } = useChatGate(mint, viewNetwork)
   const [forbidden, setForbidden] = useState(false)
   const [card, setCard] = useState<TokenCard | null>(() => getCachedCard(mint) ?? null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -146,11 +162,11 @@ export default function ChatScreen() {
   const send = useCallback(
     (text: string) => {
       const t = text.trim()
-      if (!t || streaming || busy.current || problem === 'limit') return
+      if (!t || streaming || busy.current || problem === 'limit' || gate === 'read_only') return
       setInput('')
       void run([...messages, { role: 'user', content: t }])
     },
-    [messages, streaming, problem, run],
+    [messages, streaming, problem, gate, run],
   )
 
   const retry = useCallback(() => {
@@ -172,6 +188,7 @@ export default function ChatScreen() {
   const status = relationshipStatus(since)
   const statusColor = since === null ? colors.muted : since < 0 ? colors.down : colors.up
   const blocked = forbidden || gate === 'not_matched'
+  const readOnly = gate === 'read_only'
 
   const header = (
     <View style={styles.header}>
@@ -201,7 +218,10 @@ export default function ChatScreen() {
         ) : null}
       </View>
       <Pressable
-        onPress={() => router.push(`/token/${mint}` as never)}
+        onPress={() =>
+          // Opened from this match's profile: step back to it rather than stacking another profile.
+          params.from === 'profile' ? router.back() : router.navigate(profileHref(mint, viewNetwork, 'chat') as never)
+        }
         hitSlop={10}
         accessibilityLabel={copy.openProfile(symbol)}
         accessibilityRole="button"
@@ -222,7 +242,9 @@ export default function ChatScreen() {
           <Button
             label={copy.backToProfile}
             variant="secondary"
-            onPress={() => router.replace(`/token/${mint}` as never)}
+            onPress={() =>
+              params.from === 'profile' ? router.back() : router.replace(profileHref(mint, viewNetwork) as never)
+            }
             style={styles.gateButton}
           />
         </View>
@@ -264,7 +286,10 @@ export default function ChatScreen() {
                   Linking.openURL(solscanUrl(entry)).catch(() => {})
                 }}
               >
-                <Text style={[styles.matchedOnText, styles.link]}>{copy.solscanLink}</Text>
+                <View style={styles.linkRow}>
+                  <Text style={[styles.matchedOnText, styles.link]}>{copy.solscanLink}</Text>
+                  <Icon name="arrow-square-out" size={12} color={colors.muted} />
+                </View>
               </Pressable>
             </View>
           ) : null}
@@ -299,7 +324,7 @@ export default function ChatScreen() {
           ) : null}
         </ScrollView>
 
-        {noUserYet ? (
+        {noUserYet && !readOnly ? (
           <View style={styles.chips}>
             {SUGGESTIONS.map((s) => (
               <Pressable key={s} style={styles.chip} onPress={() => send(s)} accessibilityRole="button">
@@ -309,40 +334,44 @@ export default function ChatScreen() {
           </View>
         ) : null}
 
-        <View style={styles.inputRow}>
-          <TextInput
-            testID="chat-input"
-            style={styles.input}
-            value={input}
-            onChangeText={setInput}
-            editable={!streaming && !limited}
-            placeholder={copy.messagePlaceholder(symbol)}
-            placeholderTextColor={colors.muted}
-            onSubmitEditing={() => send(input)}
-            returnKeyType="send"
-          />
-          {streaming ? (
-            <Pressable
-              style={[styles.send, styles.stop]}
-              onPress={stop}
-              accessibilityRole="button"
-              accessibilityLabel="Stop"
-            >
-              <Icon name="x" size={20} color={colors.text} />
-            </Pressable>
-          ) : (
-            <Pressable
-              style={[styles.send, limited && styles.sendOff]}
-              onPress={() => send(input)}
-              disabled={limited}
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-              accessibilityState={{ disabled: limited }}
-            >
-              <Icon name="paper-plane-right" size={20} color={colors.onBrand} />
-            </Pressable>
-          )}
-        </View>
+        {readOnly ? (
+          <CrossModeBanner network={viewNetwork} />
+        ) : (
+          <View style={styles.inputRow}>
+            <TextInput
+              testID="chat-input"
+              style={styles.input}
+              value={input}
+              onChangeText={setInput}
+              editable={!streaming && !limited}
+              placeholder={copy.messagePlaceholder(symbol)}
+              placeholderTextColor={colors.muted}
+              onSubmitEditing={() => send(input)}
+              returnKeyType="send"
+            />
+            {streaming ? (
+              <Pressable
+                style={[styles.send, styles.stop]}
+                onPress={stop}
+                accessibilityRole="button"
+                accessibilityLabel="Stop"
+              >
+                <Icon name="x" size={20} color={colors.text} />
+              </Pressable>
+            ) : (
+              <Pressable
+                style={[styles.send, limited && styles.sendOff]}
+                onPress={() => send(input)}
+                disabled={limited}
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+                accessibilityState={{ disabled: limited }}
+              >
+                <Icon name="paper-plane-right" size={20} color={colors.onBrand} />
+              </Pressable>
+            )}
+          </View>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   )
@@ -367,6 +396,7 @@ const styles = StyleSheet.create({
   matchedOn: { flexDirection: 'row', justifyContent: 'center', paddingBottom: spacing.sm },
   matchedOnText: { color: colors.muted, fontFamily: fonts.ui, fontSize: 12 },
   link: { fontFamily: fonts.uiSemiBold },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   list: { padding: spacing.md, gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   chip: { backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },

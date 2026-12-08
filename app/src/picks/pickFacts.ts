@@ -1,5 +1,6 @@
 import type { TokenCard } from '@moonmatch/shared'
 import { isVerified } from '../deck/cardFacts'
+import { copy } from '../copy'
 
 const HOUR_MS = 3_600_000
 
@@ -14,4 +15,4 @@ export function pickLine(card: TokenCard): string {
   return card.gtScore === null ? 'n/a' : `GT ${card.gtScore}`
 }
 
-export const rightSwipesToday = (n: number) => `${n} right swipe${n === 1 ? '' : 's'} today`
+export const admirersToday = copy.picks.admirersToday

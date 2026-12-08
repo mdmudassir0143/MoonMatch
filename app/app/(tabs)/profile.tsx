@@ -1,6 +1,6 @@
 import { TASTE, tasteScore } from '@moonmatch/shared'
 import { useQuery } from '@tanstack/react-query'
-import { router } from 'expo-router'
+import { router, useIsFocused } from 'expo-router'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -15,8 +15,10 @@ import { copy } from '../../src/copy'
 import { FiltersSheet } from '../../src/deck/FiltersSheet'
 import { shortWallet } from '../../src/deck/format'
 import { useSwipeProgress } from '../../src/deck/swipeProgress'
+import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { registerForPush } from '../../src/push/register'
 import { useStore } from '../../src/state/store'
+import { useRefetchOnFocus } from '../../src/state/useRefetchOnFocus'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 
 function Stat({ value, label, color = colors.text }: { value: string; label: string; color?: string }) {
@@ -81,18 +83,28 @@ export default function ProfileScreen() {
     if (!me) api.me().then(setMe, () => {})
   }, [me, setMe])
 
-  const q = useQuery({ queryKey: ['matches', network], queryFn: () => api.matches(network) })
-  const taste = useMemo(
+  const focused = useIsFocused()
+  // Local stats from the matches store (reloaded on focus)…
+  const { items } = useNetworkMatches(network, { focused })
+  // …but the user's own Hall of Flames row wins when present: it still counts sold positions.
+  const board = useQuery({
+    queryKey: ['leaderboard', network, undefined],
+    queryFn: () => api.leaderboard(network, undefined),
+  })
+  useRefetchOnFocus(focused, board.refetch)
+  const ownRow = board.data?.rows.find((r) => r.wallet === address)
+  const local = useMemo(
     () =>
       tasteScore(
-        (q.data?.matches ?? []).map((r) => ({
-          entryPriceUsd: r.entryPriceUsd,
+        items.map((r) => ({
+          entryPriceUsd: r.entryPriceUsd ?? 0,
           currentPriceUsd: r.currentPriceUsd,
-          kind: r.kind,
+          kind: r.isSuper ? ('super' as const) : ('like' as const),
         })),
       ),
-    [q.data],
+    [items],
   )
+  const taste = ownRow ? { score: ownRow.score, hitRate: ownRow.hitRate, picks: ownRow.picks } : local
 
   async function toggleAlerts(on: boolean) {
     setAlertsPending(on)

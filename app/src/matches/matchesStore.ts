@@ -2,6 +2,7 @@ import type { MatchRow, Network } from '@moonmatch/shared'
 import { create } from 'zustand'
 import { api } from '../api'
 import { groupByMint } from '../deck/matchRows'
+import { useSwipeProgress } from '../deck/swipeProgress'
 
 /** One match per mint: the earliest entry; `isSuper` if any row for the mint was a Crush. */
 export interface MatchEntry extends Omit<MatchRow, 'entryPriceUsd'> {
@@ -11,13 +12,17 @@ export interface MatchEntry extends Omit<MatchRow, 'entryPriceUsd'> {
 }
 
 /**
- * The user's matches on one network, keyed by mint. Loaded from /matches on deck focus,
- * updated after each recorded match.
+ * The user's matches on one network, keyed by mint: the single source of truth for the deck's
+ * matched marks, the Matches tab list, the You tab's local stats, profile and chat. Loaded from
+ * /matches on deck / Matches / You focus and pull-to-refresh; updated after each recorded match
+ * (add), break-up or 100% sell (remove) and re-match.
  */
 interface MatchesState {
   byMint: Record<string, MatchEntry>
   /** The network `byMint` was successfully loaded for; null until a load succeeds. */
   network: Network | null
+  /** The network whose last load failed (cleared by the next successful load). */
+  failedFor: Network | null
   load: (network: Network) => Promise<void>
   /**
    * Resolves once `network` is loaded (reusing a load already in flight), or after `timeoutMs`
@@ -32,12 +37,30 @@ interface MatchesState {
 
 export const ENSURE_LOADED_TIMEOUT_MS = 2000
 
+/** % change since the match, when both prices are known. */
+const changeOf = (entry: number | null, current: number | null) =>
+  entry !== null && entry > 0 && current !== null ? (current / entry - 1) * 100 : null
+
+/** One entry per mint (earliest entry price, never 0) from raw /matches rows. */
+export function toEntries(rows: MatchRow[]): MatchEntry[] {
+  return groupByMint(rows).map((r) => {
+    const entryPriceUsd = r.entryPriceUsd > 0 ? r.entryPriceUsd : null
+    return { ...r, entryPriceUsd, changePct: r.changePct ?? changeOf(entryPriceUsd, r.currentPriceUsd) }
+  })
+}
+
+/** The Matches tab order: newest match first. */
+export function sortedMatches(byMint: Record<string, MatchEntry>): MatchEntry[] {
+  return Object.values(byMint).sort((a, b) => (Date.parse(b.swipedAt) || 0) - (Date.parse(a.swipedAt) || 0))
+}
+
 let loadSeq = 0
 const inFlight = new Map<Network, Promise<void>>()
 
 export const useMatches = create<MatchesState>((set, get) => ({
   byMint: {},
   network: null,
+  failedFor: null,
   load: (network) => {
     const existing = inFlight.get(network)
     if (existing) return existing
@@ -49,10 +72,11 @@ export const useMatches = create<MatchesState>((set, get) => ({
         const { matches } = await api.matches(network)
         if (seq !== loadSeq) return
         const byMint: Record<string, MatchEntry> = {}
-        for (const r of groupByMint(matches)) byMint[r.mint] = r
-        set({ byMint, network })
+        for (const r of toEntries(matches)) byMint[r.mint] = r
+        set({ byMint, network, failedFor: null })
       } catch {
         // Keep what we have; the next focus retries.
+        if (seq === loadSeq) set({ failedFor: network })
       } finally {
         inFlight.delete(network)
       }
@@ -83,7 +107,11 @@ export const useMatches = create<MatchesState>((set, get) => ({
       }
       return
     }
-    const entry: MatchEntry = { ...row, isSuper: row.isSuper ?? row.kind === 'super' }
+    const entry: MatchEntry = {
+      ...row,
+      changePct: row.changePct ?? changeOf(row.entryPriceUsd, row.currentPriceUsd),
+      isSuper: row.isSuper ?? row.kind === 'super',
+    }
     set((st) => ({ byMint: { ...st.byMint, [row.mint]: entry } }))
   },
   remove: (mint) =>
@@ -98,7 +126,7 @@ export const useMatches = create<MatchesState>((set, get) => ({
 export function resetMatches() {
   loadSeq++
   inFlight.clear()
-  useMatches.setState({ byMint: {}, network: null })
+  useMatches.setState({ byMint: {}, network: null, failedFor: null })
 }
 
 export type MatchedSwipe = 'swipe' | 'profile'
@@ -127,4 +155,23 @@ export async function resolveMatchedSwipe(
   if (dir === 'left') return 'swipe'
   await useMatches.getState().ensureLoaded(network)
   return matchedSwipeAction(mint, dir)
+}
+
+/**
+ * `resolveMatchedSwipe` for the deck: while the matched check waits, the swipe is tracked so the
+ * pending overlay shows its "Checking…" row. Cleared on every exit path (the like itself then tracks
+ * its own progress).
+ */
+export async function resolveMatchedSwipeTracked(
+  mint: string,
+  dir: 'left' | 'right' | 'up',
+  network: Network,
+): Promise<MatchedSwipe> {
+  if (dir === 'left') return 'swipe'
+  useSwipeProgress.getState().start(mint)
+  try {
+    return await resolveMatchedSwipe(mint, dir, network)
+  } finally {
+    useSwipeProgress.getState().clear(mint)
+  }
 }

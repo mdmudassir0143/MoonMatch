@@ -141,9 +141,32 @@ export const copy = {
   // Re-match
   rematchUnavailable: "Couldn't reach Solana, try again",
 
+  // Toasts
+  toasts: {
+    alreadyMatched: 'Already matched',
+    outOfSwipes: "You're out of right swipes today",
+    sold: 'Sold',
+  },
+
+  // Share card
+  shareCard: {
+    match: "It's a Match",
+    dating: (pct: number) => `Still dating, ${pct}%`,
+    breakup: (pct: number) => `We broke up (${pct}%)`,
+    taste: (score: number) => `Taste Score ${score}%`,
+    close: 'Close',
+    share: 'Share',
+  },
+
+  // A match opened from the other mode (e.g. a Real Ghosted alert while in Practice): read-only
+  crossMode: {
+    banner: (mode: string) => `This match is in ${mode} mode`,
+    switchTo: (mode: string) => `Switch to ${mode}`,
+  },
+
   // Chat
   matchedOn: (date: string) => `You matched on ${date}`,
-  solscanLink: 'Solscan ↗',
+  solscanLink: 'Solscan',
   matchFirst: 'Match first',
   matchFirstBody: (symbol: string) => `Like ${symbol} and match before you slide into the DMs.`,
   backToProfile: 'Back to profile',
@@ -162,6 +185,8 @@ export const copy = {
     trendingEmpty: 'No crushes yet today',
     trendingError: "Couldn't load Trending crushes",
     trendingRetry: 'Retry Trending crushes',
+    /** Distinct wallets that liked the token in the last 24h. */
+    admirersToday: (n: number) => `${n} admirer${n === 1 ? '' : 's'} today`,
     tryAgain: 'Try again',
   },
 

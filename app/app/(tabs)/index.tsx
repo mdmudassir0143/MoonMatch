@@ -18,7 +18,7 @@ import { SwipeDeck, type SwipeDir, type SwipeOutcome } from '../../src/deck/Swip
 import { useDeck } from '../../src/deck/useDeck'
 import { useShakeUndo } from '../../src/deck/useShakeUndo'
 import { useUndoStack } from '../../src/deck/useUndoStack'
-import { resolveMatchedSwipe, useMatches } from '../../src/matches/matchesStore'
+import { resolveMatchedSwipeTracked, useMatches } from '../../src/matches/matchesStore'
 import { modeSwitchLocked, useSwipeProgress } from '../../src/deck/swipeProgress'
 import { useStore } from '../../src/state/store'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
@@ -61,9 +61,10 @@ export default function DeckScreen() {
 
   const onSwipe = useCallback(
     async (card: TokenCard, dir: SwipeDir): Promise<SwipeOutcome> => {
-      // Already matched (waits ≤ 2 s for this network's matches): never sign a Like again, show the
-      // profile instead. A Crush on a Practice plain like still goes through (it upgrades it on-chain).
-      if ((await resolveMatchedSwipe(card.mint, dir, useStore.getState().network)) === 'profile') {
+      // Already matched (waits ≤ 2 s for this network's matches, with the overlay's "Checking…" row):
+      // never sign a Like again, show the profile instead. A Crush on a Practice plain like still goes
+      // through (it upgrades it on-chain).
+      if ((await resolveMatchedSwipeTracked(card.mint, dir, useStore.getState().network)) === 'profile') {
         onTap(card)
         return 'return'
       }

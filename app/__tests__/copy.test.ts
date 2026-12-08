@@ -42,3 +42,24 @@ describe('copy', () => {
     expect(copy.likedEachOther('arc', '$0.0412')).toBe('You and arc liked each other at $0.0412')
   })
 })
+
+describe('no emoji in UI chrome', () => {
+  it('app and src sources contain no emoji', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const root = join(__dirname, '..')
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name)
+        if (statSync(p).isDirectory()) walk(p)
+        else if (/\.tsx?$/.test(name)) files.push(p)
+      }
+    }
+    walk(join(root, 'app'))
+    walk(join(root, 'src'))
+    const emoji = /\p{Extended_Pictographic}/u
+    const offenders = files.filter((f) => emoji.test(readFileSync(f, 'utf8')))
+    expect(offenders.map((f) => f.slice(root.length + 1))).toEqual([])
+  })
+})

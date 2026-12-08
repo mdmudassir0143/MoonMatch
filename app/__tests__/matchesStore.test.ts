@@ -4,7 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({ api: { matches: vi.fn() } }))
 vi.mock('../src/api', () => ({ api: m.api }))
 
-import { matchedSwipeAction, resetMatches, resolveMatchedSwipe, useMatches } from '../src/matches/matchesStore'
+import { useSwipeProgress } from '../src/deck/swipeProgress'
+import {
+  matchedSwipeAction,
+  resetMatches,
+  resolveMatchedSwipe,
+  resolveMatchedSwipeTracked,
+  sortedMatches,
+  useMatches,
+} from '../src/matches/matchesStore'
 
 const row = (mint: string, over: Partial<MatchRow> = {}): MatchRow => ({
   mint,
@@ -188,5 +196,80 @@ describe('matched cards in the deck', () => {
   it('resolveMatchedSwipe never loads for a Pass', async () => {
     expect(await resolveMatchedSwipe('a', 'left', 'devnet')).toBe('swipe')
     expect(m.api.matches).not.toHaveBeenCalled()
+  })
+})
+
+describe('matches list fields (one source of truth for the Matches tab)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useRealTimers()
+    resetMatches()
+  })
+
+  it('load keeps the list fields (symbol, image, current price, change) and stores an unknown entry price as null', async () => {
+    m.api.matches.mockResolvedValueOnce({
+      matches: [row('a', { symbol: 'AAA', imageUrl: 'https://x/a.png' }), row('z', { entryPriceUsd: 0 })],
+    })
+    await useMatches.getState().load('devnet')
+    expect(useMatches.getState().byMint.a).toMatchObject({
+      symbol: 'AAA',
+      imageUrl: 'https://x/a.png',
+      currentPriceUsd: 1.5,
+      changePct: 50,
+    })
+    expect(useMatches.getState().byMint.z.entryPriceUsd).toBeNull()
+    expect(useMatches.getState().byMint.z.changePct).toBeNull()
+  })
+
+  it('add fills a missing change from the entry and current prices', () => {
+    useMatches.getState().add(row('a', { entryPriceUsd: 2, currentPriceUsd: 2, changePct: null }))
+    expect(useMatches.getState().byMint.a.changePct).toBe(0)
+  })
+
+  it('sortedMatches lists newest first', () => {
+    useMatches.getState().add(row('old', { swipedAt: '2026-12-01T00:00:00Z' }))
+    useMatches.getState().add(row('new', { swipedAt: '2026-12-05T00:00:00Z' }))
+    useMatches.getState().add(row('mid', { swipedAt: '2026-12-03T00:00:00Z' }))
+    expect(sortedMatches(useMatches.getState().byMint).map((e) => e.mint)).toEqual(['new', 'mid', 'old'])
+  })
+
+  it('a failed load is remembered for that network until a load succeeds', async () => {
+    m.api.matches.mockRejectedValueOnce(new Error('offline'))
+    await useMatches.getState().load('devnet')
+    expect(useMatches.getState().failedFor).toBe('devnet')
+    m.api.matches.mockResolvedValueOnce({ matches: [] })
+    await useMatches.getState().load('devnet')
+    expect(useMatches.getState().failedFor).toBeNull()
+  })
+})
+
+describe('resolveMatchedSwipeTracked (deck "Checking…" state)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useRealTimers()
+    resetMatches()
+    useSwipeProgress.getState().clear()
+  })
+
+  it('tracks the swipe (step null = "Checking…") while the matched check waits, then clears', async () => {
+    let resolve: (v: { matches: MatchRow[] }) => void = () => {}
+    m.api.matches.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const decision = resolveMatchedSwipeTracked('a', 'right', 'devnet')
+    expect(useSwipeProgress.getState()).toMatchObject({ mint: 'a', step: null })
+    resolve({ matches: [row('a')] })
+    expect(await decision).toBe('profile')
+    expect(useSwipeProgress.getState().mint).toBeNull()
+  })
+
+  it('clears when the check throws', async () => {
+    const spy = vi.spyOn(useMatches.getState(), 'ensureLoaded').mockRejectedValueOnce(new Error('boom'))
+    await expect(resolveMatchedSwipeTracked('a', 'up', 'devnet')).rejects.toThrow('boom')
+    expect(useSwipeProgress.getState().mint).toBeNull()
+    spy.mockRestore()
+  })
+
+  it('a Pass is never tracked', async () => {
+    expect(await resolveMatchedSwipeTracked('a', 'left', 'devnet')).toBe('swipe')
+    expect(useSwipeProgress.getState().mint).toBeNull()
   })
 })

@@ -4,7 +4,8 @@ import { NetworkProvider } from '@/features/network/network-provider'
 import { SeekerWalletProvider } from '@/components/seeker-wallet-provider'
 import { AppConfig } from '@/constants/app-config'
 
-const queryClient = new QueryClient()
+/** Shared so the session reset can clear it on wallet change / logout. */
+export const queryClient = new QueryClient()
 export function AppProviders({ children }: PropsWithChildren) {
   return (
     <QueryClientProvider client={queryClient}>

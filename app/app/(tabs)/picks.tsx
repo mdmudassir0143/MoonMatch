@@ -10,7 +10,7 @@ import { Icon } from '../../src/components/Icon'
 import { copy } from '../../src/copy'
 import { isVerified } from '../../src/deck/cardFacts'
 import { cacheCard } from '../../src/deck/cardCache'
-import { pickLine, refreshesInHours, rightSwipesToday } from '../../src/picks/pickFacts'
+import { pickLine, refreshesInHours, admirersToday } from '../../src/picks/pickFacts'
 import { useStore } from '../../src/state/store'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 
@@ -59,7 +59,7 @@ function TrendingItem({ row }: { row: TrendingRow }) {
         <Text style={styles.rowTitle} numberOfLines={1}>
           {row.symbol}
         </Text>
-        <Text style={styles.rowSub}>{rightSwipesToday(row.likes24h)}</Text>
+        <Text style={styles.rowSub}>{admirersToday(row.likes24h)}</Text>
       </View>
       <Icon name="caret-right" size={18} color={colors.muted} />
     </Pressable>

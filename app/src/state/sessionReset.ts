@@ -5,10 +5,11 @@ import { useStore } from './store'
 /**
  * Keeps per-wallet caches in step with the signed-in wallet. Whenever the wallet changes (sign-in,
  * switch, logout / disconnect, a 401-forced logout, or hydration at startup) matches and chatted mints
- * are cleared; when a wallet is signed in, its persisted chatted mints are loaded.
+ * are cleared, along with the react-query cache (P&L, Hall of Flames, picks) when `queryClient` is given;
+ * when a wallet is signed in, its persisted chatted mints are loaded.
  * Returns the unsubscribe.
  */
-export function installSessionReset(): () => void {
+export function installSessionReset(queryClient?: { clear: () => void }): () => void {
   const initial = useStore.getState().wallet
   // Already-signed-in wallet (store hydrated before install): load its set unless it is already in memory.
   if (initial && useChatted.getState().wallet !== initial) void chattedStore.load(initial)
@@ -16,6 +17,7 @@ export function installSessionReset(): () => void {
     if (s.wallet !== prev.wallet || (prev.jwt !== null && s.jwt === null)) {
       resetMatches()
       resetChatted()
+      queryClient?.clear()
       if (s.wallet && s.wallet !== prev.wallet) void chattedStore.load(s.wallet)
     }
   })

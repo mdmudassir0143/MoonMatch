@@ -1,7 +1,7 @@
 import type { Network } from '@moonmatch/shared'
 import { tasteScore } from '@moonmatch/shared'
-import { useQuery } from '@tanstack/react-query'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -11,12 +11,14 @@ import { Avatar } from '../../src/components/Avatar'
 import { Icon } from '../../src/components/Icon'
 import { copy, relationshipStatus } from '../../src/copy'
 import { formatChip } from '../../src/deck/format'
-import { groupByMint, type MatchItem } from '../../src/deck/matchRows'
 import { useChatted } from '../../src/matches/chattedStore'
+import type { MatchEntry } from '../../src/matches/matchesStore'
 import { statusLine } from '../../src/matches/relationship'
+import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { shareVariant } from '../../src/share/ShareCard'
 import { openShare } from '../../src/share/shareStore'
 import { useStore } from '../../src/state/store'
+import { useRefetchOnFocus } from '../../src/state/useRefetchOnFocus'
 import { SellPicker } from '../../src/swap/SellPicker'
 import { useSwap } from '../../src/swap/useSwap'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
@@ -27,10 +29,15 @@ const usd = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`
 const pnlColor = (n: number) => (n < 0 ? colors.down : colors.up)
 const changeColor = (n: number | null) => (n === null ? colors.muted : n < 0 ? colors.down : colors.up)
 
-function PnlHeader() {
+type MatchItem = MatchEntry
+
+/** Real P&L, the only react-query data on this tab; refetched on every focus. */
+function PnlHeader({ focused }: { focused: boolean }) {
   const q = useQuery({ queryKey: ['wallet-pnl'], queryFn: () => api.walletPnl() })
-  if (!q.data) return null
-  const sum = (k: 'unrealizedPnlUsd' | 'realizedPnlUsd') => q.data.reduce((a, r) => a + (r[k] ?? 0), 0)
+  useRefetchOnFocus(focused, q.refetch)
+  const data = q.data
+  if (!data) return null
+  const sum = (k: 'unrealizedPnlUsd' | 'realizedPnlUsd') => data.reduce((a, r) => a + (r[k] ?? 0), 0)
   const un = sum('unrealizedPnlUsd')
   const re = sum('realizedPnlUsd')
   return (
@@ -47,13 +54,17 @@ function PnlHeader() {
   )
 }
 
-function NewMatchBubble({ item, highlighted }: { item: MatchItem; highlighted: boolean }) {
+/** Profile / chat routes carry the mode the row belongs to, so a cross-mode row opens read-only. */
+const profileHref = (mint: string, network: Network) => `/token/${mint}?network=${network}` as const
+const chatHref = (mint: string, network: Network) => `/chat/${mint}?network=${network}` as const
+
+function NewMatchBubble({ item, network, highlighted }: { item: MatchItem; network: Network; highlighted: boolean }) {
   return (
     <Pressable
       testID={`new-match-${item.mint}`}
       accessibilityRole="button"
       accessibilityLabel={copy.openProfile(item.symbol)}
-      onPress={() => router.push(`/token/${item.mint}`)}
+      onPress={() => router.push(profileHref(item.mint, network))}
       style={[styles.bubble, { borderColor: highlighted ? colors.brand : 'transparent' }]}
     >
       <Avatar name={item.symbol} uri={item.imageUrl} size={64} ring />
@@ -71,27 +82,41 @@ export default function MatchesScreen() {
   const params = useLocalSearchParams<{ mint?: string; network?: string }>()
   const network: Network = params.network === 'devnet' || params.network === 'mainnet' ? params.network : storeNetwork
   const { sell } = useSwap()
+  const focused = useIsFocused()
   const listRef = useRef<FlatList<MatchItem>>(null)
   const handled = useRef<string | null>(null)
   const [picker, setPicker] = useState<MatchItem | null>(null)
   /** Deep-link target whose sell picker was already answered (so it is offered once). */
   const [linkAnswered, setLinkAnswered] = useState<string | null>(null)
 
-  const q = useQuery({ queryKey: ['matches', network], queryFn: () => api.matches(network) })
-  const items = useMemo(() => groupByMint(q.data?.matches ?? []), [q.data])
+  // One source of truth: the matches store (reloaded on every focus); another mode's link loads read-only.
+  const { items, status, reload } = useNetworkMatches(network, { focused })
+  const [refreshing, setRefreshing] = useState(false)
+  const qc = useQueryClient()
   const newMatches = useMemo(() => items.filter((i) => !(i.mint in chatted)), [items, chatted])
   const messages = useMemo(() => items.filter((i) => i.mint in chatted), [items, chatted])
   const taste = useMemo(
     () =>
       tasteScore(
-        (q.data?.matches ?? []).map((r) => ({
-          entryPriceUsd: r.entryPriceUsd,
+        items.map((r) => ({
+          entryPriceUsd: r.entryPriceUsd ?? 0,
           currentPriceUsd: r.currentPriceUsd,
-          kind: r.kind,
+          kind: r.isSuper ? ('super' as const) : ('like' as const),
         })),
       ).score,
-    [q.data],
+    [items],
   )
+  const refresh = async () => {
+    setRefreshing(true)
+    try {
+      await Promise.all([
+        reload(),
+        network === 'mainnet' ? qc.refetchQueries({ queryKey: ['wallet-pnl'] }) : Promise.resolve(),
+      ])
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   // Ghosted push deep link: highlight the match, scroll to it and (Real) offer the sell picker once.
   const target = params.mint
@@ -120,13 +145,13 @@ export default function MatchesScreen() {
   const header = (
     <>
       <Text style={styles.title}>{copy.matchesTab.title}</Text>
-      {network === 'mainnet' ? <PnlHeader /> : null}
+      {network === 'mainnet' ? <PnlHeader focused={focused} /> : null}
       {newMatches.length > 0 ? (
         <>
           <Text style={styles.eyebrow}>{copy.newMatches}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.newRow}>
             {newMatches.map((i) => (
-              <NewMatchBubble key={i.mint} item={i} highlighted={target === i.mint} />
+              <NewMatchBubble key={i.mint} item={i} network={network} highlighted={target === i.mint} />
             ))}
           </ScrollView>
         </>
@@ -139,28 +164,21 @@ export default function MatchesScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <FlatList
+        testID="matches-list"
         ref={listRef}
         data={messages}
         keyExtractor={(i) => i.mint}
         contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl
-            refreshing={q.isRefetching}
-            onRefresh={async () => {
-              await q.refetch()
-            }}
-            tintColor={colors.brand}
-          />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} />}
         onScrollToIndexFailed={() => {}}
         ListHeaderComponent={header}
         ListFooterComponent={<Attribution style={styles.footer} />}
         ListFooterComponentStyle={styles.footerWrap}
         ListEmptyComponent={
-          q.isLoading || items.length > 0 ? undefined : (
+          status === 'loading' || items.length > 0 ? undefined : (
             <View style={styles.emptyWrap}>
               <Icon name="chats-circle" size={40} color={colors.muted} />
-              <Text style={styles.empty}>{q.isError ? copy.matchesTab.error : copy.matchesTab.empty}</Text>
+              <Text style={styles.empty}>{status === 'error' ? copy.matchesTab.error : copy.matchesTab.empty}</Text>
             </View>
           )
         }
@@ -172,13 +190,13 @@ export default function MatchesScreen() {
               testID={`message-${i.mint}`}
               accessibilityRole="button"
               accessibilityLabel={copy.messageToken(i.symbol)}
-              onPress={() => router.push(`/chat/${i.mint}`)}
+              onPress={() => router.push(chatHref(i.mint, network))}
               style={[styles.row, { borderColor: target === i.mint ? colors.brand : 'transparent' }]}
             >
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={copy.openProfile(i.symbol)}
-                onPress={() => router.push(`/token/${i.mint}`)}
+                onPress={() => router.push(profileHref(i.mint, network))}
                 hitSlop={4}
               >
                 {ghosted ? (
@@ -245,7 +263,11 @@ export default function MatchesScreen() {
         onPick={(p) => {
           const t = sellTarget
           closePicker()
-          if (t) void sell(t.mint, p, t.symbol)
+          // A 100% sell removes the match from the store inside useSwap.sell; a cross-mode list reloads.
+          if (t)
+            void sell(t.mint, p, t.symbol).then((sold) => {
+              if (sold && network !== storeNetwork) void reload()
+            })
         }}
       />
     </SafeAreaView>

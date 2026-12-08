@@ -55,6 +55,7 @@ vi.mock('../src/deck/pendingSwipes', async (orig) => ({
 
 import { useMatchOverlay } from '../src/deck/matchOverlayStore'
 import { useSwipeProgress, type SwipeStep } from '../src/deck/swipeProgress'
+import { resetMatches, useMatches } from '../src/matches/matchesStore'
 import { useStore } from '../src/state/store'
 import { useSwap } from '../src/swap/useSwap'
 import { __resetSwapCaches } from '../src/swap/caches'
@@ -161,7 +162,7 @@ describe('useSwap', () => {
       out = await r.current.buy(card, 'like')
     })
     expect(out).toBe('return')
-    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today", 'error')
     expect(m.api.swapBuild).not.toHaveBeenCalled()
   })
 
@@ -207,7 +208,7 @@ describe('useSwap', () => {
       out = await r.current.buy(card, 'like')
     })
     expect(out).toBe('advance')
-    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today", 'error')
     expect(useMatchOverlay.getState().match).toBeNull()
   })
 
@@ -479,7 +480,7 @@ describe('useSwap', () => {
       expect(m.api.recordSwipe).toHaveBeenCalledWith(
         expect.objectContaining({ side: 'sell', network: 'mainnet', percent: 50 }),
       )
-      expect(m.toast).toHaveBeenCalledWith('Sold ✅', 'success')
+      expect(m.toast).toHaveBeenCalledWith('Sold', 'success')
     })
 
     it('no_balance toasts Nothing to sell', async () => {
@@ -501,6 +502,43 @@ describe('useSwap', () => {
       })
       expect(out).toBe(false)
       expect(m.api.swapBuild).not.toHaveBeenCalled()
+    })
+
+    const MINT = 'So11111111111111111111111111111111111111112'
+    const seedMatch = () => {
+      resetMatches()
+      useMatches.setState({
+        network: 'mainnet',
+        byMint: { [MINT]: { mint: MINT, network: 'mainnet', symbol: 'WIF' } as never },
+      })
+    }
+
+    it('a 100% sell removes the match from the matches store (every caller, incl. the Matches tab)', async () => {
+      seedMatch()
+      const r = await hook()
+      await act(async () => {
+        await r.current.sell(MINT, 100, 'WIF')
+      })
+      expect(useMatches.getState().isMatched(MINT)).toBe(false)
+    })
+
+    it('a partial sell keeps the match', async () => {
+      seedMatch()
+      const r = await hook()
+      await act(async () => {
+        await r.current.sell(MINT, 50, 'WIF')
+      })
+      expect(useMatches.getState().isMatched(MINT)).toBe(true)
+    })
+
+    it('a cancelled 100% sell keeps the match', async () => {
+      seedMatch()
+      m.confirm.mockResolvedValue(false)
+      const r = await hook()
+      await act(async () => {
+        await r.current.sell(MINT, 100, 'WIF')
+      })
+      expect(useMatches.getState().isMatched(MINT)).toBe(true)
     })
 
     it('cancel returns false', async () => {

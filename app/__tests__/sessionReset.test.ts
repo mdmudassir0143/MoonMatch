@@ -16,12 +16,14 @@ import { useStore } from '../src/state/store'
 
 describe('session reset', () => {
   let off: () => void = () => {}
+  const queryClient = { clear: vi.fn() }
   beforeEach(async () => {
+    queryClient.clear.mockClear()
     await AsyncStorage.clear()
     useStore.setState({ ...useStore.getInitialState(), wallet: 'W1', jwt: 'j' }, true)
     useMatches.setState({ byMint: { M: {} as never }, network: 'devnet' })
     useChatted.setState({ wallet: 'W1', mints: { M: true } })
-    off = installSessionReset()
+    off = installSessionReset(queryClient)
   })
   afterEach(() => off())
 
@@ -38,8 +40,16 @@ describe('session reset', () => {
     expect(useChatted.getState().wallet).toBeNull()
   })
 
+  it('logout and wallet switches clear the react-query cache (no stale P&L / leaderboard rows)', () => {
+    useStore.getState().setSession('j2', 'W2')
+    expect(queryClient.clear).toHaveBeenCalledTimes(1)
+    useStore.getState().logout()
+    expect(queryClient.clear).toHaveBeenCalledTimes(2)
+  })
+
   it('unrelated store changes keep them', () => {
     useStore.getState().setPresetUsd(5)
+    expect(queryClient.clear).not.toHaveBeenCalled()
     expect(Object.keys(useMatches.getState().byMint)).toEqual(['M'])
     expect(useChatted.getState().mints).toEqual({ M: true })
   })

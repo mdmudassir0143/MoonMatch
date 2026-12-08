@@ -1,5 +1,6 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { Alert } from 'react-native'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
 const m = vi.hoisted(() => ({
@@ -15,6 +16,8 @@ const m = vi.hoisted(() => ({
   back: vi.fn(),
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
+  params: { mint: 'MINT1' } as Record<string, string>,
 }))
 
 vi.mock('expo-secure-store', () => ({
@@ -28,8 +31,8 @@ vi.mock('expo-image', async () => {
   return { Image: View }
 })
 vi.mock('expo-router', () => ({
-  router: { back: m.back, replace: m.replace, push: m.push, canGoBack: () => true },
-  useLocalSearchParams: () => ({ mint: 'MINT1' }),
+  router: { back: m.back, replace: m.replace, push: m.push, navigate: m.navigate, canGoBack: () => true },
+  useLocalSearchParams: () => m.params,
 }))
 
 import Chat from '../app/chat/[mint]'
@@ -76,9 +79,14 @@ async function* stream(...chunks: string[]) {
   for (const c of chunks) yield c
 }
 
+afterEach(async () => {
+  await cleanup()
+})
+
 describe('chat screen', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    m.params = { mint: 'MINT1' }
     cacheCard(card)
     resetChatted()
     useStore.setState({ ...useStore.getInitialState(), network: 'devnet', jwt: 'j', wallet: 'W' }, true)
@@ -202,13 +210,67 @@ describe('chat screen', () => {
     expect(m.api.chat).toHaveBeenCalledTimes(1)
   })
 
+  describe('opened from the other mode (cross-mode push link)', () => {
+    it('a Real match opened in Practice shows no composer, a banner, and Switch to Real (acknowledged first)', async () => {
+      m.params = { mint: 'MINT1', network: 'mainnet' }
+      m.api.matches.mockImplementation(async (n: string) => ({
+        matches:
+          n === 'mainnet'
+            ? [
+                {
+                  mint: 'MINT1',
+                  symbol: 'WIF',
+                  imageUrl: null,
+                  network: 'mainnet' as const,
+                  deck: 'fresh' as const,
+                  kind: 'like' as const,
+                  signature: 'SIGM',
+                  swipedAt: '2026-12-06T12:00:00Z',
+                  entryPriceUsd: 1,
+                  currentPriceUsd: 0.5,
+                  changePct: -50,
+                  usdAmount: 5,
+                },
+              ]
+            : [],
+      }))
+      const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {})
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
+      expect(screen.queryByTestId('chat-input')).toBeNull()
+      expect(screen.queryByText('Any red flags?')).toBeNull()
+      // The match itself is shown (date + receipt), read-only.
+      expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
+      await fireEvent.press(screen.getByLabelText('Switch to Real'))
+      const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]
+      await act(async () => buttons.find((b) => b.text === 'Continue')?.onPress?.())
+      await waitFor(() => expect(screen.getByTestId('chat-input')).toBeTruthy())
+      expect(useStore.getState().network).toBe('mainnet')
+      expect(m.api.chat).not.toHaveBeenCalled()
+      alert.mockRestore()
+    })
+
+    it('a Practice match opened in Real shows no composer until Switch to Practice', async () => {
+      useStore.setState({ network: 'mainnet' })
+      useMatches.setState({ byMint: {}, network: 'mainnet' })
+      m.params = { mint: 'MINT1', network: 'devnet' }
+      m.api.matches.mockImplementation(async (n: string) => ({ matches: n === 'devnet' ? [entry] : [] }))
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByText('This match is in Practice mode')).toBeTruthy())
+      expect(screen.queryByTestId('chat-input')).toBeNull()
+      await fireEvent.press(screen.getByLabelText('Switch to Practice'))
+      await waitFor(() => expect(screen.getByTestId('chat-input')).toBeTruthy())
+      expect(useStore.getState().network).toBe('devnet')
+    })
+  })
+
   describe('matched-only gating', () => {
     it('header shows status + % since match, the match date and Solscan', async () => {
       await renderWithProviders(<Chat />)
       await waitFor(() => expect(screen.getByText('Still dating')).toBeTruthy())
       expect(screen.getByText('100%')).toBeTruthy()
       expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
-      expect(screen.getByLabelText('Solscan ↗')).toBeTruthy()
+      expect(screen.getByLabelText('Solscan')).toBeTruthy()
     })
 
     it('an unmatched mint shows Match first instead of the composer', async () => {
@@ -218,7 +280,22 @@ describe('chat screen', () => {
       expect(screen.queryByTestId('chat-input')).toBeNull()
       expect(screen.queryByText('Who holds you?')).toBeNull()
       await fireEvent.press(screen.getByLabelText('Back to profile'))
-      expect(m.replace).toHaveBeenCalledWith('/token/MINT1')
+      expect(m.replace).toHaveBeenCalledWith('/token/MINT1?network=devnet')
+    })
+
+    it('the info button opens the profile with navigate, or goes back when the profile is the previous screen', async () => {
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByTestId('chat-input')).toBeTruthy())
+      await fireEvent.press(screen.getByLabelText('Open WIF profile'))
+      expect(m.navigate).toHaveBeenCalledWith('/token/MINT1?network=devnet&from=chat')
+      expect(m.push).not.toHaveBeenCalled()
+      await cleanup()
+      m.params = { mint: 'MINT1', network: 'devnet', from: 'profile' }
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByTestId('chat-input')).toBeTruthy())
+      await fireEvent.press(screen.getByLabelText('Open WIF profile'))
+      expect(m.back).toHaveBeenCalledTimes(1)
+      expect(m.navigate).toHaveBeenCalledTimes(1)
     })
 
     it('loads matches first when the store is empty, then gates', async () => {

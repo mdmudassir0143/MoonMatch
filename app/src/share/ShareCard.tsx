@@ -3,11 +3,13 @@ import * as Sharing from 'expo-sharing'
 import { useRef, type ComponentRef, type Ref } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { captureRef } from 'react-native-view-shot'
+import { Attribution } from '../components/Attribution'
+import { Icon, type IconName } from '../components/Icon'
 import { toast } from '../components/Toast'
-import { colors, fontSizes, radii, spacing } from '../theme'
+import { copy } from '../copy'
+import { colors, fonts, radii, spacing } from '../theme'
 import { useShareStore, type ShareData, type ShareVariant } from './shareStore'
 
-export const SHARE_FOOTER = 'Data by Coingecko API · moonmatch'
 export const SHARE_UNAVAILABLE = "Sharing isn't available on this device"
 
 export const shareVariant = (changePct: number): ShareVariant => (changePct >= 0 ? 'dating' : 'breakup')
@@ -16,16 +18,19 @@ export function shareTitle(variant: ShareVariant, changePct: number): string {
   const pct = Math.round(changePct)
   switch (variant) {
     case 'match':
-      return "It's a Match 💘"
+      return copy.shareCard.match
     case 'dating':
-      return `Still dating, ${pct}%`
+      return copy.shareCard.dating(pct)
     case 'breakup':
-      return `We broke up 💔 (${pct}%)`
+      return copy.shareCard.breakup(pct)
   }
 }
 
-const accent = (v: ShareVariant) => (v === 'breakup' ? colors.red : colors.green)
+/** Cherry meanings: brand for a match, up for still dating, down for a break-up. */
+const accent = (v: ShareVariant) => (v === 'breakup' ? colors.down : v === 'match' ? colors.brand : colors.up)
+const glyph: Record<ShareVariant, IconName> = { match: 'heart', dating: 'trend-up', breakup: 'heart-break' }
 
+/** The captured card: theme fonts and colours, with the official CoinGecko attribution inside the image. */
 export function ShareCard({
   variant,
   data,
@@ -35,17 +40,22 @@ export function ShareCard({
   data: ShareData
   captureRef?: Ref<ComponentRef<typeof View>>
 }) {
+  const tint = accent(variant)
   return (
-    <View ref={viewRef} collapsable={false} style={[styles.card, { borderColor: accent(variant) }]}>
+    <View ref={viewRef} collapsable={false} style={[styles.card, { borderColor: tint }]}>
+      <Text style={styles.brand}>{copy.appName}</Text>
       {data.imageUrl ? (
-        <Image source={{ uri: data.imageUrl }} style={styles.image} />
+        <Image source={{ uri: data.imageUrl }} style={[styles.image, { borderColor: tint }]} />
       ) : (
-        <View style={[styles.image, styles.imageFallback]} />
+        <View style={[styles.image, styles.imageFallback, { borderColor: tint }]} />
       )}
-      <Text style={[styles.title, { color: accent(variant) }]}>{shareTitle(variant, data.changePct)}</Text>
+      <View style={styles.titleRow}>
+        <Icon name={glyph[variant]} size={22} color={tint} weight="fill" />
+        <Text style={[styles.title, { color: tint }]}>{shareTitle(variant, data.changePct)}</Text>
+      </View>
       <Text style={styles.symbol}>${data.symbol}</Text>
-      {data.tasteScore !== null ? <Text style={styles.taste}>{`Taste Score ${data.tasteScore}%`}</Text> : null}
-      <Text style={styles.footer}>{SHARE_FOOTER}</Text>
+      {data.tasteScore !== null ? <Text style={styles.taste}>{copy.shareCard.taste(data.tasteScore)}</Text> : null}
+      <Attribution style={styles.attr} />
     </View>
   )
 }
@@ -76,10 +86,10 @@ export function ShareHost() {
         <ShareCard variant={request.variant} data={request.data} captureRef={ref} />
         <View style={styles.row}>
           <Pressable onPress={close} style={[styles.btn, styles.secondary]}>
-            <Text style={styles.secondaryText}>Close</Text>
+            <Text style={styles.secondaryText}>{copy.shareCard.close}</Text>
           </Pressable>
           <Pressable onPress={share} style={[styles.btn, styles.primary]}>
-            <Text style={styles.primaryText}>Share</Text>
+            <Text style={styles.primaryText}>{copy.shareCard.share}</Text>
           </Pressable>
         </View>
       </View>
@@ -90,7 +100,7 @@ export function ShareHost() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(11,11,18,0.9)',
+    backgroundColor: 'rgba(15,15,17,0.9)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.md,
@@ -99,21 +109,25 @@ const styles = StyleSheet.create({
     width: 300,
     alignItems: 'center',
     gap: spacing.sm,
-    padding: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
     borderRadius: radii.lg,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.ink,
     borderWidth: 2,
   },
-  image: { width: 120, height: 120, borderRadius: 60, backgroundColor: colors.surfaceAlt },
-  imageFallback: { borderWidth: 1, borderColor: colors.border },
-  title: { fontSize: fontSizes.lg, fontWeight: '900', textAlign: 'center' },
-  symbol: { color: colors.text, fontSize: fontSizes.lg, fontWeight: '800' },
-  taste: { color: colors.textDim, fontSize: fontSizes.sm },
-  footer: { color: colors.textDim, fontSize: 11, paddingTop: spacing.sm },
+  brand: { fontFamily: fonts.display, color: colors.brand, fontSize: 18, letterSpacing: -0.4 },
+  image: { width: 120, height: 120, borderRadius: 60, borderWidth: 3, backgroundColor: colors.surface2 },
+  imageFallback: { backgroundColor: colors.surface },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: spacing.xs },
+  title: { fontFamily: fonts.display, fontSize: 24, letterSpacing: -0.5, textAlign: 'center', flexShrink: 1 },
+  symbol: { fontFamily: fonts.display, color: colors.text, fontSize: 20, letterSpacing: -0.3 },
+  taste: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 14 },
+  attr: { paddingTop: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
   btn: { borderRadius: radii.pill, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm + 2 },
-  primary: { backgroundColor: colors.primary },
-  primaryText: { color: colors.primaryText, fontWeight: '800', fontSize: fontSizes.md },
-  secondary: { backgroundColor: colors.surfaceAlt },
-  secondaryText: { color: colors.text, fontWeight: '700', fontSize: fontSizes.md },
+  primary: { backgroundColor: colors.brand },
+  primaryText: { fontFamily: fonts.uiBold, color: colors.onBrand, fontSize: 16 },
+  secondary: { backgroundColor: colors.surface2 },
+  secondaryText: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 16 },
 })

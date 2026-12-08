@@ -1,5 +1,6 @@
 import { TASTE, tasteScore, type DeckId, type LeaderRow, type Network } from '@moonmatch/shared'
 import { useQuery } from '@tanstack/react-query'
+import { useIsFocused } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -11,6 +12,7 @@ import { Segmented, type SegmentOption } from '../../src/components/Segmented'
 import { copy } from '../../src/copy'
 import { shortWallet } from '../../src/deck/format'
 import { INITIAL_VISIBLE_ROWS, ownRowPin } from '../../src/flames/ownRow'
+import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { useStore } from '../../src/state/store'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 
@@ -98,20 +100,22 @@ export default function LeaderboardScreen() {
   const rows = useMemo(() => q.data?.rows ?? [], [q.data])
   const pin = ownRowPin(rows, wallet, lastVisible)
 
-  // Own stats when the user is not on the board: same Taste Score formula over their matches.
-  const mine = useQuery({
-    queryKey: ['matches', network],
-    queryFn: () => api.matches(network),
-    enabled: pin?.kind === 'local',
-  })
+  // Own stats when the user is not on the board: same Taste Score formula over their matches (the
+  // matches store for the current mode, a read-only load for the other segment).
+  const focused = useIsFocused()
+  const mine = useNetworkMatches(network, { focused, enabled: pin?.kind === 'local' })
   const local = useMemo(
     () =>
       tasteScore(
-        (mine.data?.matches ?? [])
+        mine.items
           .filter((r) => deck === undefined || r.deck === deck)
-          .map((r) => ({ entryPriceUsd: r.entryPriceUsd, currentPriceUsd: r.currentPriceUsd, kind: r.kind })),
+          .map((r) => ({
+            entryPriceUsd: r.entryPriceUsd ?? 0,
+            currentPriceUsd: r.currentPriceUsd,
+            kind: r.isSuper ? ('super' as const) : ('like' as const),
+          })),
       ),
-    [mine.data, deck],
+    [mine.items, deck],
   )
 
   const onViewable = useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {

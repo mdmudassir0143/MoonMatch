@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useSeekerWallet } from '../../components/seeker-wallet-provider'
 import { api, ApiError, type SwapBuild } from '../api'
 import { toast } from '../components/Toast'
+import { copy } from '../copy'
 import { checkAllowance } from '../deck/allowance'
 import { celebrateMatch } from '../deck/matchOverlayStore'
+import { useMatches } from '../matches/matchesStore'
 import { refreshMe } from '../deck/pendingSwipes'
 import { recordSwipeDetailed, recordSwipeResilient } from '../deck/recordSwipe'
 import { setSwipeStep, trackSwipe, useSwipeProgress } from '../deck/swipeProgress'
@@ -28,9 +30,9 @@ const MSG = {
   wallet: 'Wallet unavailable',
   txFailed: 'Transaction failed, try again',
   priceMoved: 'Price moved, try again',
-  sold: 'Sold ✅',
+  sold: copy.toasts.sold,
   notSaved: "Bought, but couldn't save this match",
-  outOfSwipes: "You're out of right swipes today 💔",
+  outOfSwipes: copy.toasts.outOfSwipes,
 } as const
 
 const BLOCKHASH_EXPIRED = /blockhash not found|block height exceeded|expired/i
@@ -244,6 +246,8 @@ export function useSwap() {
         account,
       )
       await refreshMe()
+      // A full sell ends the Real match everywhere (profile, Matches tab, deck marks).
+      if (percent === 100 && useMatches.getState().network !== 'devnet') useMatches.getState().remove(mint)
       toast(MSG.sold, 'success')
       return true
     },

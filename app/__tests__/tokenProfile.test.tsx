@@ -1,6 +1,7 @@
 import type { TokenCard } from '@moonmatch/shared'
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { Alert } from 'react-native'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
 const m = vi.hoisted(() => ({
@@ -13,7 +14,8 @@ const m = vi.hoisted(() => ({
     matches: vi.fn(),
     unmatch: vi.fn(),
   },
-  router: { back: vi.fn(), push: vi.fn(), replace: vi.fn() },
+  router: { back: vi.fn(), push: vi.fn(), replace: vi.fn(), navigate: vi.fn() },
+  params: { mint: 'MINT1' } as Record<string, string>,
   onSwipe: vi.fn(),
   sell: vi.fn(),
   toast: vi.fn(),
@@ -29,7 +31,7 @@ vi.mock('expo-image', async () => {
   const { View } = await import('react-native')
   return { Image: View }
 })
-vi.mock('expo-router', () => ({ router: m.router, useLocalSearchParams: () => ({ mint: 'MINT1' }) }))
+vi.mock('expo-router', () => ({ router: m.router, useLocalSearchParams: () => m.params }))
 vi.mock('../src/deck/useSwipeActions', () => ({ useSwipeActions: () => ({ onSwipe: m.onSwipe }) }))
 vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: m.sell }) }))
 vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
@@ -80,9 +82,14 @@ async function render() {
   await renderWithProviders(<Profile />)
 }
 
+afterEach(async () => {
+  await cleanup()
+})
+
 describe('token profile', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    m.params = { mint: 'MINT1' }
     resetMatches()
     useDismissed.setState({ mints: [] })
     useStore.setState({ ...useStore.getInitialState(), network: 'devnet', jwt: 'j', wallet: 'W' }, true)
@@ -181,11 +188,21 @@ describe('token profile', () => {
       await waitFor(() => expect(screen.getByTestId('match-marker')).toBeTruthy())
     })
 
-    it('Message opens the chat', async () => {
+    it('Message opens the chat (navigate, carrying the mode)', async () => {
       await render()
       await waitFor(() => expect(screen.getByLabelText('Message WIF')).toBeTruthy())
       await fireEvent.press(screen.getByLabelText('Message WIF'))
-      expect(m.router.push).toHaveBeenCalledWith('/chat/MINT1')
+      expect(m.router.navigate).toHaveBeenCalledWith('/chat/MINT1?network=devnet&from=profile')
+      expect(m.router.push).not.toHaveBeenCalled()
+    })
+
+    it('Message goes back when the chat is the previous screen (no chat/profile pile-up)', async () => {
+      m.params = { mint: 'MINT1', network: 'devnet', from: 'chat' }
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Message WIF')).toBeTruthy())
+      await fireEvent.press(screen.getByLabelText('Message WIF'))
+      expect(m.router.back).toHaveBeenCalledTimes(1)
+      expect(m.router.navigate).not.toHaveBeenCalled()
     })
 
     it('Practice Break up: confirm → unmatch → removed from store → toast → back', async () => {
@@ -222,8 +239,12 @@ describe('token profile', () => {
         useMatches.setState({ byMint: { MINT1: entry({ network: 'mainnet' }) }, network: 'mainnet' })
       })
 
-      it('Break up opens the sell picker (no unmatch); 100% sold removes the match', async () => {
-        m.sell.mockResolvedValue(true)
+      it('Break up opens the sell picker (no unmatch); a 100% sale leaves the profile', async () => {
+        // useSwap.sell itself removes the match from the store on a 100% sale (see useSwap tests).
+        m.sell.mockImplementation(async (mint: string) => {
+          useMatches.getState().remove(mint)
+          return true
+        })
         await render()
         await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
         await fireEvent.press(screen.getByLabelText('Break up'))
@@ -257,6 +278,74 @@ describe('token profile', () => {
         await act(async () => {})
         expect(useMatches.getState().isMatched('MINT1')).toBe(true)
       })
+    })
+  })
+
+  describe('opened from the other mode (cross-mode push link)', () => {
+    it('a Real match opened in Practice is read-only: banner, no Pass / Crush / Like / Break up; Switch to Real asks first', async () => {
+      m.params = { mint: 'MINT1', network: 'mainnet' }
+      m.api.matches.mockImplementation(async (n: string) => ({
+        matches:
+          n === 'mainnet'
+            ? [
+                {
+                  mint: 'MINT1',
+                  symbol: 'WIF',
+                  imageUrl: null,
+                  network: 'mainnet' as const,
+                  deck: 'fresh' as const,
+                  kind: 'like' as const,
+                  signature: 'SIGM',
+                  swipedAt: '2026-12-06T12:00:00Z',
+                  entryPriceUsd: 1,
+                  currentPriceUsd: 0.5,
+                  changePct: -50,
+                  usdAmount: 5,
+                },
+              ]
+            : [],
+      }))
+      const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {})
+      await render()
+      await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
+      expect(m.api.matches).toHaveBeenCalledWith('mainnet')
+      expect(screen.getByTestId('since-card')).toBeTruthy()
+      expect(screen.getByText(/· Real$/)).toBeTruthy()
+      for (const l of [...swipeLabels, 'Break up', 'Message WIF']) expect(screen.queryByLabelText(l)).toBeNull()
+      // The store still belongs to Practice.
+      expect(useMatches.getState().network).not.toBe('mainnet')
+
+      await fireEvent.press(screen.getByLabelText('Switch to Real'))
+      expect(alert.mock.calls[0][0]).toBe('Switch to Real mode?')
+      const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]
+      await act(async () => buttons.find((b) => b.text === 'Continue')?.onPress?.())
+      await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
+      expect(useStore.getState().network).toBe('mainnet')
+      expect(screen.queryByText('This match is in Real mode')).toBeNull()
+      alert.mockRestore()
+    })
+
+    it('a Practice match opened in Real is read-only; Switch to Practice switches straight away', async () => {
+      useStore.setState({ network: 'mainnet', realAcknowledged: true })
+      m.params = { mint: 'MINT1', network: 'devnet' }
+      m.api.matches.mockImplementation(async (n: string) => ({
+        matches: n === 'devnet' ? [{ ...entry(), isSuper: undefined }] : [],
+      }))
+      await render()
+      await waitFor(() => expect(screen.getByText('This match is in Practice mode')).toBeTruthy())
+      expect(screen.getByTestId('since-card')).toBeTruthy()
+      // Like would BUY on mainnet: never offered here.
+      for (const l of [...swipeLabels, 'Break up']) expect(screen.queryByLabelText(l)).toBeNull()
+      await fireEvent.press(screen.getByLabelText('Switch to Practice'))
+      await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
+      expect(useStore.getState().network).toBe('devnet')
+    })
+
+    it('not matched in the other mode either: still read-only (no swipe actions)', async () => {
+      m.params = { mint: 'MINT1', network: 'mainnet' }
+      await render()
+      await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
+      for (const l of swipeLabels) expect(screen.queryByLabelText(l)).toBeNull()
     })
   })
 })

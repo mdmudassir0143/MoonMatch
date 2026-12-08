@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import 'react-native-reanimated'
-import { AppProviders } from '@/components/app-providers'
+import { AppProviders, queryClient } from '@/components/app-providers'
 import { API_CONFIGURED } from '../src/api'
 import { MatchOverlayHost } from '../src/deck/MatchOverlay'
 import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
@@ -35,8 +35,8 @@ function RootNavigator() {
   }, [])
   const ready = hydrated && fontsSettled(fontsLoaded, fontError, fontsTimedOut)
   usePush()
-  // Matches and chatted mints are per wallet: forget them on logout / disconnect / wallet switch.
-  useEffect(() => installSessionReset(), [])
+  // Matches, chatted mints and cached queries are per wallet: forget them on logout / disconnect / wallet switch.
+  useEffect(() => installSessionReset(queryClient), [])
   useEffect(() => {
     if (ready) SplashScreen.hideAsync()
   }, [ready])

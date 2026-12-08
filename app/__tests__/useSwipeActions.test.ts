@@ -156,7 +156,7 @@ describe('useSwipeActions', () => {
     useMatches.setState({ byMint: { [card.mint]: matchEntry }, network: 'devnet' })
     m.rpc.accounts.mockReturnValue([{ data: ['', 'base64'] }, likeAccount(0)])
     expect(await swipe('right')).toBe('advance')
-    expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
+    expect(m.toast).toHaveBeenCalledWith('Already matched', 'info')
     expect(m.sendTransactions).not.toHaveBeenCalled()
     expect(m.api.rematch).not.toHaveBeenCalled()
   })
@@ -178,7 +178,7 @@ describe('useSwipeActions', () => {
       expect(await swipe('right')).toBe('advance')
       expect(m.api.rematch).toHaveBeenCalledWith(card.mint, 'devnet')
       expect(m.sendTransactions).not.toHaveBeenCalled()
-      expect(m.toast).not.toHaveBeenCalledWith('Already matched 💘', 'info')
+      expect(m.toast).not.toHaveBeenCalledWith('Already matched', 'info')
       expect(useMatches.getState().byMint[card.mint]).toMatchObject({ signature: 'OLDSIG', entryPriceUsd: 2 })
       expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, signature: 'OLDSIG', priceUsd: 2 })
     })
@@ -193,7 +193,7 @@ describe('useSwipeActions', () => {
     it('a 404 not_liked falls back to Already matched', async () => {
       m.api.rematch.mockRejectedValue(new m.ApiError(404, 'not_liked'))
       expect(await swipe('right')).toBe('advance')
-      expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
+      expect(m.toast).toHaveBeenCalledWith('Already matched', 'info')
       expect(useMatchOverlay.getState().match).toBeNull()
     })
 
@@ -211,14 +211,14 @@ describe('useSwipeActions', () => {
       expect(await swipe('right')).toBe('advance')
       expect(m.api.matches).toHaveBeenCalledWith('devnet')
       expect(m.api.rematch).not.toHaveBeenCalled()
-      expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
+      expect(m.toast).toHaveBeenCalledWith('Already matched', 'info')
     })
   })
 
   it('an "already in use" program error maps to Already matched', async () => {
     m.sendTransactions.mockRejectedValue(new m.WalletUnavailableError('custom program error: account already in use'))
     expect(await swipe('right')).toBe('advance')
-    expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
+    expect(m.toast).toHaveBeenCalledWith('Already matched', 'info')
   })
 
   it('up on an existing plain like upgrades with one instruction', async () => {
@@ -258,7 +258,7 @@ describe('useSwipeActions', () => {
   it('out of allowance returns with a toast before any chain work', async () => {
     useStore.setState({ me: { ...me, rightSwipesUsedToday: 50 } })
     expect(await swipe('right')).toBe('return')
-    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today", 'error')
     expect(m.sendTransactions).not.toHaveBeenCalled()
   })
 
@@ -292,7 +292,7 @@ describe('useSwipeActions', () => {
   it('a 429 from record toasts and advances', async () => {
     m.api.recordSwipe.mockRejectedValue(new m.ApiError(429, 'allowance_exceeded'))
     expect(await swipe('right')).toBe('advance')
-    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today", 'error')
   })
 
   it('signs on the devnet chain explicitly', async () => {
@@ -342,7 +342,7 @@ describe('useSwipeActions', () => {
   it('custom program error 0x0 on create maps to Already matched', async () => {
     m.sendTransactions.mockRejectedValue(new m.WalletUnavailableError('Simulation failed: custom program error: 0x0'))
     expect(await swipe('right')).toBe('advance')
-    expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
+    expect(m.toast).toHaveBeenCalledWith('Already matched', 'info')
   })
 
   it('needs 0.003 SOL after the faucet', async () => {
@@ -377,7 +377,7 @@ describe('useSwipeActions', () => {
     m.rpc.accounts.mockReturnValue([{ data: ['', 'base64'] }, likeAccount(0)])
     expect(await swipe('up')).toBe('advance')
     expect(m.sendTransactions).toHaveBeenCalledTimes(1)
-    expect(m.toast).not.toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+    expect(m.toast).not.toHaveBeenCalledWith("You're out of right swipes today", 'error')
   })
 
   it('out of allowance blocks a new like before the faucet runs', async () => {

@@ -1,8 +1,9 @@
 import { api } from '../api'
 import { toast } from '../components/Toast'
+import { copy } from '../copy'
 import { useStore } from '../state/store'
 
-export const OUT_OF_SWIPES = "You're out of right swipes today 💔"
+export const OUT_OF_SWIPES = copy.toasts.outOfSwipes
 
 /** Ensures `me` is loaded and the daily right-swipe allowance is not used up. Toasts and returns false if not. */
 export async function checkAllowance(): Promise<boolean> {

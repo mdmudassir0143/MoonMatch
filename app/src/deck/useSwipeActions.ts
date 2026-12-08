@@ -26,8 +26,8 @@ const FAUCET_MIN = BigInt(Math.round(FAUCET.minBalanceSol * LAMPORTS_PER_SOL))
 const FEE_MIN = BigInt(0.003 * LAMPORTS_PER_SOL)
 
 const MSG = {
-  outOfSwipes: "You're out of right swipes today 💔",
-  alreadyMatched: 'Already matched 💘',
+  outOfSwipes: copy.toasts.outOfSwipes,
+  alreadyMatched: copy.toasts.alreadyMatched,
   faucet: "Couldn't top up practice SOL, try again shortly",
   wallet: 'Wallet unavailable',
   txFailed: 'Transaction failed, try again',

@@ -2,7 +2,7 @@ import type { LeaderRow, TokenCard } from '@moonmatch/shared'
 import { describe, expect, it } from 'vitest'
 import { ownRowPin } from '../src/flames/ownRow'
 import { statusLine } from '../src/matches/relationship'
-import { pickLine, refreshesInHours, rightSwipesToday } from '../src/picks/pickFacts'
+import { pickLine, refreshesInHours, admirersToday } from '../src/picks/pickFacts'
 
 const card = (o: Partial<TokenCard> = {}): TokenCard => ({
   mint: 'M',
@@ -38,9 +38,9 @@ describe('Top Picks facts', () => {
     expect(refreshesInHours(now - 5, now)).toBe(1)
   })
 
-  it('right swipes label is singular for one', () => {
-    expect(rightSwipesToday(128)).toBe('128 right swipes today')
-    expect(rightSwipesToday(1)).toBe('1 right swipe today')
+  it('admirers label (distinct wallets) is singular for one', () => {
+    expect(admirersToday(128)).toBe('128 admirers today')
+    expect(admirersToday(1)).toBe('1 admirer today')
   })
 })
 
@@ -65,9 +65,13 @@ describe('Hall of Flames own row', () => {
       skrHolder: false,
     }))
 
-  it('no pin when the list is empty or the user is not signed in', () => {
-    expect(ownRowPin([], 'ME', 7)).toBeNull()
+  it('no pin when the user is not signed in', () => {
     expect(ownRowPin(rows(3), null, 7)).toBeNull()
+    expect(ownRowPin([], null, 7)).toBeNull()
+  })
+
+  it('an empty board still pins the local row (so the join hint shows)', () => {
+    expect(ownRowPin([], 'ME', 7)).toEqual({ kind: 'local' })
   })
 
   it('no pin when the own row is visible', () => {

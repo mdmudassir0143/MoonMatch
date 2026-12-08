@@ -1,4 +1,4 @@
-import type { TokenCard as TokenCardData } from '@moonmatch/shared'
+import type { Network, TokenCard as TokenCardData } from '@moonmatch/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -8,6 +8,7 @@ import { api, type ChartPoint, type Holder, type Trade } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
 import { Button } from '../../src/components/Button'
+import { CrossModeBanner } from '../../src/components/CrossModeBanner'
 import { Icon, type IconName } from '../../src/components/Icon'
 import { Segmented } from '../../src/components/Segmented'
 import { toast } from '../../src/components/Toast'
@@ -17,7 +18,9 @@ import { compactAge, isVerified } from '../../src/deck/cardFacts'
 import { formatChip, formatPrice, relativeAge, shortWallet } from '../../src/deck/format'
 import { sparklinePath } from '../../src/deck/Sparkline'
 import { useSwipeActions } from '../../src/deck/useSwipeActions'
+import { chatHref, viewNetworkOf } from '../../src/matches/links'
 import { resolveMatchedSwipe, useMatches, type MatchEntry } from '../../src/matches/matchesStore'
+import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { buildPrompts, type Prompt } from '../../src/matches/prompts'
 import { changeSinceMatch, markerX } from '../../src/matches/relationship'
 import { useStore } from '../../src/state/store'
@@ -58,12 +61,22 @@ function useSection<T>(load: () => Promise<T>, deps: unknown[], enabled = true):
   return { ...state, reload: () => setNonce((n) => n + 1) }
 }
 
-/** Matched / not matched for the current network; 'checking' while /matches loads, 'unknown' if it failed. */
+/** Matched / not matched for the viewed network; 'checking' while /matches loads, 'unknown' if it failed. */
 export type ProfileMode = 'checking' | 'unknown' | 'matched' | 'unmatched'
 
-function useProfileMode(mint: string): { mode: ProfileMode; entry: MatchEntry | undefined; retry: () => void } {
+/**
+ * `viewNetwork` is the mode the profile was opened for (the `network` route param). When it is not the
+ * current mode the profile is read-only: that network's matches are loaded without touching the store
+ * and no action that could sign (Like would buy on mainnet), sell or break up is offered.
+ */
+function useProfileMode(
+  mint: string,
+  viewNetwork: Network,
+): { mode: ProfileMode; entry: MatchEntry | undefined; retry: () => void; readOnly: boolean } {
   const network = useStore((s) => s.network)
-  const entry = useMatches((s) => (s.network === network ? s.byMint[mint] : undefined))
+  const readOnly = viewNetwork !== network
+  const other = useNetworkMatches(viewNetwork, { enabled: readOnly })
+  const storeEntry = useMatches((s) => (s.network === network ? s.byMint[mint] : undefined))
   const loaded = useMatches((s) => s.network === network)
   // The check that last finished; a new network (or retry) is 'checking' until its own check settles.
   const [checkedFor, setCheckedFor] = useState<string | null>(null)
@@ -79,6 +92,18 @@ function useProfileMode(mint: string): { mode: ProfileMode; entry: MatchEntry | 
       live = false
     }
   }, [network, nonce])
+  if (readOnly) {
+    const entry = other.items.find((e) => e.mint === mint)
+    const mode: ProfileMode = entry
+      ? 'matched'
+      : other.status === 'ready'
+        ? 'unmatched'
+        : other.status === 'loading'
+          ? 'checking'
+          : 'unknown'
+    return { mode, entry, retry: () => void other.reload(), readOnly }
+  }
+  const entry = storeEntry
   const mode: ProfileMode = entry
     ? 'matched'
     : loaded
@@ -86,7 +111,7 @@ function useProfileMode(mint: string): { mode: ProfileMode; entry: MatchEntry | 
       : checkedFor !== `${network}:${nonce}`
         ? 'checking'
         : 'unknown'
-  return { mode, entry, retry: () => setNonce((n) => n + 1) }
+  return { mode, entry, retry: () => setNonce((n) => n + 1), readOnly }
 }
 
 function Block({ title, icon, children }: { title: string; icon?: IconName; children: ReactNode }) {
@@ -263,8 +288,10 @@ function RoundAction({
 }
 
 export default function TokenProfile() {
-  const { mint } = useLocalSearchParams<{ mint: string }>()
+  const params = useLocalSearchParams<{ mint: string; network?: string; from?: string }>()
+  const mint = params.mint
   const network = useStore((s) => s.network)
+  const viewNetwork = viewNetworkOf(params.network, network)
   const [card, setCard] = useState<TokenCardData | null>(() => getCachedCard(mint) ?? null)
   const [cardError, setCardError] = useState(false)
   const [tfIdx, setTfIdx] = useState(1)
@@ -273,7 +300,7 @@ export default function TokenProfile() {
   const [picking, setPicking] = useState(false)
   const { onSwipe } = useSwipeActions()
   const { sell } = useSwap()
-  const { mode, entry, retry } = useProfileMode(mint)
+  const { mode, entry, retry, readOnly } = useProfileMode(mint, viewNetwork)
 
   const loadCard = useCallback(() => {
     setCardError(false)
@@ -301,7 +328,7 @@ export default function TokenProfile() {
 
   const act = useCallback(
     async (dir: 'left' | 'right' | 'up') => {
-      if (!card || busy) return
+      if (!card || busy || readOnly) return
       setBusy(true)
       try {
         // Never re-sign a like for a token that is matched (the screen flips to the matched layout).
@@ -315,11 +342,11 @@ export default function TokenProfile() {
         setBusy(false)
       }
     },
-    [card, busy, network, onSwipe],
+    [card, busy, readOnly, network, onSwipe],
   )
 
   const breakUp = () => {
-    if (!entry) return
+    if (!entry || readOnly) return
     if (entry.network === 'mainnet') setPicking(true)
     else setConfirming(true)
   }
@@ -345,11 +372,9 @@ export default function TokenProfile() {
     if (busy) return
     setBusy(true)
     try {
+      // useSwap.sell removes the match from the store on a 100% sale.
       const sold = await sell(mint, percent, symbol)
-      if (sold && percent === 100) {
-        useMatches.getState().remove(mint)
-        router.back()
-      }
+      if (sold && percent === 100) router.back()
     } finally {
       setBusy(false)
     }
@@ -486,12 +511,17 @@ export default function TokenProfile() {
         <Attribution />
       </ScrollView>
 
-      {mode === 'matched' ? (
+      {readOnly ? (
+        <CrossModeBanner network={viewNetwork} />
+      ) : mode === 'matched' ? (
         <View style={styles.matchedBar}>
           <Button
             label={copy.messageToken(symbol)}
             icon="chat-circle-dots"
-            onPress={() => router.push(`/chat/${mint}` as never)}
+            onPress={() =>
+              // Opened from this match's chat: step back to it rather than stacking another chat.
+              params.from === 'chat' ? router.back() : router.navigate(chatHref(mint, viewNetwork, 'profile') as never)
+            }
           />
           <Button label={copy.breakUp} icon="heart-break" variant="danger" onPress={breakUp} disabled={busy} />
         </View>

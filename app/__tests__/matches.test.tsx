@@ -1,7 +1,8 @@
 import type { LeaderRow, MatchRow, Me } from '@moonmatch/shared'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 import { Alert, StyleSheet } from 'react-native'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
 const m = vi.hoisted(() => ({
@@ -13,7 +14,9 @@ const m = vi.hoisted(() => ({
     putSettings: vi.fn(),
   },
   params: {} as Record<string, string>,
+  focused: true,
   push: vi.fn(),
+  sell: vi.fn(),
   disconnect: vi.fn(),
   register: vi.fn(async () => null),
   toast: vi.fn(),
@@ -32,10 +35,11 @@ vi.mock('expo-image', async () => {
 vi.mock('expo-router', () => ({
   router: { push: m.push },
   useLocalSearchParams: () => m.params,
+  useIsFocused: () => m.focused,
 }))
 vi.mock('react-native-view-shot', () => ({ captureRef: vi.fn() }))
 vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }))
-vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: vi.fn() }) }))
+vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: m.sell }) }))
 vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
 vi.mock('../src/push/register', () => ({ registerForPush: m.register }))
 vi.mock('../components/seeker-wallet-provider', () => ({
@@ -46,6 +50,7 @@ import Leaderboard from '../app/(tabs)/leaderboard'
 import Matches from '../app/(tabs)/matches'
 import Profile from '../app/(tabs)/profile'
 import { useChatted } from '../src/matches/chattedStore'
+import { resetMatches, useMatches } from '../src/matches/matchesStore'
 import { useStore } from '../src/state/store'
 import { colors } from '../src/theme'
 
@@ -65,8 +70,15 @@ const row = (o: Partial<MatchRow>): MatchRow => ({
   ...o,
 })
 
-const signedIn = (o: Record<string, unknown> = {}) =>
+const signedIn = (o: Record<string, unknown> = {}) => {
+  resetMatches()
   useStore.setState({ ...useStore.getInitialState(), network: 'devnet', jwt: 'j', wallet: 'W', ...o }, true)
+}
+
+// Screens read global stores: unmount every tree so an earlier test's screen cannot react to a later one.
+afterEach(async () => {
+  await cleanup()
+})
 
 const flat = (el: { props: Record<string, any> }) => StyleSheet.flatten(el.props.style)
 const color = (el: { props: Record<string, any> }) => flat(el).color
@@ -75,6 +87,7 @@ describe('matches', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     m.params = {}
+    m.focused = true
     signedIn()
     useChatted.setState({ wallet: 'W', mints: {} })
     m.api.walletPnl.mockResolvedValue([])
@@ -102,9 +115,9 @@ describe('matches', () => {
     expect(screen.getByTestId('ghost-M3')).toBeTruthy()
 
     await fireEvent.press(screen.getByTestId('message-M2'))
-    expect(m.push).toHaveBeenCalledWith('/chat/M2')
+    expect(m.push).toHaveBeenCalledWith('/chat/M2?network=devnet')
     await fireEvent.press(screen.getByTestId('new-match-M1'))
-    expect(m.push).toHaveBeenCalledWith('/token/M1')
+    expect(m.push).toHaveBeenCalledWith('/token/M1?network=devnet')
   })
 
   it('a negative change is red; Practice has no sell button and no P&L header', async () => {
@@ -142,6 +155,110 @@ describe('matches', () => {
     expect(m.api.walletPnl).toHaveBeenCalled()
     expect(flat(screen.getByTestId('message-M2')).borderColor).toBe(colors.brand)
     expect(flat(screen.getByTestId('new-match-M1')).borderColor).not.toBe(colors.brand)
+    // The link's mode travels with the row, so profile / chat open read-only in the other mode.
+    await fireEvent.press(screen.getByText('Cancel'))
+    await fireEvent.press(screen.getByTestId('message-M2'))
+    expect(m.push).toHaveBeenCalledWith('/chat/M2?network=mainnet')
+    await fireEvent.press(screen.getByTestId('new-match-M1'))
+    expect(m.push).toHaveBeenCalledWith('/token/M1?network=mainnet')
+  })
+
+  it('renders from the matches store: an unmatch / sold match disappears, a new match appears', async () => {
+    useChatted.setState({ wallet: 'W', mints: { M1: true } })
+    m.api.matches.mockResolvedValue({ matches: [row({})] })
+    await renderWithProviders(<Matches />)
+    await waitFor(() => expect(screen.getByTestId('message-M1')).toBeTruthy())
+    // Practice break-up on the profile (or a 100% sell) removes it from the store.
+    await act(async () => useMatches.getState().remove('M1'))
+    expect(screen.queryByTestId('message-M1')).toBeNull()
+    expect(screen.getByText('No matches yet — swipe right on something you like')).toBeTruthy()
+    // A new match recorded on the deck (celebrateMatch -> add) shows up without a refetch.
+    await act(async () => useMatches.getState().add({ ...row({ mint: 'M9', symbol: 'NEW' }), isSuper: false }))
+    expect(screen.getByTestId('new-match-M9')).toBeTruthy()
+  })
+
+  it('reloads the store on every tab focus (the tab stays mounted)', async () => {
+    m.focused = false
+    m.api.matches.mockResolvedValue({ matches: [row({})] })
+    const view = await renderWithProviders(<Matches />)
+    expect(m.api.matches).not.toHaveBeenCalled()
+    m.focused = true
+    await view.rerender(
+      <QueryClientProvider client={view.queryClient}>
+        <Matches />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('new-match-M1')).toBeTruthy())
+    expect(m.api.matches).toHaveBeenCalledTimes(1)
+    // Broken up elsewhere while the tab was in the background: the next focus drops it.
+    m.focused = false
+    await view.rerender(
+      <QueryClientProvider client={view.queryClient}>
+        <Matches />
+      </QueryClientProvider>,
+    )
+    m.api.matches.mockResolvedValue({ matches: [] })
+    m.focused = true
+    await view.rerender(
+      <QueryClientProvider client={view.queryClient}>
+        <Matches />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(screen.queryByTestId('new-match-M1')).toBeNull())
+    expect(m.api.matches).toHaveBeenCalledTimes(2)
+  })
+
+  it('pull-to-refresh reloads the store', async () => {
+    m.api.matches.mockResolvedValue({ matches: [row({})] })
+    await renderWithProviders(<Matches />)
+    await waitFor(() => expect(screen.getByTestId('new-match-M1')).toBeTruthy())
+    m.api.matches.mockResolvedValue({ matches: [row({}), row({ mint: 'M2', symbol: 'BONK' })] })
+    await act(async () => {
+      await fireEvent(screen.getByTestId('matches-list'), 'refresh')
+    })
+    await waitFor(() => expect(screen.getByTestId('new-match-M2')).toBeTruthy())
+    expect(m.api.matches).toHaveBeenCalledTimes(2)
+  })
+
+  it('Real: the P&L header refetches on focus', async () => {
+    signedIn({ network: 'mainnet' })
+    m.focused = false
+    m.api.matches.mockResolvedValue({ matches: [] })
+    const view = await renderWithProviders(<Matches />)
+    await waitFor(() => expect(m.api.walletPnl).toHaveBeenCalledTimes(1))
+    m.focused = true
+    await view.rerender(
+      <QueryClientProvider client={view.queryClient}>
+        <Matches />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(m.api.walletPnl).toHaveBeenCalledTimes(2))
+  })
+
+  it('Break up on the Matches tab sells; a 100% sell removes the row, a partial keeps it', async () => {
+    signedIn({ network: 'mainnet' })
+    useChatted.setState({ wallet: 'W', mints: { M1: true, M2: true } })
+    m.api.matches.mockResolvedValue({
+      matches: [row({ network: 'mainnet' }), row({ mint: 'M2', symbol: 'BONK', network: 'mainnet' })],
+    })
+    // The real useSwap.sell removes the match from the store on a successful 100% sell.
+    m.sell.mockImplementation(async (mint: string, pct: number) => {
+      if (pct === 100) useMatches.getState().remove(mint)
+      return true
+    })
+    await renderWithProviders(<Matches />)
+    await waitFor(() => expect(screen.getByTestId('message-M2')).toBeTruthy())
+
+    await fireEvent.press(screen.getByLabelText('Break up with BONK'))
+    await fireEvent.press(screen.getByText('50%'))
+    expect(m.sell).toHaveBeenCalledWith('M2', 50, 'BONK')
+    await waitFor(() => expect(screen.getByTestId('message-M2')).toBeTruthy())
+
+    await fireEvent.press(screen.getByLabelText('Break up with BONK'))
+    await fireEvent.press(screen.getByText('100%'))
+    expect(m.sell).toHaveBeenCalledWith('M2', 100, 'BONK')
+    await waitFor(() => expect(screen.queryByTestId('message-M2')).toBeNull())
+    expect(screen.getByTestId('message-M1')).toBeTruthy()
   })
 
   it('a deep link to a match not yet messaged also opens the sell picker', async () => {
@@ -165,6 +282,7 @@ const leader = (o: Partial<LeaderRow>): LeaderRow => ({
 describe('Hall of Flames', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    m.focused = true
     signedIn()
     m.api.matches.mockResolvedValue({ matches: [] })
   })
@@ -214,11 +332,12 @@ describe('Hall of Flames', () => {
     expect(within(screen.getByTestId('pinned-own-row')).getByText('31')).toBeTruthy()
   })
 
-  it('shows the empty state', async () => {
+  it('shows the empty state, with the own row pinned so the join hint shows', async () => {
     m.api.leaderboard.mockResolvedValue({ rows: [] })
     await renderWithProviders(<Leaderboard />)
     await waitFor(() => expect(screen.getByText('No Tastemakers yet — make 5 picks to get on the board')).toBeTruthy())
-    expect(screen.queryByTestId('pinned-own-row')).toBeNull()
+    expect(screen.getByTestId('pinned-own-row')).toBeTruthy()
+    expect(within(screen.getByTestId('pinned-own-row')).getByText('Make 5 picks to get on the board')).toBeTruthy()
   })
 })
 
@@ -235,8 +354,10 @@ const ME = {
 describe('You tab', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    m.focused = true
     signedIn({ wallet: ME.wallet, me: ME })
     m.api.matches.mockResolvedValue({ matches: [row({ mint: 'A' }), row({ mint: 'B' }), row({ mint: 'C' })] })
+    m.api.leaderboard.mockResolvedValue({ rows: [] })
     m.api.putSettings.mockResolvedValue({ ok: true })
     m.api.me.mockReturnValue(new Promise(() => {}))
     m.disconnect.mockResolvedValue(undefined)
@@ -254,6 +375,27 @@ describe('You tab', () => {
     expect(screen.getByText('0%')).toBeTruthy()
     expect(screen.getByText('Likes left')).toBeTruthy()
     expect(screen.getByText('6')).toBeTruthy()
+  })
+
+  it("prefers the user's own Hall of Flames row (it keeps sold positions) over the local computation", async () => {
+    m.api.leaderboard.mockResolvedValue({
+      rows: [leader({}), leader({ wallet: ME.wallet, score: 37, hitRate: 80, picks: 9 })],
+    })
+    await renderWithProviders(<Profile />)
+    await waitFor(() => expect(screen.getByText('+37%')).toBeTruthy())
+    expect(screen.getByText('80%')).toBeTruthy()
+    expect(m.api.leaderboard).toHaveBeenCalledWith('devnet', undefined)
+    expect(screen.queryByText('Make 5 picks to join the Hall of Flames')).toBeNull()
+  })
+
+  it('local stats follow the matches store (a break-up updates them)', async () => {
+    await renderWithProviders(<Profile />)
+    await waitFor(() => expect(screen.getByText('-12%')).toBeTruthy())
+    await act(async () => {
+      for (const mint of ['A', 'B', 'C']) useMatches.getState().remove(mint)
+    })
+    expect(screen.queryByText('-12%')).toBeNull()
+    expect(screen.getByText('n/a')).toBeTruthy()
   })
 
   it('Mode switch to Real asks for the one-time acknowledgement', async () => {
@@ -311,6 +453,7 @@ describe('CoinGecko attribution on data screens', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     m.params = {}
+    m.focused = true
     signedIn()
     m.api.matches.mockResolvedValue({ matches: [row({})] })
     m.api.leaderboard.mockResolvedValue({ rows: [] })
