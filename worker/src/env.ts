@@ -11,3 +11,5 @@ export interface Env {
   JUPITER_API_KEY?: string;
   EXPO_ACCESS_TOKEN?: string;
 }
+
+export type AppEnv = { Bindings: Env; Variables: { wallet: string } };

@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
-import type { Env } from './env';
+import { authRoutes } from './auth/routes';
+import type { AppEnv, Env } from './env';
 
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<AppEnv>();
 
 app.get('/health', (c) => c.json({ ok: true }));
+app.route('/auth', authRoutes);
 
 export default {
   fetch: app.fetch,

@@ -10,6 +10,9 @@
   },
   "dependencies": {
     "@moonmatch/shared": "*",
+    "@noble/curves": "^2.5.0",
+    "@solana/wallet-standard-util": "^1.2.0",
+    "bs58": "^6.0.0",
     "hono": "^4.6.0"
   },
   "devDependencies": {
