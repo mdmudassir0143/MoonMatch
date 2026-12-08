@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { NetworkToggle } from '../../src/components/NetworkToggle'
 import { toast } from '../../src/components/Toast'
+import { cacheCard, useDismissed } from '../../src/deck/cardCache'
 import { MatchOverlayHost } from '../../src/deck/MatchOverlay'
 import { flushPendingSwipes } from '../../src/deck/pendingSwipes'
 import { useSwipeActions } from '../../src/deck/useSwipeActions'
@@ -57,7 +58,16 @@ export default function DeckScreen() {
   }, [undo, restore])
   useShakeUndo(onShake, { enabled: focused })
 
-  const onTap = useCallback((card: TokenCard) => router.push(`/token/${card.mint}` as never), [])
+  const dismissed = useDismissed((s) => s.mints)
+  useEffect(() => {
+    if (dismissed.length === 0) return
+    for (const mint of useDismissed.getState().consume()) removeTop(mint)
+  }, [dismissed, removeTop])
+
+  const onTap = useCallback((card: TokenCard) => {
+    cacheCard(card)
+    router.push(`/token/${card.mint}`)
+  }, [])
 
   let body: ReactNode
   if (cards.length > 0) {

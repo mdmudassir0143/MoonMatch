@@ -1,0 +1,117 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../test/test-utils'
+
+const m = vi.hoisted(() => ({
+  Err: class FakeApiError extends Error {
+    constructor(
+      public status: number,
+      public code: string,
+    ) {
+      super(`${status} ${code}`)
+    }
+  },
+  api: { chat: vi.fn(), token: vi.fn() },
+  back: vi.fn(),
+}))
+
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
+  deleteItemAsync: async () => {},
+}))
+vi.mock('../src/api', () => ({ api: m.api, ApiError: m.Err }))
+vi.mock('expo-image', async () => {
+  const { View } = await import('react-native')
+  return { Image: View }
+})
+vi.mock('expo-router', () => ({
+  router: { back: m.back, canGoBack: () => true },
+  useLocalSearchParams: () => ({ mint: 'MINT1' }),
+}))
+
+import Chat from '../app/chat/[mint]'
+import { cacheCard } from '../src/deck/cardCache'
+
+const card = {
+  mint: 'MINT1',
+  poolAddress: 'P',
+  deck: 'fresh',
+  symbol: 'WIF',
+  name: 'dogwifhat',
+  imageUrl: null,
+  priceUsd: 1,
+  change24hPct: 1,
+  liquidityUsd: 1,
+  holders: 1,
+  top10Pct: 1,
+  poolCreatedAt: null,
+  gtScore: null,
+  flags: [],
+  rwa: null,
+} as never
+
+async function* stream(...chunks: string[]) {
+  for (const c of chunks) yield c
+}
+
+describe('chat screen', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    cacheCard(card)
+  })
+
+  it('appends streamed chunks into one assistant bubble in order', async () => {
+    m.api.chat.mockImplementation(() => stream('Hel', 'lo ', 'there'))
+    await renderWithProviders(<Chat />)
+    await fireEvent.changeText(screen.getByTestId('chat-input'), 'hi')
+    await fireEvent.press(screen.getByText('Send'))
+    await waitFor(() => expect(screen.getByText('Hello there')).toBeTruthy())
+    expect(screen.getAllByText('Data by Coingecko API').length).toBe(1)
+  })
+
+  it('tapping a suggested chip sends that text', async () => {
+    m.api.chat.mockImplementation(() => stream('ok'))
+    await renderWithProviders(<Chat />)
+    await fireEvent.press(screen.getByText('Any red flags?'))
+    await waitFor(() => expect(m.api.chat).toHaveBeenCalledWith('MINT1', [{ role: 'user', content: 'Any red flags?' }]))
+    await waitFor(() => expect(screen.queryByText('Why are you pumping?')).toBeNull())
+  })
+
+  it('a 429 shows the limit message and disables input', async () => {
+    m.api.chat.mockImplementation(async function* () {
+      throw new m.Err(429, 'chat_limit')
+    })
+    await renderWithProviders(<Chat />)
+    await fireEvent.press(screen.getByText('Who holds you?'))
+    await waitFor(() => expect(screen.getByText("You've chatted enough for today, come back tomorrow")).toBeTruthy())
+    expect(screen.getByTestId('chat-input').props.editable).toBe(false)
+  })
+
+  it('chat_unavailable shows the tongue-tied message with a retry that re-sends', async () => {
+    m.api.chat.mockImplementationOnce(async function* () {
+      throw new m.Err(502, 'chat_unavailable')
+    })
+    await renderWithProviders(<Chat />)
+    await fireEvent.press(screen.getByText('Who holds you?'))
+    await waitFor(() => expect(screen.getByText("I'm tongue-tied right now, try again in a bit")).toBeTruthy())
+    m.api.chat.mockImplementation(() => stream('back'))
+    await fireEvent.press(screen.getByText('Retry'))
+    await waitFor(() => expect(screen.getByText('back')).toBeTruthy())
+    expect(m.api.chat).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends at most the last 10 messages', async () => {
+    m.api.chat.mockImplementation(() => stream('r'))
+    await renderWithProviders(<Chat />)
+    for (let i = 0; i < 7; i++) {
+      await fireEvent.changeText(screen.getByTestId('chat-input'), `q${i}`)
+      await fireEvent.press(screen.getByText('Send'))
+      await waitFor(() => expect(m.api.chat).toHaveBeenCalledTimes(i + 1))
+      await waitFor(() => expect(screen.getByTestId('chat-input').props.editable).toBe(true))
+    }
+    const last = m.api.chat.mock.calls[6][1]
+    expect(last.length).toBe(10)
+    expect(last[9]).toEqual({ role: 'user', content: 'q6' })
+  })
+})
