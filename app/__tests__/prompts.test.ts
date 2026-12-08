@@ -124,7 +124,7 @@ describe('buildPrompts detail (profile cards)', () => {
     expect(d({ verdict: 'split', label: 'x', provenIn: 4, provenTotal: 9 })).toMatchObject({ dots: null })
   })
 
-  it('admirers: ranked rows (up to 10) with bar share of the top pct, 1-decimal pct and labels', () => {
+  it('admirers: ranked rows (up to 10) with bar share of 100%, 1-decimal pct and labels', () => {
     const hs: Holder[] = [
       { address: '7xKXabcdefghij9fQa', pct: 20, label: 'LP' },
       { address: '4mPqabcdefghLw2c', pct: 5, label: null },
@@ -140,11 +140,13 @@ describe('buildPrompts detail (profile cards)', () => {
       address: '7xKXabcdefghij9fQa',
       short: '7xKX…9fQa',
       pctText: '20.0%',
-      share: 1,
+      share: 0.2,
       label: 'LP',
     })
-    expect(d.rows[1]).toMatchObject({ rank: 2, pctText: '5.0%', share: 0.25 })
+    expect(d.rows[1]).toMatchObject({ rank: 2, pctText: '5.0%', share: 0.05 })
     expect(d.rows[2]).toMatchObject({ rank: 3, short: 'short', pctText: 'n/a', share: 0 })
     expect(byId(buildPrompts(card([]), null, null)).admirers.detail).toEqual({ kind: 'admirers', rows: [] })
+    const over = byId(buildPrompts(card([]), null, [{ address: 'a', pct: 140, label: null }])).admirers.detail
+    expect(over?.kind === 'admirers' && over.rows[0].share).toBe(1)
   })
 })

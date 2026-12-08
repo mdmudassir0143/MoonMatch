@@ -9,6 +9,8 @@ import type { AdmirersDetail, FlagsDetail, Prompt, SmartDetail } from './prompts
 /** Admirers listed before "Show all". */
 export const ADMIRERS_PREVIEW = 5
 const CARD_RADIUS = 16
+/** Smallest visible bar for a non-zero share (bars are scaled against 100%). */
+const MIN_BAR = 4
 
 export type SectionStatus = 'loading' | 'ready' | 'error'
 
@@ -216,7 +218,10 @@ export function AdmirersCard({
               ) : null}
             </Pressable>
             <View style={styles.track}>
-              <View testID={`admirer-bar-${r.rank}`} style={[styles.fill, { width: `${r.share * 100}%` }]} />
+              <View
+                testID={`admirer-bar-${r.rank}`}
+                style={[styles.fill, { width: `${r.share * 100}%`, minWidth: r.share > 0 ? MIN_BAR : 0 }]}
+              />
             </View>
             <Text style={styles.pct}>{r.pctText}</Text>
           </View>

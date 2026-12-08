@@ -10,7 +10,6 @@ import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
 import { Icon } from '../../src/components/Icon'
 import { copy, relationshipStatus } from '../../src/copy'
-import { formatSincePct } from '../../src/deck/format'
 import { useChatted } from '../../src/matches/chattedStore'
 import type { MatchEntry } from '../../src/matches/matchesStore'
 import { statusLine } from '../../src/matches/relationship'
@@ -228,18 +227,6 @@ export default function MatchesScreen() {
                 </View>
               </View>
               <View style={styles.right}>
-                <View style={styles.change}>
-                  {i.changePct !== null ? (
-                    <Icon
-                      name={i.changePct < 0 ? 'trend-down' : 'trend-up'}
-                      size={14}
-                      color={changeColor(i.changePct)}
-                    />
-                  ) : null}
-                  <Text style={[styles.changeText, { color: changeColor(i.changePct) }]}>
-                    {formatSincePct(i.changePct)}
-                  </Text>
-                </View>
                 <View style={styles.actions}>
                   <Pressable
                     accessibilityRole="button"
@@ -331,8 +318,6 @@ const styles = StyleSheet.create({
   symbol: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   status: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, flexShrink: 1 },
-  right: { alignItems: 'flex-end', gap: 8 },
-  change: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  changeText: { fontFamily: fonts.uiSemiBold, fontSize: 14 },
+  right: { alignItems: 'flex-end' },
   actions: { flexDirection: 'row', gap: 14 },
 })

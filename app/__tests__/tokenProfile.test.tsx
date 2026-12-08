@@ -425,8 +425,9 @@ describe('token profile', () => {
       expect(screen.queryByTestId('admirer-6')).toBeNull()
       expect(screen.getByText('20.0%')).toBeTruthy()
       expect(screen.getByText('LP')).toBeTruthy()
+      // Bars are scaled against 100%, with a 4px minimum for any non-zero share.
       expect(screen.getByTestId('admirer-bar-1').props.style).toEqual(
-        expect.arrayContaining([expect.objectContaining({ width: '100%' })]),
+        expect.arrayContaining([expect.objectContaining({ width: '20%', minWidth: 4 })]),
       )
       await fireEvent.press(screen.getByText('Show all 10'))
       expect(screen.getByTestId('admirer-10')).toBeTruthy()

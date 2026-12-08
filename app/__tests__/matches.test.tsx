@@ -128,7 +128,9 @@ describe('matches', () => {
     m.api.matches.mockResolvedValue({ matches: [row({})] })
     await renderWithProviders(<Matches />)
     await waitFor(() => expect(screen.getByText('WIF')).toBeTruthy())
-    expect(color(screen.getByText('\u221212.0%'))).toBe('#FF3B5C')
+    // One since-match figure per row: the status line (red for a Situationship), no right-hand %.
+    expect(color(screen.getByText('Situationship · \u221212.0%'))).toBe('#FF3B5C')
+    expect(screen.queryByText('\u221212.0%')).toBeNull()
     expect(screen.queryByLabelText('Break up with WIF')).toBeNull()
     expect(screen.getByLabelText('Share WIF')).toBeTruthy()
     expect(m.api.walletPnl).not.toHaveBeenCalled()

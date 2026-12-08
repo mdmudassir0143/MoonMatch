@@ -24,7 +24,7 @@ export interface AdmirerRow {
   address: string
   short: string
   pctText: string
-  /** Bar length, 0..1, relative to the biggest admirer shown. */
+  /** Bar length, 0..1, against 100% of supply. */
   share: number
   label: string | null
 }
@@ -77,7 +77,6 @@ function smartDetail(s: SmartMoney | null): SmartDetail {
 
 function admirerRows(holders: Holder[] | null): AdmirerRow[] {
   const list = (holders ?? []).slice(0, MAX_ADMIRERS)
-  const max = Math.max(0, ...list.map((h) => (h.pct !== null && Number.isFinite(h.pct) ? h.pct : 0)))
   return list.map((h, i) => {
     const p = h.pct !== null && Number.isFinite(h.pct) ? h.pct : null
     return {
@@ -85,7 +84,7 @@ function admirerRows(holders: Holder[] | null): AdmirerRow[] {
       address: h.address,
       short: shortWallet(h.address),
       pctText: pct(h.pct),
-      share: p === null || max <= 0 ? 0 : Math.max(0, Math.min(1, p / max)),
+      share: p === null ? 0 : Math.max(0, Math.min(1, p / 100)),
       label: h.label,
     }
   })
