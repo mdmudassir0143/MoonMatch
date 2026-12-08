@@ -3,6 +3,7 @@ import { tokenPricesDetailed } from '../coingecko/endpoints';
 import type { Env } from '../env';
 import { sendExpoPush, type PushMessage } from './expo';
 import { ghostMessage, ghostPct, ghostReason } from './rules';
+import { notSoldOut, soldOutCte } from '../swipes/soldOut';
 
 /** All timestamps in `snapshots.at` and `alerts_sent.at` are unix milliseconds (like `faucet_drops.at`). */
 const MIN = 60_000;
@@ -31,18 +32,8 @@ interface Candidate {
   entry: number | null;
 }
 
-// Mainnet (wallet, mint) positions the user has fully exited: net usd_amount <= 0 and the latest sell is
-// no earlier than the latest buy. No ghost alerts for those; devnet likes are unaffected.
-const SOLD_OUT = `
-  sold_out AS (
-    SELECT wallet, mint
-    FROM swipes
-    WHERE network = 'mainnet' AND usd_amount IS NOT NULL
-    GROUP BY wallet, mint
-    HAVING SUM(usd_amount) <= 0
-      AND MAX(CASE WHEN usd_amount < 0 THEN COALESCE(block_time, 0) END)
-        >= COALESCE(MAX(CASE WHEN usd_amount >= 0 THEN COALESCE(block_time, 0) END), 0)
-  )`;
+// Mainnet (wallet, mint) positions the user has fully exited get no ghost alerts; devnet likes are unaffected.
+const SOLD_OUT = soldOutCte();
 
 const ELIGIBLE = `
   eligible AS (
@@ -54,7 +45,7 @@ const ELIGIBLE = `
       AND s.hidden = 0
       AND (u.wallet IS NULL OR u.alerts_enabled = 1)
       AND EXISTS (SELECT 1 FROM push_tokens p WHERE p.wallet = s.wallet)
-      AND NOT (s.network = 'mainnet' AND EXISTS (SELECT 1 FROM sold_out o WHERE o.wallet = s.wallet AND o.mint = s.mint))
+      AND ${notSoldOut('s')}
   )`;
 
 /** Per (wallet, mint): entry = earliest row's entry price; network/symbol = most recent row's. */

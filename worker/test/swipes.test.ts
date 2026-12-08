@@ -267,6 +267,37 @@ describe('POST /swipes mainnet', () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as any).match.usdAmount).toBeCloseTo(-20, 6);
   });
+  it('stores sell_percent on a sell row', async () => {
+    const sell = JSON.parse(JSON.stringify(freshMainnet()));
+    sell.meta.preTokenBalances[0].uiTokenAmount.amount = '900000';
+    sell.meta.postBalances[0] = 5100000000;
+    const res = await post(build({ mtx: sell }), mBody({ side: 'sell', percent: 100 }), SW);
+    expect(res.status).toBe(200);
+    expect((await e.DB.prepare('SELECT sell_percent FROM swipes').first<any>()).sell_percent).toBe(100);
+  });
+  it('a sell without percent stores null; a buy never stores one', async () => {
+    const sell = JSON.parse(JSON.stringify(freshMainnet()));
+    sell.meta.preTokenBalances[0].uiTokenAmount.amount = '900000';
+    sell.meta.postBalances[0] = 5100000000;
+    expect((await post(build({ mtx: sell }), mBody({ side: 'sell' }), SW)).status).toBe(200);
+    expect((await e.DB.prepare('SELECT sell_percent FROM swipes').first<any>()).sell_percent).toBeNull();
+  });
+  it('400 invalid_request for a bad percent or a percent on a buy', async () => {
+    for (const over of [
+      { side: 'sell', percent: 0 },
+      { side: 'sell', percent: 101 },
+      { side: 'sell', percent: -5 },
+      { side: 'sell', percent: '50' },
+      { side: 'sell', percent: null },
+      { side: 'buy', percent: 50 },
+      { percent: 100 },
+    ]) {
+      const res = await post(build(), mBody(over), SW);
+      expect(res.status, JSON.stringify(over)).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid_request' });
+    }
+    expect((await e.DB.prepare('SELECT COUNT(*) c FROM swipes').first<any>()).c).toBe(0);
+  });
   it('400 on wrong mint', async () => {
     const res = await post(build(), mBody({ mint: KM }), SW);
     expect(await res.json()).toMatchObject({ detail: 'swap_not_verified' });

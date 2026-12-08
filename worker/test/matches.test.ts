@@ -42,12 +42,12 @@ describe('tasteScore', () => {
 
 let n = 0;
 async function insert(wallet: string, mint: string, over: Record<string, unknown> = {}) {
-  const row = { network: 'mainnet', deck: 'fresh', kind: 'like', entry: 1, usd: 5, t: 1000 + n, ...over };
+  const row = { network: 'mainnet', deck: 'fresh', kind: 'like', entry: 1, usd: 5, t: 1000 + n, pct: null, ...over };
   await e.DB.prepare(
-    `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)`,
+    `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url, sell_percent)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL,?)`,
   )
-    .bind(`id${n}`, wallet, row.network, mint, row.deck, row.kind, `sig${n++}`, row.t, row.entry, row.usd, mint.toUpperCase())
+    .bind(`id${n}`, wallet, row.network, mint, row.deck, row.kind, `sig${n++}`, row.t, row.entry, row.usd, mint.toUpperCase(), row.pct)
     .run();
 }
 
@@ -125,6 +125,56 @@ describe('GET /matches', () => {
     const body = (await (await get(a, '/matches?network=mainnet')).json()) as { matches: any[] };
     expect(body.matches).toHaveLength(1);
     expect(body.matches[0].currentPriceUsd).toBeNull();
+  });
+});
+
+describe('GET /matches sold-out Real positions', () => {
+  const mints = async () => {
+    const { a } = build({});
+    const body = (await (await get(a, '/matches?network=mainnet')).json()) as { matches: { mint: string }[] };
+    return [...new Set(body.matches.map((m) => m.mint))].sort();
+  };
+  it('a 100% sell at a loss hides the match', async () => {
+    await insert(W, 'aaa', { usd: 5, t: 1000 });
+    await insert(W, 'aaa', { usd: -2, t: 2000, pct: 100 });
+    await insert(W, 'bbb', { usd: 5, t: 1000 });
+    expect(await mints()).toEqual(['bbb']);
+  });
+  it('a profitable partial sell keeps the match', async () => {
+    await insert(W, 'aaa', { usd: 5, t: 1000 });
+    await insert(W, 'aaa', { usd: -9, t: 2000, pct: 50 });
+    expect(await mints()).toEqual(['aaa']);
+  });
+  it('a re-buy after a full sell brings it back', async () => {
+    await insert(W, 'aaa', { usd: 5, t: 1000 });
+    await insert(W, 'aaa', { usd: -5, t: 2000, pct: 100 });
+    await insert(W, 'aaa', { usd: 5, t: 3000 });
+    expect(await mints()).toEqual(['aaa']);
+  });
+  it('a full sell, a re-buy, then a partial sell is not sold out', async () => {
+    await insert(W, 'aaa', { usd: 5, t: 1000 });
+    await insert(W, 'aaa', { usd: -1, t: 1500, pct: 100 });
+    await insert(W, 'aaa', { usd: 5, t: 1600 });
+    await insert(W, 'aaa', { usd: -1, t: 2000, pct: 25 });
+    expect(await mints()).toEqual(['aaa']);
+  });
+  it('old sell rows without sell_percent are not sold out', async () => {
+    await insert(W, 'aaa', { usd: 5, t: 1000 });
+    await insert(W, 'aaa', { usd: -6, t: 2000 });
+    expect(await mints()).toEqual(['aaa']);
+  });
+  it("another wallet's full sell does not hide my match", async () => {
+    await insert(W, 'aaa', { usd: 5, t: 1000 });
+    await insert('other', 'aaa', { usd: 5, t: 1000 });
+    await insert('other', 'aaa', { usd: -5, t: 2000, pct: 100 });
+    expect(await mints()).toEqual(['aaa']);
+  });
+  it('sold-out picks still count on the leaderboard (taste history)', async () => {
+    for (let i = 0; i < 5; i++) await insert('seller', `s${i}`, { usd: 5, t: 1000 });
+    for (let i = 0; i < 5; i++) await insert('seller', `s${i}`, { usd: -5, t: 2000, pct: 100 });
+    const { a } = build({ s0: '2', s1: '2', s2: '2', s3: '2', s4: '2' });
+    const body = (await (await get(a, '/leaderboard?network=mainnet')).json()) as { rows: { wallet: string; picks: number }[] };
+    expect(body.rows.find((r) => r.wallet === 'seller')?.picks).toBe(5);
   });
 });
 

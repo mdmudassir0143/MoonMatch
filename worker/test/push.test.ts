@@ -112,11 +112,11 @@ describe('runGhostCron', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   async function like(wallet: string, extra: Record<string, unknown> = {}) {
-    const r = { id: crypto.randomUUID(), network: 'mainnet', deck: 'new', kind: 'like', block_time: 1000, entry_price_usd: 1, usd_amount: 5, symbol: 'BONK', hidden: 0, ...extra };
+    const r = { id: crypto.randomUUID(), network: 'mainnet', deck: 'new', kind: 'like', block_time: 1000, entry_price_usd: 1, usd_amount: 5, symbol: 'BONK', hidden: 0, sell_percent: null, ...extra };
     await e.DB.prepare(
-      'INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, hidden) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, hidden, sell_percent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
     )
-      .bind(r.id, wallet, r.network, mint, r.deck, r.kind, crypto.randomUUID(), r.block_time, r.entry_price_usd, r.usd_amount, r.symbol, r.hidden)
+      .bind(r.id, wallet, r.network, mint, r.deck, r.kind, crypto.randomUUID(), r.block_time, r.entry_price_usd, r.usd_amount, r.symbol, r.hidden, r.sell_percent)
       .run();
   }
   const token = (wallet: string, t: string) => e.DB.prepare('INSERT INTO push_tokens (wallet, token) VALUES (?, ?)').bind(wallet, t).run();
@@ -191,9 +191,9 @@ describe('runGhostCron', () => {
     expect(puts).toEqual([]);
   });
 
-  it('skips a fully sold mainnet position (sell after the latest buy, net <= 0)', async () => {
+  it('skips a fully sold mainnet position (latest sell is 100% and after the latest buy), even at a loss', async () => {
     await like('W1', { block_time: 1000, usd_amount: 5 });
-    await like('W1', { block_time: 2000, usd_amount: -6 });
+    await like('W1', { block_time: 2000, usd_amount: -2, sell_percent: 100 });
     await token('W1', 'ExponentPushToken[a]');
     expect((await runGhostCron(e, NOW)).sent).toBe(0);
   });
@@ -203,15 +203,25 @@ describe('runGhostCron', () => {
     await like('W1', { block_time: 2000, usd_amount: -2 });
     await token('W1', 'ExponentPushToken[a]');
     await like('W2', { block_time: 1000, usd_amount: 5 });
-    await like('W2', { block_time: 2000, usd_amount: -5 });
+    await like('W2', { block_time: 2000, usd_amount: -5, sell_percent: 100 });
     await like('W2', { block_time: 3000, usd_amount: 0 });
+    await token('W2', 'ExponentPushToken[b]');
+    expect((await runGhostCron(e, NOW)).sent).toBe(2);
+  });
+
+  it('a profitable partial sell is not sold out; old sell rows without sell_percent are not sold out', async () => {
+    await like('W1', { block_time: 1000, usd_amount: 5 });
+    await like('W1', { block_time: 2000, usd_amount: -9, sell_percent: 50 });
+    await token('W1', 'ExponentPushToken[a]');
+    await like('W2', { block_time: 1000, usd_amount: 5 });
+    await like('W2', { block_time: 2000, usd_amount: -6 });
     await token('W2', 'ExponentPushToken[b]');
     expect((await runGhostCron(e, NOW)).sent).toBe(2);
   });
 
   it('a devnet like is unaffected by a sold mainnet position on the same mint', async () => {
     await like('W1', { block_time: 1000, usd_amount: 5 });
-    await like('W1', { block_time: 2000, usd_amount: -5 });
+    await like('W1', { block_time: 2000, usd_amount: -5, sell_percent: 100 });
     await like('W1', { network: 'devnet', block_time: 1500, usd_amount: null });
     await token('W1', 'ExponentPushToken[a]');
     expect((await runGhostCron(e, NOW)).sent).toBe(1);

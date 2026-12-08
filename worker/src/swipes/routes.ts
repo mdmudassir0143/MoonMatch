@@ -99,6 +99,21 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
     ) {
       return c.json({ error: "bad_request" }, 400);
     }
+    // Optional on Real sells: how much of the position this sell sold (sold out = latest sell at 100%).
+    let sellPercent: number | null = null;
+    if (body && "percent" in body) {
+      const p = body.percent;
+      if (
+        side !== "sell" ||
+        typeof p !== "number" ||
+        !Number.isFinite(p) ||
+        p <= 0 ||
+        p > 100
+      ) {
+        return c.json({ error: "invalid_request" }, 400);
+      }
+      sellPercent = p;
+    }
     const bad = (detail: string) =>
       c.json({ error: "verification_failed", detail }, 400);
     if (network === "devnet" && side === "sell")
@@ -232,8 +247,8 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
     }));
     const bt = blockTime ?? Math.floor(Date.now() / 1000);
     await c.env.DB.prepare(
-      `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url, sell_percent)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
     )
       .bind(
         crypto.randomUUID(),
@@ -248,6 +263,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         usd,
         info.symbol,
         info.imageUrl,
+        side === "sell" ? sellPercent : null,
       )
       .run();
     const row = await c.env.DB.prepare(select).bind(signature).first<Row>();
