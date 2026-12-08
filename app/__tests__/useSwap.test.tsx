@@ -195,6 +195,7 @@ describe('useSwap', () => {
     })
     expect(out).toBe('advance')
     expect(m.toast).toHaveBeenCalledWith("Bought, but couldn't save this match", 'error')
+    expect(useMatchOverlay.getState().match).toBeNull()
   })
 
   it('displays at most 6 decimals', async () => {

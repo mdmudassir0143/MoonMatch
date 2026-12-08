@@ -184,7 +184,9 @@ export function useSwap() {
       if (outcome === 'allowance_exceeded') toast(MSG.outOfSwipes, 'error')
       else if (outcome === 'dropped') toast(MSG.notSaved, 'error')
       await refreshMe()
-      useMatchOverlay.getState().show({ symbol: card.symbol, imageUrl: card.imageUrl, signature, network: 'mainnet' })
+      if (outcome !== 'dropped') {
+        useMatchOverlay.getState().show({ symbol: card.symbol, imageUrl: card.imageUrl, signature, network: 'mainnet' })
+      }
       return 'advance'
     },
     [wallet, execute],
