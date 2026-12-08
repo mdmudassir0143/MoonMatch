@@ -18,6 +18,7 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: async () => {},
 }))
 vi.mock('../src/api', () => ({ api: m.api, ApiError: class extends Error {} }))
+vi.mock('../src/push/register', () => ({ registerForPush: vi.fn(async () => null) }))
 vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
 vi.mock('expo-router', () => ({ router: { back: m.back, canGoBack: () => true } }))
 vi.mock('../components/seeker-wallet-provider', () => ({

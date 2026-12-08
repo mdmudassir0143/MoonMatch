@@ -14,6 +14,7 @@ import { api } from '../src/api'
 import { MainnetOnly } from '../src/components/MainnetOnly'
 import { NetworkToggle } from '../src/components/NetworkToggle'
 import { toast } from '../src/components/Toast'
+import { registerForPush } from '../src/push/register'
 import { useStore } from '../src/state/store'
 import { colors, fontSizes, radii, spacing } from '../src/theme'
 
@@ -224,7 +225,13 @@ export default function SettingsScreen() {
 
         <Section title="Ghosted alerts">
           <Field label="Notify me when a match goes cold">
-            <Switch value={alerts} onValueChange={setAlerts} />
+            <Switch
+              value={alerts}
+              onValueChange={(on) => {
+                setAlerts(on)
+                if (on) void registerForPush()
+              }}
+            />
           </Field>
         </Section>
 

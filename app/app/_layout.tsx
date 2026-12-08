@@ -7,6 +7,7 @@ import { AppProviders } from '@/components/app-providers'
 import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
 import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
+import { usePush } from '../src/push/usePush'
 import { useStore } from '../src/state/store'
 import { colors } from '../src/theme'
 
@@ -15,6 +16,7 @@ SplashScreen.preventAutoHideAsync()
 function RootNavigator() {
   const hydrated = useStore((s) => s.hydrated)
   const signedIn = useStore((s) => s.jwt !== null)
+  usePush()
   useEffect(() => {
     if (hydrated) SplashScreen.hideAsync()
   }, [hydrated])

@@ -48,3 +48,6 @@ app-example
 
 # apk builds
 *.apk
+
+# FCM credentials (download from Firebase)
+google-services.json
