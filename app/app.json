@@ -19,8 +19,7 @@
       },
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false,
-      "package": "app.moonmatch",
-      "googleServicesFile": "./google-services.json"
+      "package": "app.moonmatch"
     },
     "web": {
       "output": "static",

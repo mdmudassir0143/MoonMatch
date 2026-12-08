@@ -40,7 +40,7 @@ vi.mock('expo-notifications', () => ({
 vi.mock('../src/api', () => ({ api: { registerPush: m.registerPush } }))
 vi.mock('expo-router', () => ({ router: { navigate: m.navigate } }))
 
-import { handleNotificationUrl } from '../src/push/links'
+import { handleNotificationResponse, handleNotificationUrl } from '../src/push/links'
 import { registerForPush } from '../src/push/register'
 import { useStore } from '../src/state/store'
 
@@ -94,6 +94,33 @@ describe('registerForPush', () => {
     expect(m.registerPush).toHaveBeenCalledTimes(2)
   })
 
+  it('re-registers once the stored registration is older than 24h', async () => {
+    vi.useFakeTimers()
+    try {
+      await registerForPush()
+      vi.advanceTimersByTime(23 * 60 * 60 * 1000)
+      await registerForPush()
+      expect(m.registerPush).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(2 * 60 * 60 * 1000)
+      await registerForPush()
+      expect(m.registerPush).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('treats a legacy record without a timestamp as stale', async () => {
+    m.mem.set('moonmatch.push.last', JSON.stringify({ wallet: 'W1', token: 'ExponentPushToken[abc]' }))
+    await registerForPush()
+    expect(m.registerPush).toHaveBeenCalledTimes(1)
+  })
+
+  it('force re-registers even when fresh and the same', async () => {
+    await registerForPush()
+    await registerForPush({ force: true })
+    expect(m.registerPush).toHaveBeenCalledTimes(2)
+  })
+
   it('returns null when the EAS projectId is missing', async () => {
     m.constants.expoConfig = { extra: {} }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -144,5 +171,31 @@ describe('handleNotificationUrl', () => {
     useStore.setState({ jwt: null })
     expect(handleNotificationUrl(`moonmatch://matches?mint=${MINT}`)).toBe(false)
     expect(m.navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('handleNotificationResponse', () => {
+  const resp = (identifier: string, url: unknown = `moonmatch://matches?mint=${MINT}`) => ({
+    notification: { request: { identifier, content: { data: { url } } } },
+  })
+
+  it('handles a tap once and skips the replay of the same notification', async () => {
+    expect(await handleNotificationResponse(resp('n1'))).toBe(true)
+    expect(await handleNotificationResponse(resp('n1'))).toBe(false)
+    expect(m.navigate).toHaveBeenCalledTimes(1)
+    expect(await handleNotificationResponse(resp('n2'))).toBe(true)
+    expect(m.navigate).toHaveBeenCalledTimes(2)
+  })
+
+  it('consumes a tap received while signed out so a later sign-in cannot replay it', async () => {
+    useStore.setState({ jwt: null })
+    expect(await handleNotificationResponse(resp('n3'))).toBe(false)
+    useStore.setState({ jwt: 'jwt' })
+    expect(await handleNotificationResponse(resp('n3'))).toBe(false)
+    expect(m.navigate).not.toHaveBeenCalled()
+  })
+
+  it('ignores null responses', async () => {
+    expect(await handleNotificationResponse(null)).toBe(false)
   })
 })

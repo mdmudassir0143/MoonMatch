@@ -229,7 +229,7 @@ export default function SettingsScreen() {
               value={alerts}
               onValueChange={(on) => {
                 setAlerts(on)
-                if (on) void registerForPush()
+                if (on) void registerForPush({ force: true })
               }}
             />
           </Field>

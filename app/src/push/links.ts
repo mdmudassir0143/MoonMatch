@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { router } from 'expo-router'
 import { useStore } from '../state/store'
 
@@ -29,4 +30,26 @@ export function handleNotificationUrl(url: unknown): boolean {
   if (params.network === 'devnet' || params.network === 'mainnet') out.network = params.network
   router.navigate({ pathname: '/matches', params: out } as never)
   return true
+}
+
+export const LAST_HANDLED_KEY = 'moonmatch.push.handled'
+
+/**
+ * Handles a notification tap once. getLastNotificationResponseAsync keeps returning the same response, so
+ * the handled identifier is persisted and repeats (cold start + listener, or a later launch) are skipped.
+ */
+export async function handleNotificationResponse(
+  r: {
+    notification: { request: { identifier: string; content: { data?: Record<string, unknown> } } }
+  } | null,
+): Promise<boolean> {
+  if (!r) return false
+  const id = r.notification.request.identifier
+  try {
+    if (id && (await AsyncStorage.getItem(LAST_HANDLED_KEY)) === id) return false
+    if (id) await AsyncStorage.setItem(LAST_HANDLED_KEY, id)
+  } catch {
+    // storage failure: fall through and handle the tap
+  }
+  return handleNotificationUrl(r.notification.request.content.data?.url)
 }

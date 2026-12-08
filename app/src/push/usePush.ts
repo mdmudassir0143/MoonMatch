@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications'
 import { useEffect, useRef } from 'react'
 import { useStore } from '../state/store'
-import { handleNotificationUrl } from './links'
+import { handleNotificationResponse } from './links'
 import { registerForPush } from './register'
 
 // Show the banner while the app is open.
@@ -14,8 +14,6 @@ Notifications.setNotificationHandler({
   }),
 })
 
-const urlOf = (r: Notifications.NotificationResponse | null) => r?.notification.request.content.data?.url
-
 /** Registers for pushes after sign-in and routes Ghosted notification taps (running and cold start). */
 export function usePush() {
   const hydrated = useStore((s) => s.hydrated)
@@ -24,21 +22,23 @@ export function usePush() {
   const coldStartHandled = useRef(false)
 
   useEffect(() => {
-    if (hydrated && signedIn && !alertsOff) void registerForPush()
+    if (hydrated && signedIn && !alertsOff) void registerForPush({ force: true })
   }, [hydrated, signedIn, alertsOff])
 
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-      handleNotificationUrl(urlOf(r))
+      void handleNotificationResponse(r)
     })
     return () => sub.remove()
   }, [])
 
   useEffect(() => {
-    if (!hydrated || !signedIn || coldStartHandled.current) return
+    // Once per launch, as soon as the session is known: a tap that arrives while signed out is consumed
+    // (and ignored) so a later sign-in can't replay it.
+    if (!hydrated || coldStartHandled.current) return
     coldStartHandled.current = true
     void Notifications.getLastNotificationResponseAsync()
-      .then((r) => handleNotificationUrl(urlOf(r)))
+      .then((r) => handleNotificationResponse(r))
       .catch(() => {})
-  }, [hydrated, signedIn])
+  }, [hydrated])
 }
