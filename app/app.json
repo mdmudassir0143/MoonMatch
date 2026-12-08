@@ -73,6 +73,9 @@
         "projectId": "e1b0631e-9f0e-4404-816d-78692a4d3591"
       }
     },
-    "owner": "dabrightshado"
+    "owner": "dabrightshado",
+    "platforms": [
+      "android"
+    ]
   }
 }
