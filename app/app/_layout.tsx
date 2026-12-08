@@ -12,6 +12,7 @@ import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
 import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
 import { DialogHost } from '../src/components/Dialog'
+import { useOtaUpdates } from '../src/updates/useOtaUpdates'
 import { usePush } from '../src/push/usePush'
 import { fontAssets } from '../src/fonts'
 import { FONT_TIMEOUT_MS, fontsSettled } from '../src/fontsReady'
@@ -36,6 +37,7 @@ function RootNavigator() {
   }, [])
   const ready = hydrated && fontsSettled(fontsLoaded, fontError, fontsTimedOut)
   usePush()
+  useOtaUpdates()
   // Matches, chatted mints and cached queries are per wallet: forget them on logout / disconnect / wallet switch.
   useEffect(() => installSessionReset(queryClient), [])
   useEffect(() => {

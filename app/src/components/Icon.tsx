@@ -1,4 +1,5 @@
 import type { IconProps, IconWeight } from 'phosphor-react-native'
+import { ArrowClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowClockwise'
 import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise'
 import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareOut'
 import { AtomIcon } from 'phosphor-react-native/src/icons/Atom'
@@ -53,6 +54,7 @@ import { colors } from '../theme'
  * Imported per file so the bundle only carries the icons the app uses; add new ones here.
  */
 const ICONS = {
+  'arrow-clockwise': ArrowClockwiseIcon,
   'arrow-counter-clockwise': ArrowCounterClockwiseIcon,
   'arrow-square-out': ArrowSquareOutIcon,
   atom: AtomIcon,
