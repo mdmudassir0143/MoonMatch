@@ -95,6 +95,7 @@ export default function DeckScreen() {
   }, [dismissed, removeTop])
 
   const likesLeft = me ? Math.max(0, me.dailyAllowance - me.rightSwipesUsedToday) : null
+  const modeName = network === 'devnet' ? copy.practice : copy.real
 
   let body: ReactNode
   if (cards.length > 0) {
@@ -156,26 +157,17 @@ export default function DeckScreen() {
     <SafeAreaView style={styles.root} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.brand}>{copy.appName}</Text>
-        <View style={styles.headerRight}>
-          <Pressable
-            onPress={() => void requestNetwork(network === 'devnet' ? 'mainnet' : 'devnet')}
-            disabled={modeLocked}
-            accessibilityState={{ disabled: modeLocked }}
-            accessibilityRole="button"
-            accessibilityLabel={`Mode: ${network === 'devnet' ? copy.practice : copy.real}`}
-            hitSlop={6}
-            style={[styles.pill, modeLocked && styles.pillLocked]}
-          >
-            <View style={[styles.dot, { backgroundColor: network === 'devnet' ? colors.up : colors.warn }]} />
-            <Text style={styles.pillText}>{network === 'devnet' ? copy.practice : copy.real}</Text>
-          </Pressable>
-          {likesLeft !== null ? (
-            <View style={styles.pill}>
-              <Icon name="heart" size={14} color={colors.brand} />
-              <Text style={styles.pillText}>{copy.likesLeft(likesLeft)}</Text>
-            </View>
-          ) : null}
-        </View>
+        <Pressable
+          onPress={() => void requestNetwork(network === 'devnet' ? 'mainnet' : 'devnet')}
+          disabled={modeLocked}
+          accessibilityState={{ disabled: modeLocked }}
+          accessibilityRole="button"
+          accessibilityLabel={`Mode: ${modeName}${likesLeft === null ? '' : `, ${copy.likesLeft(likesLeft)}`}`}
+          hitSlop={6}
+          style={[styles.pill, modeLocked && styles.pillLocked]}
+        >
+          <Text style={styles.pillText}>{copy.modePill(modeName, likesLeft)}</Text>
+        </Pressable>
       </View>
       <View style={styles.passport}>
         <PassportTabs value={activeDeck} onChange={setDeck} onFilters={openFilters} />
@@ -212,12 +204,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
   },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   brand: { fontFamily: fonts.display, color: colors.brand, fontSize: 28, letterSpacing: -0.6 },
   pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
     minHeight: 32,
     paddingHorizontal: 12,
     borderRadius: radii.pill,
@@ -225,7 +214,6 @@ const styles = StyleSheet.create({
   },
   pillLocked: { opacity: 0.45 },
   pillText: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: colors.text },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   passport: { paddingHorizontal: spacing.md, paddingVertical: 12 },
   body: { flex: 1 },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },

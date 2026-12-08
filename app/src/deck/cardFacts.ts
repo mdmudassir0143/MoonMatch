@@ -1,4 +1,4 @@
-import type { FlagId, TokenCard } from '@moonmatch/shared'
+import type { Flag, FlagId, TokenCard } from '@moonmatch/shared'
 import { formatCompact } from './format'
 
 /** Most reassuring first. */
@@ -13,27 +13,18 @@ const RED_RANK: FlagId[] = [
   'low_liquidity',
 ]
 
-export type CardChip = { kind: 'green' | 'red' | 'liquidity'; label: string }
-
-function pick(card: TokenCard, tone: 'green' | 'red', rank: FlagId[]) {
-  const flags = card.flags.filter((f) => f.tone === tone)
-  if (flags.length === 0) return null
-  const score = (id: FlagId) => {
-    const i = rank.indexOf(id)
-    return i === -1 ? rank.length : i
-  }
-  return flags.reduce((best, f) => (score(f.id) < score(best.id) ? f : best))
+const rankOf = (rank: FlagId[]) => (f: Flag) => {
+  const i = rank.indexOf(f.id)
+  return i === -1 ? rank.length : i
 }
 
-/** The card's (max 3) chips: best green flag, worst red flag, liquidity. */
-export function pickChips(card: TokenCard): CardChip[] {
-  const chips: CardChip[] = []
-  const green = pick(card, 'green', GREEN_RANK)
-  const red = pick(card, 'red', RED_RANK)
-  if (green) chips.push({ kind: 'green', label: green.label })
-  if (red) chips.push({ kind: 'red', label: red.label })
-  chips.push({ kind: 'liquidity', label: formatCompact(card.liquidityUsd, '$') })
-  return chips
+/** The flags page order: red flags (most dangerous first), then green (most reassuring first), then info. */
+export function orderedFlags(card: Pick<TokenCard, 'flags'>): Flag[] {
+  const byTone = (tone: Flag['tone'], rank: FlagId[]) => {
+    const score = rankOf(rank)
+    return card.flags.filter((f) => f.tone === tone).sort((a, b) => score(a) - score(b))
+  }
+  return [...byTone('red', RED_RANK), ...byTone('green', GREEN_RANK), ...byTone('info', [])]
 }
 
 export const VERIFIED_MIN_GT_SCORE = 70
@@ -57,6 +48,13 @@ export function compactAge(iso: string | null, now = Date.now()): string | null 
   return `${Math.floor(days / 365)} yr`
 }
 
-/** "{age} · {holders} admirers" (the 24h change follows with a trend icon). */
-export const bioLine = (card: TokenCard, now = Date.now()) =>
-  `${compactAge(card.poolCreatedAt, now) ?? 'n/a'} · ${formatCompact(card.holders)} admirers`
+/** The card's meta line before the 24h change: "11 mo old · $2.4M liquidity" ("age n/a", "liquidity n/a"). */
+export function metaLead(card: Pick<TokenCard, 'poolCreatedAt' | 'liquidityUsd'>, now = Date.now()): string {
+  const age = compactAge(card.poolCreatedAt, now)
+  const liq = card.liquidityUsd === null || !Number.isFinite(card.liquidityUsd) ? null : card.liquidityUsd
+  return `${age === null ? 'age n/a' : `${age} old`} · ${liq === null ? 'liquidity n/a' : `${formatCompact(liq, '$')} liquidity`}`
+}
+
+/** True when the card carries a red "top 10 wallets own too much" flag. */
+export const top10IsRed = (card: Pick<TokenCard, 'flags'>) =>
+  card.flags.some((f) => f.id === 'top10_concentration' && f.tone === 'red')

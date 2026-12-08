@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import type { ChartPoint } from '../api/client'
+import { Attribution } from '../components/Attribution'
 import { Icon, type IconName } from '../components/Icon'
 import { copy } from '../copy'
 import { colors, fonts, spacing } from '../theme'
@@ -36,7 +37,7 @@ interface Props {
   cards: TokenCardData[]
   charts?: Record<string, ChartPoint[]>
   onSwipe: (card: TokenCardData, dir: SwipeDir) => Promise<SwipeOutcome>
-  /** Info button → token profile. */
+  /** Tap on the card's name / meta line → token profile. */
   onTap: (card: TokenCardData) => void
   onNeedMore: () => void
   /** Rewind button (same as shake): bring back the last passed card. */
@@ -207,7 +208,7 @@ const StackCard = memo(function StackCard({
   const crushStyle = useAnimatedStyle(() => ({
     opacity: held.value === 2 ? 1 : interpolate(ty.value, [-THRESH, -20], [1, 0], 'clamp'),
   }))
-  const info = useCallback(() => onTap(card), [onTap, card])
+  const open = useCallback(() => onTap(card), [onTap, card])
 
   return (
     <GestureDetector gesture={pan}>
@@ -217,7 +218,7 @@ const StackCard = memo(function StackCard({
         style={[styles.cardWrap, { zIndex: MAX_VISIBLE - position }, style]}
         pointerEvents={active ? 'auto' : 'none'}
       >
-        <TokenCard card={card} chart={chart} matched={matched} onInfo={active ? info : undefined} />
+        <TokenCard card={card} chart={chart} matched={matched} onOpen={active ? open : undefined} />
         {active ? (
           <>
             <Animated.View style={[styles.stamp, styles.stampLike, likeStyle]} pointerEvents="none">
@@ -332,6 +333,7 @@ export function SwipeDeck({
           onPress={() => press('right')}
         />
       </View>
+      <Attribution compact />
     </View>
   )
 }
@@ -379,7 +381,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 18,
-    paddingVertical: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
   },
   round: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   roundFill: { backgroundColor: colors.brand },

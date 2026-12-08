@@ -1,0 +1,70 @@
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Inter:wght@400;500;600;700&display=swap');
+:root{--ink:#0F0F11;--s1:#18181C;--s2:#232329;--txt:#F5F5F7;--mut:#8E8E98;--brand:#FF3B5C;--up:#3DDC97;--down:#FF3B5C;--crush:#7C8CFF;--warn:#FFC145}
+.grid{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.v{width:250px}
+.ph{width:250px;height:540px;border-radius:38px;background:#050507;padding:8px;box-shadow:0 22px 55px rgba(0,0,0,.45)}
+.sc{width:100%;height:100%;border-radius:31px;background:var(--ink);color:var(--txt);font-family:Inter;overflow:hidden;display:flex;flex-direction:column}
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:13px 14px 8px}
+.brand{font:800 17px 'Bricolage Grotesque';color:var(--brand)}
+.pill{font-size:9.5px;font-weight:600;padding:4px 8px;border-radius:99px;background:var(--s2)}
+.tabs{display:flex;gap:5px;padding:0 12px 10px}
+.tab{font-size:9.5px;font-weight:600;padding:5px 9px;border-radius:99px;color:var(--mut);background:var(--s1)}.tab.on{background:var(--txt);color:var(--ink)}
+.card{margin:0 10px;flex:1;border-radius:22px;overflow:hidden;background:var(--s1);display:flex;flex-direction:column}
+.hero{position:relative;flex:1;overflow:hidden;background:var(--s2)}
+.blur{position:absolute;inset:-30px;width:calc(100% + 60px);height:calc(100% + 60px);object-fit:cover;filter:blur(26px) saturate(1.15) brightness(.75)}
+.cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.contain{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:84%;aspect-ratio:1;object-fit:cover;border-radius:18px}
+.seg{position:absolute;top:9px;left:12px;right:12px;display:flex;gap:4px;z-index:3}.seg span{flex:1;height:3px;border-radius:2px;background:#ffffff55}.seg span.on{background:#fff}
+.bot{padding:14px 16px}
+.nm{font:800 26px/1 'Bricolage Grotesque';letter-spacing:-.02em;display:flex;align-items:center;gap:6px}.nm i{color:var(--crush);font-size:18px}
+.meta{color:var(--mut);font-size:11.5px;margin-top:7px}.g{color:var(--up);font-weight:600}.r{color:var(--down);font-weight:600}
+.act{display:flex;justify-content:center;align-items:center;gap:12px;padding:12px 0}
+.ab{border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--s1)}.sm{width:36px;height:36px;font-size:15px}.lg{width:52px;height:52px;font-size:23px}.lk{background:var(--brand);color:#fff}
+.w{color:var(--warn)}.cr{color:var(--crush)}
+.attr{display:flex;align-items:center;justify-content:center;gap:4px;font-size:8.5px;color:var(--mut);padding-bottom:2px}.gk{width:10px;height:10px;border-radius:50%;background:#8BC53F}
+.cap{margin-top:10px;font-size:11.5px;line-height:1.45}.cap b{display:block;font-size:13.5px}
+</style>
+
+<h2>Photo page with real CoinGecko token images</h2>
+<p class="subtitle">Two ways to fill the photo area. <b>A</b> crops the image to fill the whole area. <b>B</b> shows the full image as a big rounded square over a blurred copy of itself, so logos never get cut off. Click the one you prefer.</p>
+
+<div class="grid">
+  <div class="v option" data-choice="A-cover" onclick="toggleSelect(this)" style="display:block;border:0;background:none;padding:0"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Practice · 46</span></div>
+    <div class="tabs"><span class="tab on">Fresh</span><span class="tab">PQ</span><span class="tab">AI</span><span class="tab">RWAs</span></div>
+    <div class="card"><div class="hero"><img class="cover" src="https://coin-images.coingecko.com/coins/images/52701/large/u312bPNA_400x400.jpg?1734044765"><div class="seg"><span class="on"></span><span></span><span></span><span></span></div></div>
+      <div class="bot"><div class="nm">arc <i class="ph-bold ph-seal-check"></i></div><div class="meta">11 mo old · $2.4M liquidity · <span class="g">+12.4%</span></div></div></div>
+    <div class="act"><div class="ab sm w"><i class="ph-bold ph-arrow-counter-clockwise"></i></div><div class="ab lg r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab lg lk"><i class="ph-fill ph-heart"></i></div></div>
+    <div class="attr">Data by <span class="gk"></span>CoinGecko</div>
+  </div></div><div class="cap"><b>A · Fill (arc)</b>Image cropped to fill the area. Most immersive, like a dating photo, but square logos lose their sides.</div></div>
+
+  <div class="v option" data-choice="B-arc" onclick="toggleSelect(this)" style="display:block;border:0;background:none;padding:0"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Practice · 46</span></div>
+    <div class="tabs"><span class="tab on">Fresh</span><span class="tab">PQ</span><span class="tab">AI</span><span class="tab">RWAs</span></div>
+    <div class="card"><div class="hero"><img class="blur" src="https://coin-images.coingecko.com/coins/images/52701/large/u312bPNA_400x400.jpg?1734044765"><img class="contain" src="https://coin-images.coingecko.com/coins/images/52701/large/u312bPNA_400x400.jpg?1734044765"><div class="seg"><span class="on"></span><span></span><span></span><span></span></div></div>
+      <div class="bot"><div class="nm">arc <i class="ph-bold ph-seal-check"></i></div><div class="meta">11 mo old · $2.4M liquidity · <span class="g">+12.4%</span></div></div></div>
+    <div class="act"><div class="ab sm w"><i class="ph-bold ph-arrow-counter-clockwise"></i></div><div class="ab lg r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab lg lk"><i class="ph-fill ph-heart"></i></div></div>
+    <div class="attr">Data by <span class="gk"></span>CoinGecko</div>
+  </div></div><div class="cap"><b>B · Full image + blur (arc)</b>Whole logo visible, the blur fills the rest with the token's own colours.</div></div>
+
+  <div class="v option" data-choice="B-griffain" onclick="toggleSelect(this)" style="display:block;border:0;background:none;padding:0"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Practice · 46</span></div>
+    <div class="tabs"><span class="tab">Fresh</span><span class="tab">PQ</span><span class="tab on">AI</span><span class="tab">RWAs</span></div>
+    <div class="card"><div class="hero"><img class="blur" src="https://coin-images.coingecko.com/coins/images/52547/large/aAp7HijF4Uf1SkZO3FsVMyrbBc5kux_0vIlI7Amxiu7ygza2T_Swtp8bA2KoL_yU0YWw7c52LG9wflD7b5KMZ6GNJgDtgQfmMKy75SBQ5ldIHl6qffC9SNWqKyvqKQJ5sWZgJnXztPPsuJD_IVTTdPlabPlxxuNq7OAxQcjCbRxnge3tim3QyyIrc5vTOzWR93BoZVf0pd7EzwziVlhzov.jpg?1733590142"><img class="contain" src="https://coin-images.coingecko.com/coins/images/52547/large/aAp7HijF4Uf1SkZO3FsVMyrbBc5kux_0vIlI7Amxiu7ygza2T_Swtp8bA2KoL_yU0YWw7c52LG9wflD7b5KMZ6GNJgDtgQfmMKy75SBQ5ldIHl6qffC9SNWqKyvqKQJ5sWZgJnXztPPsuJD_IVTTdPlabPlxxuNq7OAxQcjCbRxnge3tim3QyyIrc5vTOzWR93BoZVf0pd7EzwziVlhzov.jpg?1733590142"><div class="seg"><span class="on"></span><span></span><span></span><span></span></div></div>
+      <div class="bot"><div class="nm">GRIFFAIN <i class="ph-bold ph-seal-check"></i></div><div class="meta">1 yr old · $1.1M liquidity · <span class="r">-3.2%</span></div></div></div>
+    <div class="act"><div class="ab sm w"><i class="ph-bold ph-arrow-counter-clockwise"></i></div><div class="ab lg r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab lg lk"><i class="ph-fill ph-heart"></i></div></div>
+    <div class="attr">Data by <span class="gk"></span>CoinGecko</div>
+  </div></div><div class="cap"><b>B · GRIFFAIN</b>Same treatment on a dark logo.</div></div>
+
+  <div class="v option" data-choice="B-paxg" onclick="toggleSelect(this)" style="display:block;border:0;background:none;padding:0"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Practice · 46</span></div>
+    <div class="tabs"><span class="tab">Fresh</span><span class="tab">PQ</span><span class="tab">AI</span><span class="tab on">RWAs</span></div>
+    <div class="card"><div class="hero"><img class="blur" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png?1785284785"><img class="contain" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png?1785284785" style="border-radius:50%"><div class="seg"><span class="on"></span><span></span><span></span><span></span></div></div>
+      <div class="bot"><div class="nm">PAXG <i class="ph-bold ph-seal-check"></i></div><div class="meta">Gold, tokenized · $8.2M liquidity · <span class="g">+0.4%</span></div></div></div>
+    <div class="act"><div class="ab sm w"><i class="ph-bold ph-arrow-counter-clockwise"></i></div><div class="ab lg r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab lg lk"><i class="ph-fill ph-heart"></i></div></div>
+    <div class="attr">Data by <span class="gk"></span>CoinGecko</div>
+  </div></div><div class="cap"><b>B · PAXG</b>A round, transparent logo: shown whole, the blur picks up its gold.</div></div>
+</div>

@@ -52,3 +52,9 @@ export function formatSincePct(p: number | null, opts: { unsigned?: boolean } = 
   if (opts.unsigned || v === 0) return abs
   return `${v > 0 ? '+' : MINUS}${abs}`
 }
+
+/** A whole count with thousands separators ("41,203"); `n/a` when unknown. */
+export function formatCount(n: number | null): string {
+  if (n === null || !Number.isFinite(n)) return NA
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}

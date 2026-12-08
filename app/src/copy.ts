@@ -96,7 +96,19 @@ export const copy = {
   likesLeft: (n: number) => `${n} left`,
   openProfile: (symbol: string) => `Open ${symbol} profile`,
   pager: { previous: 'Previous photo', next: 'Next photo' },
-  admirersPage: { admirers: 'Admirers', top10: 'Top 10 own', liquidity: 'Liquidity' },
+  /** The card's four pages (labels shown uppercase). */
+  cardPages: {
+    price: 'Price · 24h',
+    flags: 'Flags',
+    noFlags: 'No flags yet',
+    more: (n: number) => `+${n} more`,
+    admirers: 'Admirers',
+    top10: 'Top 10 own',
+    rwa: (issuer: string, premiumPct: number) => `Issuer ${issuer} · ${premiumPct}% vs real asset`,
+  },
+  notTradable: 'Not tradable yet',
+  /** The deck header's merged mode + likes pill ("Practice · 46"). */
+  modePill: (mode: string, likesLeft: number | null) => (likesLeft === null ? mode : `${mode} · ${likesLeft}`),
 
   // Filters (Dealbreakers) sheet
   filters: {

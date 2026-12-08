@@ -50,6 +50,6 @@ const styles = StyleSheet.create({
   halves: { ...(StyleSheet.absoluteFill as object), flexDirection: 'row' },
   half: { flex: 1 },
   segments: { position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', gap: 4 },
-  segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(245,245,247,0.18)' },
+  segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(245,245,247,0.3)' },
   segmentOn: { backgroundColor: colors.text },
 })
