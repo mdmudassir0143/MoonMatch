@@ -164,7 +164,7 @@ describe('token profile', () => {
       await render()
       await waitFor(() => expect(screen.getByText('Still dating')).toBeTruthy())
       expect(screen.getByText('Since you matched')).toBeTruthy()
-      expect(screen.getByText('50%')).toBeTruthy()
+      expect(screen.getByText('50.0%')).toBeTruthy()
       expect(screen.getByText('Matched 2d ago · Practice')).toBeTruthy()
     })
 

@@ -31,6 +31,11 @@ describe('Top Picks facts', () => {
     expect(pickLine(card({ gtScore: null }))).toBe('n/a')
   })
 
+  it('GT score is a whole number', () => {
+    expect(pickLine(card({ gtScore: 68.31168831168831 }))).toBe('GT 68')
+    expect(pickLine(card({ gtScore: 55.5, flags: [{ id: 'mint_authority', tone: 'red', label: 'x' }] }))).toBe('GT 56')
+  })
+
   it('refreshes in whole hours, at least 1', () => {
     const now = 1_000_000
     expect(refreshesInHours(now + 14 * 3_600_000 - 60_000, now)).toBe(14)
@@ -46,11 +51,16 @@ describe('Top Picks facts', () => {
 
 describe('relationship status line', () => {
   it('uses Still dating / Situationship / Ghosted with the % since the match', () => {
-    expect(statusLine(8.2)).toBe('Still dating · up 8% since you matched')
-    expect(statusLine(0)).toBe('Still dating · up 0% since you matched')
-    expect(statusLine(-14)).toBe('Situationship · down 14% since you matched')
-    expect(statusLine(-41)).toBe('Ghosted you · −41%')
+    expect(statusLine(8.2)).toBe('Still dating · +8.2%')
+    expect(statusLine(0)).toBe('Still dating · 0.0%')
+    expect(statusLine(-0.2)).toBe('Situationship · \u22120.2%')
+    expect(statusLine(-14)).toBe('Situationship · \u221214.0%')
+    expect(statusLine(-41)).toBe('Ghosted you · \u221241.0%')
     expect(statusLine(null)).toBe('Change since you matched n/a')
+  })
+
+  it('fits a 360dp row: never longer than 24 characters with a %', () => {
+    for (const p of [-0.2, -14.25, -29.99, -99.9, 0, 8.2, 1234.5]) expect(statusLine(p).length).toBeLessThanOrEqual(24)
   })
 })
 
@@ -84,5 +94,20 @@ describe('Hall of Flames own row', () => {
 
   it('pins a local row when the user is not on the board', () => {
     expect(ownRowPin(rows(5), 'ME', 7)).toEqual({ kind: 'local' })
+  })
+})
+
+describe('formatSincePct', () => {
+  it('one decimal, U+2212 minus, + for gains, n/a when unknown', async () => {
+    const { formatSincePct } = await import('../src/deck/format')
+    expect(formatSincePct(-0.2)).toBe('−0.2%')
+    expect(formatSincePct(8.25)).toBe('+8.3%')
+    expect(formatSincePct(50)).toBe('+50.0%')
+    expect(formatSincePct(-0.01)).toBe('0.0%')
+    expect(formatSincePct(0)).toBe('0.0%')
+    expect(formatSincePct(null)).toBe('n/a')
+    expect(formatSincePct(Number.NaN)).toBe('n/a')
+    expect(formatSincePct(-12, { unsigned: true })).toBe('12.0%')
+    expect(formatSincePct(-12)).not.toMatch(/[–—]/)
   })
 })

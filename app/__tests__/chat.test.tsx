@@ -264,7 +264,7 @@ describe('chat screen', () => {
     it('header shows status + % since match, the match date and Solscan', async () => {
       await renderWithProviders(<Chat />)
       await waitFor(() => expect(screen.getByText('Still dating')).toBeTruthy())
-      expect(screen.getByText('100%')).toBeTruthy()
+      expect(screen.getByText('100.0%')).toBeTruthy()
       expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
       expect(screen.getByLabelText('Solscan')).toBeTruthy()
     })

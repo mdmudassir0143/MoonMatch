@@ -10,7 +10,7 @@ import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
 import { Icon } from '../../src/components/Icon'
 import { copy, relationshipStatus } from '../../src/copy'
-import { formatChip } from '../../src/deck/format'
+import { formatSincePct } from '../../src/deck/format'
 import { useChatted } from '../../src/matches/chattedStore'
 import type { MatchEntry } from '../../src/matches/matchesStore'
 import { statusLine } from '../../src/matches/relationship'
@@ -214,9 +214,18 @@ export default function MatchesScreen() {
                   </Text>
                   {i.isSuper ? <Icon name="star" size={14} color={colors.crush} weight="fill" /> : null}
                 </View>
-                <Text style={[styles.status, status === 'Situationship' && { color: colors.down }]} numberOfLines={1}>
-                  {statusLine(i.changePct)}
-                </Text>
+                <View style={styles.statusRow}>
+                  {i.changePct !== null ? (
+                    <Icon
+                      name={i.changePct < 0 ? 'trend-down' : 'trend-up'}
+                      size={13}
+                      color={changeColor(i.changePct)}
+                    />
+                  ) : null}
+                  <Text style={[styles.status, status === 'Situationship' && { color: colors.down }]} numberOfLines={1}>
+                    {statusLine(i.changePct)}
+                  </Text>
+                </View>
               </View>
               <View style={styles.right}>
                 <View style={styles.change}>
@@ -228,7 +237,7 @@ export default function MatchesScreen() {
                     />
                   ) : null}
                   <Text style={[styles.changeText, { color: changeColor(i.changePct) }]}>
-                    {formatChip(i.changePct)}
+                    {formatSincePct(i.changePct)}
                   </Text>
                 </View>
                 <View style={styles.actions}>
@@ -320,7 +329,8 @@ const styles = StyleSheet.create({
   mid: { flex: 1, minWidth: 0, gap: 3 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   symbol: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
-  status: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  status: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, flexShrink: 1 },
   right: { alignItems: 'flex-end', gap: 8 },
   change: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   changeText: { fontFamily: fonts.uiSemiBold, fontSize: 14 },

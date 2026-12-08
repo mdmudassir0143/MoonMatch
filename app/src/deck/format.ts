@@ -38,9 +38,17 @@ export function relativeAge(iso: string | null, now = Date.now()): string | null
 /** `Ab12…9xYz` */
 export const shortWallet = (a: string) => (a.length > 9 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a)
 
-/** Integer percent with sign for positives; `n/a` when unknown. */
-export function formatChip(p: number | null): string {
+/** U+2212, the typographic minus (never an en dash). */
+const MINUS = '\u2212'
+
+/**
+ * A "since you matched" (or 24h) move: one decimal, `+` for gains, U+2212 for losses, `n/a` when unknown
+ * ("+8.2%", "\u22120.2%", "0.0%"). `unsigned` drops the sign for lines where a trend icon shows direction.
+ */
+export function formatSincePct(p: number | null, opts: { unsigned?: boolean } = {}): string {
   if (p === null || !Number.isFinite(p)) return NA
   const v = Math.round(p * 10) / 10
-  return `${v > 0 ? '+' : ''}${v}%`
+  const abs = `${Math.abs(v).toFixed(1)}%`
+  if (opts.unsigned || v === 0) return abs
+  return `${v > 0 ? '+' : MINUS}${abs}`
 }

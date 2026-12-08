@@ -23,7 +23,7 @@ import { CrossModeBanner } from '../../src/components/CrossModeBanner'
 import { Icon } from '../../src/components/Icon'
 import { copy, relationshipStatus } from '../../src/copy'
 import { getCachedCard } from '../../src/deck/cardCache'
-import { formatChip } from '../../src/deck/format'
+import { formatSincePct } from '../../src/deck/format'
 import { solscanUrl } from '../../src/deck/matchOverlayStore'
 import { chattedStore } from '../../src/matches/chattedStore'
 import { profileHref, viewNetworkOf } from '../../src/matches/links'
@@ -207,9 +207,7 @@ export default function ChatScreen() {
               <>
                 <Text style={[styles.status, { color: statusColor }]}>·</Text>
                 <Icon name={since < 0 ? 'trend-down' : 'trend-up'} size={14} color={statusColor} />
-                <Text style={[styles.status, { color: statusColor }]}>
-                  {formatChip(Math.abs(since)).replace('+', '')}
-                </Text>
+                <Text style={[styles.status, { color: statusColor }]}>{formatSincePct(since, { unsigned: true })}</Text>
               </>
             ) : (
               <Text style={styles.status}>n/a</Text>

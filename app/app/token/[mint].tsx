@@ -16,7 +16,7 @@ import { toast } from '../../src/components/Toast'
 import { copy, relationshipStatus } from '../../src/copy'
 import { cacheCard, getCachedCard, useDismissed } from '../../src/deck/cardCache'
 import { compactAge, isVerified } from '../../src/deck/cardFacts'
-import { formatChip, formatPrice, relativeAge, shortWallet } from '../../src/deck/format'
+import { formatPrice, formatSincePct, relativeAge, shortWallet } from '../../src/deck/format'
 import { sparklinePath } from '../../src/deck/Sparkline'
 import { useSwipeActions } from '../../src/deck/useSwipeActions'
 import { chatHref, viewNetworkOf } from '../../src/matches/links'
@@ -177,7 +177,7 @@ function Trend({ pct, size = 15 }: { pct: number | null; size?: number }) {
   return (
     <View style={styles.trend}>
       <Icon name={up ? 'trend-up' : 'trend-down'} size={size + 1} color={color} />
-      <Text style={[styles.trendText, { color, fontSize: size }]}>{formatChip(Math.abs(pct)).replace('+', '')}</Text>
+      <Text style={[styles.trendText, { color, fontSize: size }]}>{formatSincePct(pct, { unsigned: true })}</Text>
     </View>
   )
 }

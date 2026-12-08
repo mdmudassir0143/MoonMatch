@@ -1,5 +1,6 @@
 import { relationshipStatus } from '../copy'
 import type { ChartPoint } from '../api/client'
+import { formatSincePct } from '../deck/format'
 
 /** % change from the match (entry) price to `current`; null when either is unknown. */
 export function changeSinceMatch(entryPriceUsd: number | null, current: number | null): number | null {
@@ -37,13 +38,11 @@ export function formatMatchDate(iso: string): string {
 }
 
 /**
- * The Messages-row status line: "Still dating · up 8% since you matched",
- * "Situationship · down 14% since you matched", "Ghosted you · −41%".
+ * The Messages-row status line, short enough for one line on a 360dp phone:
+ * "Still dating · +8.2%", "Situationship · \u22120.2%", "Ghosted you · \u221241.0%".
  */
 export function statusLine(changePct: number | null): string {
   const status = relationshipStatus(changePct)
   if (status === null || changePct === null) return 'Change since you matched n/a'
-  const abs = Math.round(Math.abs(changePct))
-  if (status === 'Ghosted') return `Ghosted you · −${abs}%`
-  return `${status} · ${changePct >= 0 ? 'up' : 'down'} ${abs}% since you matched`
+  return `${status === 'Ghosted' ? 'Ghosted you' : status} · ${formatSincePct(changePct)}`
 }
