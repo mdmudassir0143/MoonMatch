@@ -1,5 +1,8 @@
 export type Network = 'devnet' | 'mainnet';
-export type DeckId = 'fresh' | 'ai' | 'rwa';
+export const DECK_IDS = ['fresh', 'ai', 'rwa', 'pq'] as const;
+export type DeckId = (typeof DECK_IDS)[number];
+export const DECK_LABELS: Record<DeckId, string> = { fresh: 'Fresh', ai: 'AI', rwa: 'RWAs', pq: 'PQ' };
+export const isDeckId = (v: unknown): v is DeckId => typeof v === 'string' && (DECK_IDS as readonly string[]).includes(v);
 export type SwipeKind = 'like' | 'super';
 
 export type FlagId =
@@ -111,4 +114,21 @@ export interface TrendingRow {
   imageUrl: string | null;
   /** Distinct wallets that liked this mint in the last 24h (admirers). */
   likes24h: number;
+}
+
+/** One of a wallet's public picks (Hall of Flames). */
+export interface WalletDate {
+  mint: string;
+  symbol: string;
+  imageUrl: string | null;
+  kind: SwipeKind;
+  swipedAt: string;
+  entryPriceUsd: number;
+  currentPriceUsd: number | null;
+  changePct: number | null;
+}
+
+export interface WalletDatesResponse {
+  wallet: string;
+  dates: WalletDate[];
 }

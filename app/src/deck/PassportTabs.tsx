@@ -5,8 +5,8 @@ import { Segmented } from '../components/Segmented'
 import { copy } from '../copy'
 import { colors } from '../theme'
 
-export const DECK_LABELS: Record<DeckId, string> = { fresh: 'Fresh', ai: 'AI', rwa: 'RWAs' }
-const ICONS: Record<DeckId, IconName> = { fresh: 'sparkle', ai: 'robot', rwa: 'bank' }
+export const DECK_LABELS: Record<DeckId, string> = { fresh: 'Fresh', ai: 'AI', rwa: 'RWAs', pq: 'PQ' }
+const ICONS: Record<DeckId, IconName> = { fresh: 'sparkle', ai: 'robot', rwa: 'bank', pq: 'shield-check' }
 const ORDER: DeckId[] = ['fresh', 'ai', 'rwa']
 
 /** Passport tabs (Fresh / AI / RWAs) plus the Dealbreakers (filters) button. */

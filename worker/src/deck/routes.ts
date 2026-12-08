@@ -1,11 +1,10 @@
-import { DEFAULT_DEALBREAKERS, type Dealbreakers, type DeckId, type DeckPage } from '@moonmatch/shared';
+import { DEFAULT_DEALBREAKERS, isDeckId, type Dealbreakers, type DeckId, type DeckPage } from '@moonmatch/shared';
 import { Hono } from 'hono';
 import { CoinGeckoError } from '../coingecko/client';
 import type { AppEnv } from '../env';
 import { buildDeckWithMeta } from './build';
 import { cacheGet, cachePut } from '../cache';
 
-const DECKS: DeckId[] = ['fresh', 'ai', 'rwa'];
 const PAGE_TTL = 60;
 
 export function decodeFilters(raw: string | undefined): Dealbreakers | null {
@@ -45,7 +44,7 @@ export const deckRoutes = new Hono<AppEnv>();
 
 deckRoutes.get('/', async (c) => {
   const deck = c.req.query('deck') as DeckId;
-  if (!DECKS.includes(deck)) return c.json({ error: 'invalid deck' }, 400);
+  if (!isDeckId(deck)) return c.json({ error: 'invalid deck' }, 400);
   const cursor = c.req.query('cursor') ?? '';
   if (cursor && !/^\d{1,3}(\.\d{1,3})?$/.test(cursor)) return c.json({ error: 'invalid cursor' }, 400);
   const filters = decodeFilters(c.req.query('filters'));

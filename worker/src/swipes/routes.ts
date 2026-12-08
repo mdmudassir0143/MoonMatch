@@ -1,4 +1,4 @@
-import type { DeckId, MatchRow, Network, SwipeKind } from "@moonmatch/shared";
+import { isDeckId, type DeckId, MatchRow, Network, SwipeKind } from "@moonmatch/shared";
 import { Hono } from "hono";
 import type { AppEnv, Env } from "../env";
 import { solPriceUsd, tokenInfo, tokenPrices } from "../coingecko/endpoints";
@@ -39,7 +39,6 @@ interface Row {
 }
 
 const B58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
-const DECKS = ["fresh", "ai", "rwa"];
 
 function toMatch(r: Row): MatchRow {
   const price = r.entry_price_usd ?? 0;
@@ -93,7 +92,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
       !B58.test(mint) ||
       mint.length < 32 ||
       mint.length > 44 ||
-      !DECKS.includes(deck) ||
+      !isDeckId(deck) ||
       (kind !== "like" && kind !== "super") ||
       (side !== "buy" && side !== "sell")
     ) {

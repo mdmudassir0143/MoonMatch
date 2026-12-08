@@ -43,6 +43,7 @@ app.route('/swipes', swipeRoutes);
 app.use('/matches', requireAuth);
 app.use('/matches/*', requireAuth);
 app.use('/leaderboard', requireAuth);
+app.use('/wallets/*', requireAuth);
 app.route('/', matchRoutes);
 
 app.use('/picks', requireAuth);

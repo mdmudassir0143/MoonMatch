@@ -74,5 +74,6 @@ export const deckGradients = {
   fresh: [colors.surface, colors.surface],
   ai: [colors.surface, colors.surface],
   rwa: [colors.surface, colors.surface],
+  pq: [colors.surface, colors.surface],
 } as const
-export const deckAccent = { fresh: colors.up, ai: colors.crush, rwa: colors.warn } as const
+export const deckAccent = { fresh: colors.up, ai: colors.crush, rwa: colors.warn, pq: colors.crush } as const

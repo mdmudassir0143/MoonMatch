@@ -1,6 +1,10 @@
+import { cacheGetJson, cachePutJson } from "../cache";
 import {
   WSOL_MINT,
   categoryPools,
+  coinsListWithPlatforms,
+  coinsMarkets,
+  prefetchPools,
   newPools,
   rwaById,
   rwaMarkets,
@@ -159,4 +163,78 @@ export async function rwaSource(env: Env, page: number): Promise<SourcePage> {
     nextPage: page * RWA_PER_PAGE < all.length ? page + 1 : null,
     cost: cost.n,
   };
+}
+
+// CoinGecko has no on-chain post-quantum category; the coins API category below is the closest list
+// (36 coins, ~5 on Solana; verified live 2026-12-08).
+export const PQ_CATEGORY_ID = "quantum-resistant";
+const PQ_CACHE_KEY = "pq:coins";
+const PQ_TTL = 86_400;
+/** Each mint costs one tokenPools call plus two enrichment calls; 14 keeps a cold page under 45 calls. */
+const PQ_MAX_MINTS = 14;
+const SOLANA_MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+export interface PqCoin {
+  id: string;
+  symbol: string;
+  name: string;
+  mint: string;
+}
+
+/**
+ * Quantum-resistant coins that have a Solana mint. The (large) coins/list body is parsed in memory and
+ * never cached; only the resolved list is, for 24h. Failures and empty results are not cached.
+ */
+export async function resolvePqCoins(
+  env: Env,
+): Promise<{ coins: PqCoin[]; cost: number }> {
+  const hit = await cacheGetJson<PqCoin[]>(env, PQ_CACHE_KEY);
+  if (Array.isArray(hit)) return { coins: hit, cost: 0 };
+  const [markets, list] = await Promise.all([
+    coinsMarkets(env, PQ_CATEGORY_ID),
+    coinsListWithPlatforms(env),
+  ]);
+  const inCategory = (Array.isArray(markets) ? markets : []).map((m) => m.id);
+  const byId = new Map(
+    (Array.isArray(list) ? list : []).map((c) => [c.id, c] as const),
+  );
+  const coins: PqCoin[] = [];
+  for (const id of inCategory) {
+    const c = byId.get(id);
+    const mint = c?.platforms?.solana;
+    if (!c || typeof mint !== "string" || !SOLANA_MINT.test(mint)) continue;
+    coins.push({ id, symbol: c.symbol ?? id, name: c.name ?? id, mint });
+  }
+  if (coins.length > 0) await cachePutJson(env, PQ_CACHE_KEY, coins, PQ_TTL);
+  return { coins, cost: 2 };
+}
+
+export async function pqSource(env: Env, _page: number): Promise<SourcePage> {
+  let resolved: { coins: PqCoin[]; cost: number };
+  try {
+    resolved = await resolvePqCoins(env);
+  } catch {
+    return { pools: [], nextPage: null, cost: 2 };
+  }
+  const coins = resolved.coins.slice(0, PQ_MAX_MINTS);
+  const cost = { n: resolved.cost };
+  await prefetchPools(
+    env,
+    coins.map((c) => c.mint),
+  );
+  const settled = await Promise.allSettled(
+    coins.map(async (coin): Promise<PoolWithBaseToken | null> => {
+      cost.n++;
+      const found = parsePools(await tokenPools(env, coin.mint)).find(
+        (p) => p.mint === coin.mint,
+      );
+      return found
+        ? { ...found, symbol: coin.symbol.toUpperCase(), name: coin.name }
+        : null;
+    }),
+  );
+  const pools = settled.flatMap((r) =>
+    r.status === "fulfilled" && r.value ? [r.value] : [],
+  );
+  return { pools: dedupe(pools), nextPage: null, cost: cost.n };
 }

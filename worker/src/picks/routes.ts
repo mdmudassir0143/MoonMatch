@@ -5,6 +5,7 @@ import { buildDeck } from '../deck/build';
 import type { AppEnv } from '../env';
 import { selectTopPicks } from './select';
 
+// Picks stay on the three classic decks: PQ is a niche list and would add upstream calls to a cold /picks.
 const DECKS: DeckId[] = ['fresh', 'ai', 'rwa'];
 const TRENDING_TTL = 300;
 const NETWORKS = ['devnet', 'mainnet'];

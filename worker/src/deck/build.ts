@@ -17,6 +17,7 @@ import { premiumPct } from "./rwa";
 import {
   aiSource,
   freshSource,
+  pqSource,
   rwaSource,
   type PoolWithBaseToken,
   type SourcePage,
@@ -30,6 +31,7 @@ const SOURCES: Record<DeckId, (env: Env, page: number) => Promise<SourcePage>> =
     fresh: freshSource,
     ai: aiSource,
     rwa: rwaSource,
+    pq: pqSource,
   };
 
 function num(v: string | number | null | undefined): number | null {

@@ -1,4 +1,4 @@
-import { TASTE, tasteScore, type DeckId, type LeaderRow, type MatchRow, type Network, type SwipeKind } from '@moonmatch/shared';
+import { TASTE, isDeckId, tasteScore, type DeckId, type LeaderRow, type MatchRow, type Network, type SwipeKind, type WalletDate, type WalletDatesResponse } from '@moonmatch/shared';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import { tokenPrices, walletPnl } from '../coingecko/endpoints';
@@ -16,10 +16,11 @@ export interface MatchDeps {
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const NETWORKS = ['devnet', 'mainnet'];
-const DECKS = ['fresh', 'ai', 'rwa'];
 const MATCH_CHUNK = 30;
 const MAX_LEADER_MINTS = 3000;
 const LEADER_TTL = 60;
+const DATES_TTL = 60;
+const MAX_DATES = 50;
 const VISIBLE = `${NOT_SELL} AND hidden = 0`;
 
 interface DbRow {
@@ -160,7 +161,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     const network = c.req.query('network') ?? '';
     const deck = c.req.query('deck');
     if (!NETWORKS.includes(network)) return c.json({ error: 'invalid network' }, 400);
-    if (deck !== undefined && !DECKS.includes(deck)) return c.json({ error: 'invalid deck' }, 400);
+    if (deck !== undefined && !isDeckId(deck)) return c.json({ error: 'invalid deck' }, 400);
 
     const key = `leaderboard:${network}:${deck ?? 'all'}`;
     const cached = await cacheGet(c.env, key);
@@ -207,6 +208,54 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     );
     const body = { rows };
     await cachePut(c.env, key, JSON.stringify(body), LEADER_TTL);
+    return c.json(body);
+  });
+
+  // Public picks of any wallet (Hall of Flames). Same visibility rules as the leaderboard: hidden rows and
+  // sells are excluded, fully sold-out mainnet positions are still listed.
+  r.get('/wallets/:wallet/dates', async (c) => {
+    const wallet = c.req.param('wallet');
+    const network = c.req.query('network') ?? '';
+    if (!BASE58.test(wallet) || !NETWORKS.includes(network)) return c.json({ error: 'invalid_request' }, 400);
+
+    const key = `walletdates:${network}:${wallet}`;
+    const cached = await cacheGet(c.env, key);
+    if (cached) return c.json(JSON.parse(cached));
+
+    const { results } = await c.env.DB.prepare(
+      `SELECT mint, symbol, image_url, kind, block_time, entry_price_usd FROM swipes
+       WHERE wallet = ? AND network = ? AND ${VISIBLE} AND entry_price_usd > 0
+       ORDER BY block_time ASC, rowid ASC`,
+    )
+      .bind(wallet, network)
+      .all<DbRow>();
+
+    // One row per mint: the earliest entry, promoted to super if any pick of it was a super.
+    const byMint = new Map<string, DbRow>();
+    for (const x of results) {
+      const first = byMint.get(x.mint);
+      if (!first) byMint.set(x.mint, { ...x });
+      else if (x.kind === 'super') first.kind = 'super';
+    }
+    const rows = [...byMint.values()]
+      .sort((a, b) => (b.block_time ?? 0) - (a.block_time ?? 0))
+      .slice(0, MAX_DATES);
+    const current = await priceMap(c.env, rows.map((x) => x.mint), 100);
+    const dates: WalletDate[] = rows.map((x) => {
+      const m = toMatchRow(x, current[x.mint] ?? null);
+      return {
+        mint: m.mint,
+        symbol: m.symbol,
+        imageUrl: m.imageUrl,
+        kind: m.kind,
+        swipedAt: m.swipedAt,
+        entryPriceUsd: m.entryPriceUsd,
+        currentPriceUsd: m.currentPriceUsd,
+        changePct: m.changePct,
+      };
+    });
+    const body: WalletDatesResponse = { wallet, dates };
+    await cachePut(c.env, key, JSON.stringify(body), DATES_TTL);
     return c.json(body);
   });
 

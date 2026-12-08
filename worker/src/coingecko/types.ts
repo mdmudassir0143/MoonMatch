@@ -180,6 +180,20 @@ export interface RwaToken {
 export type RwaMarketsResponse = RwaMarket[] | { data: RwaMarket[] };
 export type RwaByIdResponse = RwaMarket & { data?: RwaMarket };
 
+/** /coins/markets row (only the id is used). */
+export interface CoinMarket {
+  id: string;
+  symbol?: string;
+  name?: string;
+}
+/** /coins/list?include_platform=true row. */
+export interface CoinListEntry {
+  id: string;
+  symbol?: string;
+  name?: string;
+  platforms?: Record<string, string | null>;
+}
+
 export interface WalletTokenStat {
   network: string;
   address: string;

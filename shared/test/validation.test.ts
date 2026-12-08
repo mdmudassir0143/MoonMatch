@@ -40,3 +40,14 @@ describe('validateSpendSettings non-finite', () => {
     expect(validateSpendSettings({ ...DEFAULT_SPEND, presetsUsd: 'x' as unknown as number[] }).ok).toBe(false);
   });
 });
+
+describe('deck ids', () => {
+  it('lists every deck including pq, and validates ids', async () => {
+    const { DECK_IDS, DECK_LABELS, isDeckId } = await import('../src/types');
+    expect(DECK_IDS).toEqual(['fresh', 'ai', 'rwa', 'pq']);
+    expect(DECK_LABELS.pq).toBe('PQ');
+    expect(isDeckId('pq')).toBe(true);
+    expect(isDeckId('nope')).toBe(false);
+    expect(isDeckId(undefined)).toBe(false);
+  });
+});

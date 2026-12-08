@@ -3,6 +3,8 @@ import { cachePrefetch } from "../cache";
 import { cgFetch, cgKey, type CgFetchOptions } from "./client";
 import type {
   CategoriesResponse,
+  CoinListEntry,
+  CoinMarket,
   OhlcvResponse,
   OhlcvTimeframe,
   PoolsResponse,
@@ -230,13 +232,34 @@ export const rwaById = (env: Env, id: string) =>
   );
 
 // https://docs.coingecko.com/reference/top-pools-by-token-address (sorted by liquidity)
+const poolsPath = (mint: string) => `/onchain/networks/${NET}/tokens/${mint}/pools`;
+const POOLS_QUERY = { include: POOL_INCLUDE };
 export const tokenPools = (env: Env, mint: string) =>
-  cgFetch<PoolsResponse>(
+  cgFetch<PoolsResponse>(env, poolsPath(mint), POOLS_QUERY, TTL.pools);
+
+// https://docs.coingecko.com/reference/coins-markets (market-cap order; used for the quantum-resistant category)
+export const coinsMarkets = (env: Env, category: string) =>
+  cgFetch<CoinMarket[]>(
     env,
-    `/onchain/networks/${NET}/tokens/${mint}/pools`,
-    { include: POOL_INCLUDE },
-    TTL.pools,
+    '/coins/markets',
+    { vs_currency: 'usd', category, per_page: '250' },
+    TTL.static,
+    { cache: false },
   );
+
+// https://docs.coingecko.com/reference/coins-list (several MB with platforms: parsed in memory, never cached)
+export const coinsListWithPlatforms = (env: Env) =>
+  cgFetch<CoinListEntry[]>(env, '/coins/list', { include_platform: 'true' }, TTL.static, {
+    cache: false,
+  });
+
+/** Bulk-load the cache rows tokenPools(mint) will read, in one query. */
+export async function prefetchPools(env: Env, mints: string[]): Promise<void> {
+  await cachePrefetch(
+    env,
+    await Promise.all(mints.map((m) => cgKey(poolsPath(m), POOLS_QUERY))),
+  );
+}
 
 // https://docs.coingecko.com/reference/wallet-pnl (Analyst plan and above)
 export const walletPnl = (env: Env, wallet: string) =>

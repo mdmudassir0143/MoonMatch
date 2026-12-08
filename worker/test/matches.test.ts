@@ -62,6 +62,7 @@ function build(prices: Record<string, string> | 'fail' = {}, pnl?: unknown, chai
       .use('/matches/*', requireAuth)
       .use('/matches', requireAuth)
       .use('/leaderboard', requireAuth)
+      .use('/wallets/*', requireAuth)
       .route(
         '/',
         makeMatchRoutes({
@@ -365,5 +366,84 @@ describe('POST /matches/:mint/rematch', () => {
     expect((await post(a, M, {})).status).toBe(400);
     expect((await post(a, 'bad!', { network: 'devnet' })).status).toBe(400);
     expect((await a.request(`/matches/${M}/rematch`, { method: 'POST', body: '{"network":"devnet"}' }, e)).status).toBe(401);
+  });
+});
+
+describe('GET /wallets/:wallet/dates', () => {
+  const WD = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnop';
+  const url = (w = WD, net = 'mainnet') => `/wallets/${w}/dates?network=${net}`;
+  type Body = { wallet: string; dates: any[] };
+
+  it('lists visible non-sell picks newest first, one row per mint (earliest entry, super if any)', async () => {
+    await insert(WD, 'older', { t: 100, entry: 1 });
+    await insert(WD, 'twice', { t: 200, entry: 2, kind: 'like' });
+    await insert(WD, 'twice', { t: 300, entry: 4, kind: 'super' });
+    await insert(WD, 'newest', { t: 400, entry: 10 });
+    const { a } = build({ older: '2', twice: '3', newest: '5' });
+    const res = await get(a, url());
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Body;
+    expect(body.wallet).toBe(WD);
+    expect(body.dates.map((d) => d.mint)).toEqual(['newest', 'twice', 'older']);
+    expect(body.dates[1]).toEqual({
+      mint: 'twice', symbol: 'TWICE', imageUrl: null, kind: 'super',
+      swipedAt: new Date(200 * 1000).toISOString(), entryPriceUsd: 2, currentPriceUsd: 3, changePct: 50,
+    });
+    expect(body.dates[0].changePct).toBe(-50);
+  });
+
+  it('excludes hidden rows and sells, keeps sold-out mainnet positions, ignores other wallets/networks', async () => {
+    await insert(WD, 'shown', { t: 100 });
+    await insert(WD, 'hid', { t: 110 });
+    await e.DB.prepare("UPDATE swipes SET hidden = 1 WHERE mint = 'hid'").run();
+    await insert(WD, 'soldout', { t: 120 });
+    await insert(WD, 'soldout', { t: 130, usd: -5, pct: 100 });
+    await insert(WD, 'devnetonly', { t: 140, network: 'devnet', usd: null });
+    await insert('someoneelse', 'other', { t: 150 });
+    const { a } = build({ shown: '2', soldout: '2' });
+    const body = (await (await get(a, url())).json()) as Body;
+    expect(body.dates.map((d) => d.mint).sort()).toEqual(['shown', 'soldout']);
+    const dev = (await (await get(a, url(WD, 'devnet'))).json()) as Body;
+    expect(dev.dates.map((d) => d.mint)).toEqual(['devnetonly']);
+  });
+
+  it('caps at 50 rows and keeps null current price when pricing fails', async () => {
+    for (let i = 0; i < 60; i++) await insert(WD, `m${i}`, { t: 1000 + i });
+    const { a } = build('fail');
+    const body = (await (await get(a, url())).json()) as Body;
+    expect(body.dates).toHaveLength(50);
+    expect(body.dates[0].mint).toBe('m59');
+    expect(body.dates[0]).toMatchObject({ currentPriceUsd: null, changePct: null });
+  });
+
+  it('prices all mints in one batched call and caches 60s per wallet and network', async () => {
+    await insert(WD, 'a1');
+    await insert(WD, 'b1');
+    await insert(WD, 'd1', { network: 'devnet', usd: null });
+    const { a, calls } = build({ a1: '2', b1: '2', d1: '2' });
+    await get(a, url());
+    await get(a, url());
+    expect(calls).toHaveLength(1);
+    expect(calls[0].sort()).toEqual(['a1', 'b1']);
+    await get(a, url(WD, 'devnet'));
+    expect(calls).toHaveLength(2);
+  });
+
+  it('empty wallet returns an empty list', async () => {
+    const { a } = build({});
+    expect(await (await get(a, url())).json()).toEqual({ wallet: WD, dates: [] });
+  });
+
+  it('400 on a bad wallet or network, 401 without auth', async () => {
+    const { a } = build({});
+    expect((await get(a, url('short'))).status).toBe(400);
+    expect((await get(a, url('l'.repeat(40)))).status).toBe(400);
+    expect((await get(a, url(WD, 'testnet'))).status).toBe(400);
+    expect((await get(a, `/wallets/${WD}/dates`)).status).toBe(400);
+    expect((await a.request(url(), {}, e)).status).toBe(401);
+  });
+
+  it('is wired into the real app behind auth', async () => {
+    expect((await realApp.request(url(), {}, e)).status).toBe(401);
   });
 });
