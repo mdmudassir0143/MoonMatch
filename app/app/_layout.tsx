@@ -1,3 +1,4 @@
+import { useFonts } from 'expo-font'
 import { SplashScreen, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
@@ -10,6 +11,7 @@ import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
 import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
 import { usePush } from '../src/push/usePush'
+import { fontAssets } from '../src/fonts'
 import { useStore } from '../src/state/store'
 import { colors } from '../src/theme'
 
@@ -18,13 +20,16 @@ SplashScreen.preventAutoHideAsync()
 function RootNavigator() {
   const hydrated = useStore((s) => s.hydrated)
   const signedIn = useStore((s) => s.jwt !== null)
+  // A font that fails to load falls back to the system face rather than holding the splash forever.
+  const [fontsLoaded, fontError] = useFonts(fontAssets)
+  const ready = hydrated && (fontsLoaded || fontError !== null)
   usePush()
   useEffect(() => {
-    if (hydrated) SplashScreen.hideAsync()
-  }, [hydrated])
-  if (!hydrated) return null
+    if (ready) SplashScreen.hideAsync()
+  }, [ready])
+  if (!ready) return null
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ink } }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />
@@ -71,12 +76,12 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   blocked: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
     gap: 12,
   },
   blockedTitle: { color: colors.text, fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  blockedBody: { color: colors.textDim, fontSize: 14, textAlign: 'center' },
+  blockedBody: { color: colors.muted, fontSize: 14, textAlign: 'center' },
 })

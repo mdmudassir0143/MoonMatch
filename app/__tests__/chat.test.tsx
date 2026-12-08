@@ -67,7 +67,7 @@ describe('chat screen', () => {
     await fireEvent.changeText(screen.getByTestId('chat-input'), 'hi')
     await fireEvent.press(screen.getByText('Send'))
     await waitFor(() => expect(screen.getByText('Hello there')).toBeTruthy())
-    expect(screen.getAllByText('Data by Coingecko API').length).toBe(1)
+    expect(screen.getAllByLabelText('Data by Coingecko API').length).toBe(1)
   })
 
   it('tapping a suggested chip sends that text', async () => {
@@ -158,7 +158,7 @@ describe('chat screen', () => {
     await renderWithProviders(<Chat />)
     await fireEvent.press(screen.getByText('Who holds you?'))
     await waitFor(() => expect(screen.getByTestId('typing')).toBeTruthy())
-    expect(screen.queryByText('Data by Coingecko API')).toBeNull()
+    expect(screen.queryByLabelText('Data by Coingecko API')).toBeNull()
     release()
     await waitFor(() => expect(screen.getByText('hi')).toBeTruthy())
   })

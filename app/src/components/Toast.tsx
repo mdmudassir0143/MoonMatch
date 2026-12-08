@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { create } from 'zustand'
-import { colors, fontSizes, radii, spacing } from '../theme'
+import { colors, fonts, spacing } from '../theme'
+import { Icon, type IconName } from './Icon'
 
 type Tone = 'info' | 'error' | 'success'
 interface ToastState {
@@ -20,7 +21,11 @@ export const useToast = create<ToastState>((set) => ({
 
 export const toast = (message: string, tone: Tone = 'info') => useToast.getState().show(message, tone)
 
-const toneColor: Record<Tone, string> = { info: colors.info, error: colors.red, success: colors.green }
+const toneIcon: Record<Tone, { name: IconName; color: string }> = {
+  info: { name: 'info', color: colors.muted },
+  error: { name: 'warning-circle', color: colors.down },
+  success: { name: 'check-circle', color: colors.up },
+}
 
 /** Mount once near the root; renders the current toast and auto-dismisses it. */
 export function ToastHost() {
@@ -31,9 +36,11 @@ export function ToastHost() {
     return () => clearTimeout(t)
   }, [message, hide])
   if (!message) return null
+  const glyph = toneIcon[tone]
   return (
     <View pointerEvents="none" style={styles.wrap}>
-      <View style={[styles.toast, { borderColor: toneColor[tone] }]}>
+      <View style={styles.toast} accessibilityLiveRegion="polite">
+        <Icon name={glyph.name} size={20} color={glyph.color} />
         <Text style={styles.text}>{message}</Text>
       </View>
     </View>
@@ -41,13 +48,17 @@ export function ToastHost() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, bottom: 48, alignItems: 'center', paddingHorizontal: spacing.md },
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 96, alignItems: 'center', paddingHorizontal: spacing.md },
   toast: {
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    maxWidth: 480,
+    backgroundColor: colors.surface2,
+    borderRadius: 16,
+    paddingLeft: 14,
+    paddingRight: 18,
+    paddingVertical: 12,
   },
-  text: { color: colors.text, fontSize: fontSizes.sm },
+  text: { flexShrink: 1, color: colors.text, fontFamily: fonts.uiMedium, fontSize: 14, lineHeight: 19 },
 })

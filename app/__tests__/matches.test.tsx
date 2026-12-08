@@ -61,7 +61,7 @@ describe('matches', () => {
     await renderWithProviders(<Matches />)
     await waitFor(() => expect(screen.getByText('WIF')).toBeTruthy())
     expect(screen.getByText('Mainnet only')).toBeTruthy()
-    expect(StyleSheet.flatten(screen.getByText('-12%').props.style).color).toBe('#FF4D6A')
+    expect(StyleSheet.flatten(screen.getByText('-12%').props.style).color).toBe('#FF3B5C')
     expect(m.api.walletPnl).not.toHaveBeenCalled()
   })
 
@@ -104,17 +104,17 @@ describe('CoinGecko attribution on data screens', () => {
   it('Matches shows the attribution as a list footer', async () => {
     await renderWithProviders(<Matches />)
     await waitFor(() => expect(screen.getByText('WIF')).toBeTruthy())
-    expect(screen.getByText('Data by Coingecko API')).toBeTruthy()
+    expect(screen.getByLabelText('Data by Coingecko API')).toBeTruthy()
   })
 
   it('Profile shows the attribution', async () => {
     await renderWithProviders(<Profile />)
-    expect(screen.getByText('Data by Coingecko API')).toBeTruthy()
+    expect(screen.getByLabelText('Data by Coingecko API')).toBeTruthy()
   })
 
   it('Leaderboard shows the attribution', async () => {
     await renderWithProviders(<Leaderboard />)
     await waitFor(() => expect(m.api.leaderboard).toHaveBeenCalled())
-    expect(screen.getByText('Data by Coingecko API')).toBeTruthy()
+    expect(screen.getByLabelText('Data by Coingecko API')).toBeTruthy()
   })
 })

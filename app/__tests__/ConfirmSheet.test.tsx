@@ -15,7 +15,7 @@ describe('ConfirmSheet', () => {
     expect(screen.getByText('You get ~123.45 WIF')).toBeTruthy()
     expect(screen.getByText('Price impact 0.4%')).toBeTruthy()
     expect(screen.getByText('Max slippage 5%')).toBeTruthy()
-    expect(screen.getByText('Data by Coingecko API')).toBeTruthy()
+    expect(screen.getByLabelText('Data by Coingecko API')).toBeTruthy()
   })
 
   it('shows no amount when it is unknown', async () => {
@@ -37,12 +37,12 @@ describe('ConfirmSheet', () => {
     const { unmount } = await renderWithProviders(
       <ConfirmSheet quote={{ ...quote, priceImpactPct: 6 }} side="buy" onConfirm={vi.fn()} onCancel={vi.fn()} />,
     )
-    expect(color('Price impact 6%')).toBe('#FF4D6A')
+    expect(color('Price impact 6%')).toBe('#FF3B5C')
     await unmount()
     await renderWithProviders(
       <ConfirmSheet quote={{ ...quote, priceImpactPct: 5 }} side="buy" onConfirm={vi.fn()} onCancel={vi.fn()} />,
     )
-    expect(color('Price impact 5%')).not.toBe('#FF4D6A')
+    expect(color('Price impact 5%')).not.toBe('#FF3B5C')
   })
 
   it('wires confirm and cancel', async () => {

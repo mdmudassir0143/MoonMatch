@@ -1,6 +1,7 @@
-import { ATTRIBUTION_TEXT } from '@moonmatch/shared'
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
-import { colors, fontSizes, radii, spacing } from '../theme'
+import { Modal, StyleSheet, Text, View } from 'react-native'
+import { Attribution } from '../components/Attribution'
+import { Button } from '../components/Button'
+import { colors, fonts, radii, spacing } from '../theme'
 import { useConfirm, type ConfirmQuote } from './confirmStore'
 
 interface Props {
@@ -27,19 +28,19 @@ export function ConfirmSheet({ quote, side, percent, onConfirm, onCancel }: Prop
     <Modal transparent animationType="slide" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
+          <View style={styles.grabber} />
           <Text style={styles.title}>{side === 'buy' ? 'Confirm buy' : 'Confirm sell'}</Text>
-          <Text style={styles.line}>{pay}</Text>
-          <Text style={styles.line}>{get}</Text>
-          <Text style={[styles.meta, impactHigh && styles.danger]}>{`Price impact ${quote.priceImpactPct}%`}</Text>
-          <Text style={styles.meta}>{`Max slippage ${quote.slippageBps / 100}%`}</Text>
-          <Text style={styles.attr}>{ATTRIBUTION_TEXT}</Text>
+          <View style={styles.receipt}>
+            <Text style={styles.line}>{pay}</Text>
+            <Text style={styles.line}>{get}</Text>
+            <View style={styles.divider} />
+            <Text style={[styles.meta, impactHigh && styles.danger]}>{`Price impact ${quote.priceImpactPct}%`}</Text>
+            <Text style={styles.meta}>{`Max slippage ${quote.slippageBps / 100}%`}</Text>
+          </View>
+          <Attribution align="start" />
           <View style={styles.row}>
-            <Pressable onPress={onCancel} style={[styles.btn, styles.cancel]}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable onPress={onConfirm} style={[styles.btn, styles.confirm]}>
-              <Text style={styles.confirmText}>Confirm</Text>
-            </Pressable>
+            <Button label="Cancel" variant="secondary" onPress={onCancel} style={styles.btn} />
+            <Button label="Confirm" onPress={onConfirm} style={styles.btn} />
           </View>
         </View>
       </View>
@@ -63,25 +64,30 @@ export function ConfirmSheetHost() {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,15,17,0.78)' },
   sheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderTopLeftRadius: radii.card,
+    borderTopRightRadius: radii.card,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: spacing.lg,
+    gap: 12,
   },
-  title: { color: colors.text, fontSize: fontSizes.lg, fontWeight: '900', marginBottom: spacing.sm },
-  line: { color: colors.text, fontSize: fontSizes.md, fontWeight: '700' },
-  meta: { color: colors.textDim, fontSize: fontSizes.sm },
-  danger: { color: colors.red, fontWeight: '800' },
-  attr: { color: colors.textDim, fontSize: 10, opacity: 0.8 },
-  row: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
-  btn: { flex: 1, alignItems: 'center', paddingVertical: spacing.md, borderRadius: radii.pill },
-  cancel: { backgroundColor: colors.surfaceAlt },
-  cancelText: { color: colors.text, fontWeight: '700' },
-  confirm: { backgroundColor: colors.primary },
-  confirmText: { color: colors.primaryText, fontWeight: '800' },
+  grabber: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.line,
+    marginBottom: 6,
+  },
+  title: { color: colors.text, fontFamily: fonts.display, fontSize: 28, letterSpacing: -0.5 },
+  receipt: { backgroundColor: colors.surface2, borderRadius: 16, padding: 16, gap: 8 },
+  line: { color: colors.text, fontFamily: fonts.uiSemiBold, fontSize: 16 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: 4 },
+  meta: { color: colors.muted, fontFamily: fonts.mono, fontSize: 13 },
+  danger: { color: colors.down },
+  row: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  btn: { flex: 1 },
 })

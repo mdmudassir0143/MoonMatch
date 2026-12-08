@@ -62,7 +62,7 @@ describe('TokenCard', () => {
 
   it('shows the attribution text', async () => {
     await renderWithProviders(<TokenCard card={base} chart={[]} />)
-    expect(screen.getByText(ATTRIBUTION_TEXT)).toBeTruthy()
+    expect(screen.getByLabelText(ATTRIBUTION_TEXT)).toBeTruthy()
   })
 
   it('formats real values', async () => {

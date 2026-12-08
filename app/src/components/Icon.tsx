@@ -1,0 +1,112 @@
+import type { IconProps, IconWeight } from 'phosphor-react-native'
+import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise'
+import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareOut'
+import { BankIcon } from 'phosphor-react-native/src/icons/Bank'
+import { BellIcon } from 'phosphor-react-native/src/icons/Bell'
+import { BrainIcon } from 'phosphor-react-native/src/icons/Brain'
+import { CardsIcon } from 'phosphor-react-native/src/icons/Cards'
+import { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft'
+import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight'
+import { ChatCircleDotsIcon } from 'phosphor-react-native/src/icons/ChatCircleDots'
+import { ChatsCircleIcon } from 'phosphor-react-native/src/icons/ChatsCircle'
+import { CheckIcon } from 'phosphor-react-native/src/icons/Check'
+import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle'
+import { CircleIcon } from 'phosphor-react-native/src/icons/Circle'
+import { CircleNotchIcon } from 'phosphor-react-native/src/icons/CircleNotch'
+import { CrownSimpleIcon } from 'phosphor-react-native/src/icons/CrownSimple'
+import { DeviceMobileIcon } from 'phosphor-react-native/src/icons/DeviceMobile'
+import { DropIcon } from 'phosphor-react-native/src/icons/Drop'
+import { FireIcon } from 'phosphor-react-native/src/icons/Fire'
+import { FlagIcon } from 'phosphor-react-native/src/icons/Flag'
+import { GhostIcon } from 'phosphor-react-native/src/icons/Ghost'
+import { HeartIcon } from 'phosphor-react-native/src/icons/Heart'
+import { HeartBreakIcon } from 'phosphor-react-native/src/icons/HeartBreak'
+import { InfoIcon } from 'phosphor-react-native/src/icons/Info'
+import { LockSimpleIcon } from 'phosphor-react-native/src/icons/LockSimple'
+import { PaperPlaneRightIcon } from 'phosphor-react-native/src/icons/PaperPlaneRight'
+import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt'
+import { RobotIcon } from 'phosphor-react-native/src/icons/Robot'
+import { SealCheckIcon } from 'phosphor-react-native/src/icons/SealCheck'
+import { ShareNetworkIcon } from 'phosphor-react-native/src/icons/ShareNetwork'
+import { ShieldCheckIcon } from 'phosphor-react-native/src/icons/ShieldCheck'
+import { SignOutIcon } from 'phosphor-react-native/src/icons/SignOut'
+import { SlidersHorizontalIcon } from 'phosphor-react-native/src/icons/SlidersHorizontal'
+import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle'
+import { StarIcon } from 'phosphor-react-native/src/icons/Star'
+import { TrendDownIcon } from 'phosphor-react-native/src/icons/TrendDown'
+import { TrendUpIcon } from 'phosphor-react-native/src/icons/TrendUp'
+import { UserCircleIcon } from 'phosphor-react-native/src/icons/UserCircle'
+import { UsersThreeIcon } from 'phosphor-react-native/src/icons/UsersThree'
+import { WalletIcon } from 'phosphor-react-native/src/icons/Wallet'
+import { WarningIcon } from 'phosphor-react-native/src/icons/Warning'
+import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle'
+import { XIcon } from 'phosphor-react-native/src/icons/X'
+import type { FC } from 'react'
+import type { StyleProp, ViewStyle } from 'react-native'
+import { colors } from '../theme'
+
+/**
+ * Phosphor icons by their kebab-case Phosphor name (as in the mockups, e.g. `crown-simple`).
+ * Imported per file so the bundle only carries the icons the app uses; add new ones here.
+ */
+const ICONS = {
+  'arrow-counter-clockwise': ArrowCounterClockwiseIcon,
+  'arrow-square-out': ArrowSquareOutIcon,
+  bank: BankIcon,
+  bell: BellIcon,
+  brain: BrainIcon,
+  cards: CardsIcon,
+  'caret-left': CaretLeftIcon,
+  'caret-right': CaretRightIcon,
+  'chat-circle-dots': ChatCircleDotsIcon,
+  'chats-circle': ChatsCircleIcon,
+  check: CheckIcon,
+  'check-circle': CheckCircleIcon,
+  circle: CircleIcon,
+  'circle-notch': CircleNotchIcon,
+  'crown-simple': CrownSimpleIcon,
+  'device-mobile': DeviceMobileIcon,
+  drop: DropIcon,
+  fire: FireIcon,
+  flag: FlagIcon,
+  ghost: GhostIcon,
+  heart: HeartIcon,
+  'heart-break': HeartBreakIcon,
+  info: InfoIcon,
+  'lock-simple': LockSimpleIcon,
+  'paper-plane-right': PaperPlaneRightIcon,
+  receipt: ReceiptIcon,
+  robot: RobotIcon,
+  'seal-check': SealCheckIcon,
+  'share-network': ShareNetworkIcon,
+  'shield-check': ShieldCheckIcon,
+  'sign-out': SignOutIcon,
+  'sliders-horizontal': SlidersHorizontalIcon,
+  sparkle: SparkleIcon,
+  star: StarIcon,
+  'trend-down': TrendDownIcon,
+  'trend-up': TrendUpIcon,
+  'user-circle': UserCircleIcon,
+  'users-three': UsersThreeIcon,
+  wallet: WalletIcon,
+  warning: WarningIcon,
+  'warning-circle': WarningCircleIcon,
+  x: XIcon,
+} as const satisfies Record<string, FC<IconProps>>
+
+export type IconName = keyof typeof ICONS
+
+export interface Props {
+  name: IconName
+  size?: number
+  color?: string
+  /** Phosphor weight; Bold everywhere except the Like heart (`fill`). */
+  weight?: IconWeight
+  style?: StyleProp<ViewStyle>
+  testID?: string
+}
+
+export function Icon({ name, size = 20, color = colors.text, weight = 'bold', style, testID }: Props) {
+  const Glyph = ICONS[name]
+  return <Glyph size={size} color={color} weight={weight} style={style} testID={testID} />
+}

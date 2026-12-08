@@ -1,11 +1,11 @@
 import type { Network } from '@moonmatch/shared'
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useStore } from '../state/store'
-import { colors, fontSizes, radii, spacing } from '../theme'
+import { colors, fonts } from '../theme'
 
 const OPTIONS: { id: Network; label: string }[] = [
-  { id: 'devnet', label: 'Devnet' },
-  { id: 'mainnet', label: 'Mainnet' },
+  { id: 'devnet', label: 'Practice · devnet' },
+  { id: 'mainnet', label: 'Real · mainnet' },
 ]
 
 export const REAL_MODE_WARNING = 'Real mode spends real SOL. Every buy asks you to confirm first.'
@@ -37,7 +37,13 @@ export function NetworkToggle() {
       {OPTIONS.map((o) => {
         const active = o.id === network
         return (
-          <Pressable key={o.id} onPress={() => requestNetwork(o.id)} style={[styles.pill, active && styles.active]}>
+          <Pressable
+            key={o.id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            onPress={() => requestNetwork(o.id)}
+            style={[styles.pill, active && styles.active]}
+          >
             <Text style={[styles.label, active && styles.labelActive]}>{o.label}</Text>
           </Pressable>
         )
@@ -47,9 +53,15 @@ export function NetworkToggle() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radii.pill, padding: 3 },
-  pill: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs + 2, borderRadius: radii.pill },
-  active: { backgroundColor: colors.primary },
-  label: { color: colors.textDim, fontSize: fontSizes.sm },
-  labelActive: { color: colors.primaryText, fontWeight: '600' },
+  row: { flexDirection: 'row', gap: 8 },
+  pill: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: colors.surface2,
+  },
+  active: { backgroundColor: colors.text },
+  label: { color: colors.muted, fontFamily: fonts.uiSemiBold, fontSize: 14 },
+  labelActive: { color: colors.ink },
 })
