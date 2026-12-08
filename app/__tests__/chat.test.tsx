@@ -11,8 +11,10 @@ const m = vi.hoisted(() => ({
       super(`${status} ${code}`)
     }
   },
-  api: { chat: vi.fn(), token: vi.fn() },
+  api: { chat: vi.fn(), token: vi.fn(), matches: vi.fn() },
   back: vi.fn(),
+  replace: vi.fn(),
+  push: vi.fn(),
 }))
 
 vi.mock('expo-secure-store', () => ({
@@ -26,12 +28,15 @@ vi.mock('expo-image', async () => {
   return { Image: View }
 })
 vi.mock('expo-router', () => ({
-  router: { back: m.back, canGoBack: () => true },
+  router: { back: m.back, replace: m.replace, push: m.push, canGoBack: () => true },
   useLocalSearchParams: () => ({ mint: 'MINT1' }),
 }))
 
 import Chat from '../app/chat/[mint]'
 import { cacheCard } from '../src/deck/cardCache'
+import { chattedStore, resetChatted } from '../src/matches/chattedStore'
+import { resetMatches, useMatches, type MatchEntry } from '../src/matches/matchesStore'
+import { useStore } from '../src/state/store'
 
 const card = {
   mint: 'MINT1',
@@ -51,6 +56,22 @@ const card = {
   rwa: null,
 } as never
 
+const entry: MatchEntry = {
+  mint: 'MINT1',
+  symbol: 'WIF',
+  imageUrl: null,
+  network: 'devnet',
+  deck: 'fresh',
+  kind: 'like',
+  signature: 'SIG',
+  swipedAt: '2026-12-06T12:00:00Z',
+  entryPriceUsd: 0.5,
+  currentPriceUsd: 1,
+  changePct: 100,
+  usdAmount: null,
+  isSuper: false,
+}
+
 async function* stream(...chunks: string[]) {
   for (const c of chunks) yield c
 }
@@ -59,13 +80,65 @@ describe('chat screen', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     cacheCard(card)
+    resetChatted()
+    useStore.setState({ ...useStore.getInitialState(), network: 'devnet', jwt: 'j', wallet: 'W' }, true)
+    m.api.matches.mockResolvedValue({ matches: [] })
+    // Chat is only for matches.
+    useMatches.setState({ byMint: { MINT1: entry }, network: 'devnet' })
+  })
+
+  describe('matched-only gating', () => {
+    it('header shows status + % since match, the match date and Solscan', async () => {
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByText('Still dating')).toBeTruthy())
+      expect(screen.getByText('100%')).toBeTruthy()
+      expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
+      expect(screen.getByLabelText('Solscan ↗')).toBeTruthy()
+    })
+
+    it('an unmatched mint shows Match first instead of the composer', async () => {
+      useMatches.setState({ byMint: {}, network: 'devnet' })
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
+      expect(screen.queryByTestId('chat-input')).toBeNull()
+      expect(screen.queryByText('Who holds you?')).toBeNull()
+      await fireEvent.press(screen.getByLabelText('Back to profile'))
+      expect(m.replace).toHaveBeenCalledWith('/token/MINT1')
+    })
+
+    it('loads matches first when the store is empty, then gates', async () => {
+      resetMatches()
+      await renderWithProviders(<Chat />)
+      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
+      expect(m.api.matches).toHaveBeenCalledWith('devnet')
+      expect(m.api.chat).not.toHaveBeenCalled()
+    })
+
+    it('a 403 not_matched from the Worker shows the Match first state', async () => {
+      m.api.chat.mockImplementation(async function* () {
+        throw new m.Err(403, 'not_matched')
+      })
+      await renderWithProviders(<Chat />)
+      await fireEvent.press(screen.getByText('Who holds you?'))
+      await waitFor(() => expect(screen.getByText('Match first')).toBeTruthy())
+      expect(screen.queryByTestId('chat-input')).toBeNull()
+      expect(screen.queryByText("I'm tongue-tied right now, try again in a bit")).toBeNull()
+    })
+
+    it('sending a message marks the mint as chatted', async () => {
+      m.api.chat.mockImplementation(() => stream('ok'))
+      await renderWithProviders(<Chat />)
+      expect(chattedStore.has('MINT1')).toBe(false)
+      await fireEvent.press(screen.getByText('Who holds you?'))
+      await waitFor(() => expect(chattedStore.has('MINT1')).toBe(true))
+    })
   })
 
   it('appends streamed chunks into one assistant bubble in order', async () => {
     m.api.chat.mockImplementation(() => stream('Hel', 'lo ', 'there'))
     await renderWithProviders(<Chat />)
     await fireEvent.changeText(screen.getByTestId('chat-input'), 'hi')
-    await fireEvent.press(screen.getByText('Send'))
+    await fireEvent.press(screen.getByLabelText('Send'))
     await waitFor(() => expect(screen.getByText('Hello there')).toBeTruthy())
     expect(screen.getAllByLabelText('Data by Coingecko API').length).toBe(1)
   })
@@ -106,7 +179,7 @@ describe('chat screen', () => {
     await renderWithProviders(<Chat />)
     for (let i = 0; i < 7; i++) {
       await fireEvent.changeText(screen.getByTestId('chat-input'), `q${i}`)
-      await fireEvent.press(screen.getByText('Send'))
+      await fireEvent.press(screen.getByLabelText('Send'))
       await waitFor(() => expect(m.api.chat).toHaveBeenCalledTimes(i + 1))
       await waitFor(() => expect(screen.getByTestId('chat-input').props.editable).toBe(true))
     }
@@ -142,7 +215,7 @@ describe('chat screen', () => {
     await fireEvent.press(screen.getByText('Who holds you?'))
     await waitFor(() => expect(screen.getByText('partial')).toBeTruthy())
     expect(screen.getByTestId('chat-input').props.editable).toBe(false)
-    await fireEvent.press(screen.getByText('Stop'))
+    await fireEvent.press(screen.getByLabelText('Stop'))
     await waitFor(() => expect(screen.getByTestId('chat-input').props.editable).toBe(true))
     expect(screen.getByText('partial')).toBeTruthy()
     expect(screen.queryByText("I'm tongue-tied right now, try again in a bit")).toBeNull()

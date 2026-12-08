@@ -7,9 +7,11 @@ import type {
   MatchRow,
   Me,
   Network,
+  PicksResponse,
   SpendSettings,
   SwipeKind,
   TokenCard,
+  TrendingRow,
 } from '@moonmatch/shared'
 
 export class ApiError extends Error {
@@ -184,6 +186,13 @@ export function createApi(baseUrl: string, getJwt: () => string | null, opts: Ap
     tradable: (mint: string) => req<{ tradable: boolean }>('GET', `/swap/tradable/${m(mint)}`),
     recordSwipe: (body: SwipeBody) => req<{ recorded: boolean; match: MatchRow }>('POST', '/swipes', body),
     matches: (network: Network) => req<{ matches: MatchRow[] }>('GET', `/matches${q({ network })}`),
+    /** Practice break-up: hides this wallet's devnet match rows (the on-chain like stays). */
+    unmatch: (mint: string, network: 'devnet') => req<{ ok: true }>('POST', `/matches/${m(mint)}/unmatch`, { network }),
+    /** Un-hides a broken-up Practice match whose on-chain like still exists. 404 not_liked / 503 verification_unavailable. */
+    rematch: (mint: string, network: 'devnet') =>
+      req<{ ok: true; match: MatchRow }>('POST', `/matches/${m(mint)}/rematch`, { network }),
+    picks: () => req<PicksResponse>('GET', '/picks'),
+    trending: (network: Network) => req<{ rows: TrendingRow[] }>('GET', `/trending${q({ network })}`),
     walletPnl: () => req<WalletPnlRow[]>('GET', '/matches/wallet-pnl'),
     leaderboard: (network: Network, deck?: DeckId) =>
       req<{ rows: LeaderRow[] }>('GET', `/leaderboard${q({ network, deck })}`),

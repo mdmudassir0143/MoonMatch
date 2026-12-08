@@ -116,8 +116,38 @@ export const copy = {
     greenFlags: 'My green flags',
     smartMoney: "Smart money thinks I'm…",
     topAdmirers: 'My top admirers',
+    topAdmirersAre: 'My top admirers are…',
     recentDates: 'Recent dates',
+    noRedFlags: 'None that I know of',
+    noGreenFlags: 'Nothing to brag about yet',
+    gtScore: (n: number) => `GT score ${n}`,
+    keeper: (label: string) => `A keeper — ${label}`,
+    oldNews: (label: string) => `Old news — ${label}`,
+    complicated: (label: string) => `Complicated — ${label}`,
+    notSure: 'Not sure yet',
+    notPublic: 'Not public yet',
   },
+  matchedAgo: (ago: string, mode: string) => `Matched ${ago} · ${mode}`,
+  bornAgo: (name: string, age: string) => `${name} · born ${age} ago`,
+
+  // Break up
+  breakUpConfirm: (symbol: string) =>
+    `Break up with ${symbol}? It'll disappear from your matches. Your on-chain like stays as history.`,
+  brokeUp: (symbol: string) => `You broke up with ${symbol}`,
+  breakUpFailed: "Couldn't break up right now, try again",
+  sellHowMuch: (symbol: string) => `Break up with ${symbol}: sell how much?`,
+  cancel: 'Cancel',
+
+  // Re-match
+  rematchUnavailable: "Couldn't reach Solana, try again",
+
+  // Chat
+  matchedOn: (date: string) => `You matched on ${date}`,
+  solscanLink: 'Solscan ↗',
+  matchFirst: 'Match first',
+  matchFirstBody: (symbol: string) => `Like ${symbol} and match before you slide into the DMs.`,
+  backToProfile: 'Back to profile',
+  messagePlaceholder: (symbol: string) => `Message ${symbol}…`,
 
   // Modes
   practice: 'Practice',

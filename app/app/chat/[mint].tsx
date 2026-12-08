@@ -1,9 +1,10 @@
 import type { ChatMessage, TokenCard } from '@moonmatch/shared'
-import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -16,8 +17,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { api, ApiError } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
+import { Avatar } from '../../src/components/Avatar'
+import { Button } from '../../src/components/Button'
+import { Icon } from '../../src/components/Icon'
+import { copy, relationshipStatus } from '../../src/copy'
 import { getCachedCard } from '../../src/deck/cardCache'
-import { colors, fontSizes, radii, spacing } from '../../src/theme'
+import { formatChip } from '../../src/deck/format'
+import { solscanUrl } from '../../src/deck/matchOverlayStore'
+import { chattedStore } from '../../src/matches/chattedStore'
+import { useMatches } from '../../src/matches/matchesStore'
+import { changeSinceMatch, formatMatchDate } from '../../src/matches/relationship'
+import { useStore } from '../../src/state/store'
+import { colors, fonts, radii, spacing } from '../../src/theme'
 
 const SUGGESTIONS = ['Why are you pumping?', 'Who holds you?', 'Any red flags?']
 const MAX_CONTEXT = 10
@@ -26,8 +37,34 @@ const TONGUE_TIED = "I'm tongue-tied right now, try again in a bit"
 
 type Problem = 'limit' | 'unavailable' | null
 
+/** 'checking' while /matches loads; 'open' when matched (or when matches could not be checked: the Worker gates). */
+type Gate = 'checking' | 'open' | 'not_matched'
+
+function useChatGate(mint: string) {
+  const network = useStore((s) => s.network)
+  const entry = useMatches((s) => (s.network === network ? s.byMint[mint] : undefined))
+  const loaded = useMatches((s) => s.network === network)
+  // The check that last finished; a new network (or retry) is 'checking' until its own check settles.
+  const [checkedFor, setCheckedFor] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    const key = network
+    useMatches
+      .getState()
+      .ensureLoaded(network)
+      .finally(() => live && setCheckedFor(key))
+    return () => {
+      live = false
+    }
+  }, [network])
+  const gate: Gate = entry ? 'open' : loaded ? 'not_matched' : checkedFor !== network ? 'checking' : 'open'
+  return { gate, entry }
+}
+
 export default function ChatScreen() {
   const { mint } = useLocalSearchParams<{ mint: string }>()
+  const { gate, entry } = useChatGate(mint)
+  const [forbidden, setForbidden] = useState(false)
   const [card, setCard] = useState<TokenCard | null>(() => getCachedCard(mint) ?? null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
@@ -82,7 +119,8 @@ export default function ChatScreen() {
       } catch (e) {
         failed = true
         if (mounted.current) {
-          setProblem(e instanceof ApiError && e.code === 'chat_limit' ? 'limit' : 'unavailable')
+          if (e instanceof ApiError && e.status === 403 && e.code === 'not_matched') setForbidden(true)
+          else setProblem(e instanceof ApiError && e.code === 'chat_limit' ? 'limit' : 'unavailable')
         }
       } finally {
         iterator.current = null
@@ -108,9 +146,10 @@ export default function ChatScreen() {
       const t = text.trim()
       if (!t || streaming || busy.current || problem === 'limit') return
       setInput('')
+      void chattedStore.mark(mint)
       void run([...messages, { role: 'user', content: t }])
     },
-    [messages, streaming, problem, run],
+    [messages, streaming, problem, run, mint],
   )
 
   const retry = useCallback(() => {
@@ -127,24 +166,83 @@ export default function ChatScreen() {
 
   const noUserYet = !messages.some((m) => m.role === 'user')
   const limited = problem === 'limit'
+  const symbol = card?.symbol ?? entry?.symbol ?? 'Token'
+  const since = entry ? changeSinceMatch(entry.entryPriceUsd, card?.priceUsd ?? entry.currentPriceUsd) : null
+  const status = relationshipStatus(since)
+  const statusColor = since === null ? colors.muted : since < 0 ? colors.down : colors.up
+  const blocked = forbidden || gate === 'not_matched'
+
+  const header = (
+    <View style={styles.header}>
+      <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back" accessibilityRole="button">
+        <Icon name="caret-left" size={24} />
+      </Pressable>
+      <Avatar name={symbol} uri={card?.imageUrl ?? entry?.imageUrl} size={40} ring />
+      <View style={styles.grow}>
+        <Text style={styles.title} numberOfLines={1}>
+          {symbol}
+        </Text>
+        {entry && !blocked ? (
+          <View style={styles.statusRow}>
+            {status ? <Text style={[styles.status, { color: statusColor }]}>{status}</Text> : null}
+            {since !== null ? (
+              <>
+                <Text style={[styles.status, { color: statusColor }]}>·</Text>
+                <Icon name={since < 0 ? 'trend-down' : 'trend-up'} size={14} color={statusColor} />
+                <Text style={[styles.status, { color: statusColor }]}>
+                  {formatChip(Math.abs(since)).replace('+', '')}
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.status}>n/a</Text>
+            )}
+          </View>
+        ) : null}
+      </View>
+      <Pressable
+        onPress={() => router.push(`/token/${mint}` as never)}
+        hitSlop={10}
+        accessibilityLabel={copy.openProfile(symbol)}
+        accessibilityRole="button"
+      >
+        <Icon name="info" size={22} color={colors.muted} />
+      </Pressable>
+    </View>
+  )
+
+  if (blocked) {
+    return (
+      <SafeAreaView style={styles.root}>
+        {header}
+        <View style={styles.gate}>
+          <Icon name="lock-simple" size={40} color={colors.muted} />
+          <Text style={styles.gateTitle}>{copy.matchFirst}</Text>
+          <Text style={styles.gateBody}>{copy.matchFirstBody(symbol)}</Text>
+          <Button
+            label={copy.backToProfile}
+            variant="secondary"
+            onPress={() => router.replace(`/token/${mint}` as never)}
+            style={styles.gateButton}
+          />
+        </View>
+      </SafeAreaView>
+    )
+  }
+
+  if (gate === 'checking') {
+    return (
+      <SafeAreaView style={styles.root}>
+        {header}
+        <View style={styles.gate}>
+          <ActivityIndicator color={colors.brand} />
+        </View>
+      </SafeAreaView>
+    )
+  }
 
   return (
     <SafeAreaView style={styles.root}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back">
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        {card?.imageUrl ? (
-          <Image source={{ uri: card.imageUrl }} style={styles.avatar} contentFit="cover" />
-        ) : (
-          <View style={[styles.avatar, styles.avatarFallback]}>
-            <Text style={styles.avatarText}>{(card?.symbol ?? '?').charAt(0).toUpperCase()}</Text>
-          </View>
-        )}
-        <Text style={styles.title} numberOfLines={1}>
-          {card ? `$${card.symbol}` : 'Token'}
-        </Text>
-      </View>
+      {header}
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
@@ -153,13 +251,20 @@ export default function ChatScreen() {
           contentContainerStyle={styles.list}
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
         >
-          {noUserYet ? (
-            <View style={styles.chips}>
-              {SUGGESTIONS.map((s) => (
-                <Pressable key={s} style={styles.chip} onPress={() => send(s)}>
-                  <Text style={styles.chipText}>{s}</Text>
-                </Pressable>
-              ))}
+          {entry ? (
+            <View style={styles.matchedOn}>
+              <Text style={styles.matchedOnText}>{copy.matchedOn(formatMatchDate(entry.swipedAt))}</Text>
+              <Text style={styles.matchedOnText}> · </Text>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={copy.solscanLink}
+                hitSlop={8}
+                onPress={() => {
+                  Linking.openURL(solscanUrl(entry)).catch(() => {})
+                }}
+              >
+                <Text style={[styles.matchedOnText, styles.link]}>{copy.solscanLink}</Text>
+              </Pressable>
             </View>
           ) : null}
           {messages.map((m, i) =>
@@ -174,22 +279,34 @@ export default function ChatScreen() {
                 </Text>
               </View>
             ) : (
-              <View key={i} style={[styles.bubble, styles.botBubble]}>
-                <Text style={styles.botText}>{m.content}</Text>
-                <Attribution />
+              <View key={i} style={styles.botWrap}>
+                <View style={[styles.bubble, styles.botBubble]}>
+                  <Text style={styles.botText}>{m.content}</Text>
+                </View>
+                <Attribution align="start" style={styles.attr} />
               </View>
             ),
           )}
           {limited ? <Text style={styles.notice}>{LIMIT_MSG}</Text> : null}
           {problem === 'unavailable' ? (
-            <View style={styles.notice}>
-              <Text style={styles.noticeText}>{TONGUE_TIED}</Text>
+            <View style={styles.noticeBox}>
+              <Text style={styles.notice}>{TONGUE_TIED}</Text>
               <Pressable onPress={retry} style={styles.retry}>
                 <Text style={styles.retryText}>Retry</Text>
               </Pressable>
             </View>
           ) : null}
         </ScrollView>
+
+        {noUserYet ? (
+          <View style={styles.chips}>
+            {SUGGESTIONS.map((s) => (
+              <Pressable key={s} style={styles.chip} onPress={() => send(s)} accessibilityRole="button">
+                <Text style={styles.chipText}>{s}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
 
         <View style={styles.inputRow}>
           <TextInput
@@ -198,18 +315,30 @@ export default function ChatScreen() {
             value={input}
             onChangeText={setInput}
             editable={!streaming && !limited}
-            placeholder="Ask the token anything"
-            placeholderTextColor={colors.textDim}
+            placeholder={copy.messagePlaceholder(symbol)}
+            placeholderTextColor={colors.muted}
             onSubmitEditing={() => send(input)}
             returnKeyType="send"
           />
           {streaming ? (
-            <Pressable style={[styles.send, styles.stop]} onPress={stop}>
-              <Text style={styles.sendText}>Stop</Text>
+            <Pressable
+              style={[styles.send, styles.stop]}
+              onPress={stop}
+              accessibilityRole="button"
+              accessibilityLabel="Stop"
+            >
+              <Icon name="x" size={20} color={colors.text} />
             </Pressable>
           ) : (
-            <Pressable style={[styles.send, limited && styles.sendOff]} onPress={() => send(input)} disabled={limited}>
-              <Text style={styles.sendText}>Send</Text>
+            <Pressable
+              style={[styles.send, limited && styles.sendOff]}
+              onPress={() => send(input)}
+              disabled={limited}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              accessibilityState={{ disabled: limited }}
+            >
+              <Icon name="paper-plane-right" size={20} color={colors.onBrand} />
             </Pressable>
           )}
         </View>
@@ -219,56 +348,77 @@ export default function ChatScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: colors.ink },
   flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
-  back: { color: colors.text, fontSize: 32, lineHeight: 34, paddingRight: spacing.sm },
-  avatar: { width: 40, height: 40, borderRadius: 20 },
-  avatarFallback: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: colors.text, fontWeight: '900', fontSize: fontSizes.lg },
-  title: { color: colors.text, fontSize: fontSizes.lg, fontWeight: '800', flex: 1 },
-  list: { padding: spacing.md, gap: spacing.sm },
-  chips: { gap: spacing.sm, alignItems: 'flex-start' },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radii.pill,
+  grow: { flex: 1, minWidth: 0 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
   },
-  chipText: { color: colors.text, fontSize: fontSizes.sm, fontWeight: '600' },
-  bubble: { maxWidth: '85%', borderRadius: radii.md, padding: spacing.md, gap: spacing.xs },
-  userBubble: { alignSelf: 'flex-end', backgroundColor: colors.primary },
-  userText: { color: colors.primaryText, fontSize: fontSizes.md },
-  botBubble: { alignSelf: 'flex-start', backgroundColor: colors.surface },
-  botText: { color: colors.text, fontSize: fontSizes.md },
-  notice: { gap: spacing.sm, color: colors.red, fontSize: fontSizes.sm, fontWeight: '700' },
-  noticeText: { color: colors.red, fontSize: fontSizes.sm, fontWeight: '700' },
+  title: { color: colors.text, fontFamily: fonts.uiBold, fontSize: 17 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  status: { color: colors.muted, fontFamily: fonts.uiSemiBold, fontSize: 13 },
+  matchedOn: { flexDirection: 'row', justifyContent: 'center', paddingBottom: spacing.sm },
+  matchedOnText: { color: colors.muted, fontFamily: fonts.ui, fontSize: 12 },
+  link: { fontFamily: fonts.uiSemiBold },
+  list: { padding: spacing.md, gap: spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
+  chip: { backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  chipText: { color: colors.text, fontFamily: fonts.uiSemiBold, fontSize: 13 },
+  bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  userBubble: { alignSelf: 'flex-end', backgroundColor: colors.brand, borderBottomRightRadius: 5 },
+  userText: { color: colors.onBrand, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21 },
+  botWrap: { alignSelf: 'flex-start', maxWidth: '100%' },
+  botBubble: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderBottomLeftRadius: 5 },
+  botText: { color: colors.text, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21 },
+  attr: { paddingVertical: 4, paddingLeft: 4 },
+  noticeBox: { gap: spacing.sm },
+  notice: { color: colors.down, fontFamily: fonts.uiBold, fontSize: 14 },
   retry: {
     alignSelf: 'flex-start',
     borderWidth: 1,
-    borderColor: colors.red,
+    borderColor: colors.down,
     borderRadius: radii.pill,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
   },
-  retryText: { color: colors.red, fontWeight: '800' },
-  inputRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md },
+  retryText: { color: colors.down, fontFamily: fonts.uiBold },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
   input: {
     flex: 1,
     backgroundColor: colors.surface,
     color: colors.text,
+    fontFamily: fonts.ui,
+    fontSize: 15,
     borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 16,
     height: 46,
   },
   send: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
     justifyContent: 'center',
   },
   sendOff: { opacity: 0.4 },
-  stop: { backgroundColor: colors.red },
-  sendText: { color: colors.primaryText, fontWeight: '800' },
+  stop: { backgroundColor: colors.surface2 },
+  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: 12 },
+  gateTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 28 },
+  gateBody: { color: colors.muted, fontFamily: fonts.ui, fontSize: 15, textAlign: 'center', lineHeight: 21 },
+  gateButton: { alignSelf: 'stretch', marginTop: spacing.sm },
 })

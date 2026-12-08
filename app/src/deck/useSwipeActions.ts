@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useSeekerWallet } from '../../components/seeker-wallet-provider'
 import { api, ApiError } from '../api'
 import { toast } from '../components/Toast'
+import { copy } from '../copy'
+import { useMatches } from '../matches/matchesStore'
 import { buildLikeTx, fetchLikeState } from '../solana/likeTx'
 import { connectionFor, type Connection } from '../solana/rpc'
 import { waitForConfirmation } from '../solana/confirmTx'
@@ -31,6 +33,7 @@ const MSG = {
   txFailed: 'Transaction failed, try again',
   badMint: "This token can't be liked",
   notSaved: "Liked on-chain, but couldn't save this match",
+  rematchUnavailable: copy.rematchUnavailable,
 } as const
 
 async function waitForBalanceIncrease(rpc: Connection, owner: ReturnType<typeof address>, before: bigint) {
@@ -44,6 +47,39 @@ async function waitForBalanceIncrease(rpc: Connection, owner: ReturnType<typeof 
 }
 
 const ALREADY_MATCHED = /already in use|custom program error: 0x0\b/i
+
+/**
+ * The on-chain like already exists. If the token is still in this wallet's Practice matches it is
+ * simply "Already matched"; if the user broke up with it, the Worker un-hides the match (re-match)
+ * and the Match screen shows again, without signing anything.
+ */
+async function alreadyLiked(card: TokenCard): Promise<'advance' | 'return'> {
+  const matches = useMatches.getState()
+  await matches.ensureLoaded('devnet')
+  const loaded = useMatches.getState()
+  if (loaded.network === 'devnet' && loaded.isMatched(card.mint)) {
+    toast(MSG.alreadyMatched, 'info')
+    return 'advance'
+  }
+  try {
+    const { match } = await api.rematch(card.mint, 'devnet')
+    celebrateMatch(card, {
+      signature: match.signature,
+      network: 'devnet',
+      kind: match.kind,
+      deck: match.deck,
+      row: match,
+    })
+    return 'advance'
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      toast(MSG.alreadyMatched, 'info')
+      return 'advance'
+    }
+    toast(MSG.rematchUnavailable, 'error')
+    return 'return'
+  }
+}
 
 /** Right swipe / Crush: Practice like on devnet, or a Real buy on mainnet. */
 async function like(
@@ -73,10 +109,7 @@ async function like(
     // 1. already matched? (an upgrade of an existing like to super is not a new right swipe)
     const state = await fetchLikeState(rpc, account, mint)
     const upgrade = state.like !== null && state.like.kind === 0 && kind === 'super'
-    if (state.like && !upgrade) {
-      toast(MSG.alreadyMatched, 'info')
-      return 'advance'
-    }
+    if (state.like && !upgrade) return await alreadyLiked(card)
 
     // 2. allowance, only for new likes
     if (!upgrade && !(await checkAllowance())) return 'return'

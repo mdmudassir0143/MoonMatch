@@ -14,6 +14,7 @@ import { ToastHost } from '../src/components/Toast'
 import { usePush } from '../src/push/usePush'
 import { fontAssets } from '../src/fonts'
 import { FONT_TIMEOUT_MS, fontsSettled } from '../src/fontsReady'
+import { installSessionReset } from '../src/state/sessionReset'
 import { useStore } from '../src/state/store'
 import { colors } from '../src/theme'
 
@@ -31,6 +32,8 @@ function RootNavigator() {
   }, [])
   const ready = hydrated && fontsSettled(fontsLoaded, fontError, fontsTimedOut)
   usePush()
+  // Matches and chatted mints are per wallet: forget them on logout / disconnect / wallet switch.
+  useEffect(() => installSessionReset(), [])
   useEffect(() => {
     if (ready) SplashScreen.hideAsync()
   }, [ready])

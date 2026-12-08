@@ -1,0 +1,262 @@
+import type { TokenCard } from '@moonmatch/shared'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../test/test-utils'
+
+const m = vi.hoisted(() => ({
+  api: {
+    token: vi.fn(),
+    chart: vi.fn(),
+    holders: vi.fn(),
+    trades: vi.fn(),
+    smartMoney: vi.fn(),
+    matches: vi.fn(),
+    unmatch: vi.fn(),
+  },
+  router: { back: vi.fn(), push: vi.fn(), replace: vi.fn() },
+  onSwipe: vi.fn(),
+  sell: vi.fn(),
+  toast: vi.fn(),
+}))
+
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
+  deleteItemAsync: async () => {},
+}))
+vi.mock('../src/api', () => ({ api: m.api, ApiError: class extends Error {} }))
+vi.mock('expo-image', async () => {
+  const { View } = await import('react-native')
+  return { Image: View }
+})
+vi.mock('expo-router', () => ({ router: m.router, useLocalSearchParams: () => ({ mint: 'MINT1' }) }))
+vi.mock('../src/deck/useSwipeActions', () => ({ useSwipeActions: () => ({ onSwipe: m.onSwipe }) }))
+vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: m.sell }) }))
+vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
+
+import Profile from '../app/token/[mint]'
+import { cacheCard, useDismissed } from '../src/deck/cardCache'
+import { resetMatches, useMatches, type MatchEntry } from '../src/matches/matchesStore'
+import { useStore } from '../src/state/store'
+
+const card: TokenCard = {
+  mint: 'MINT1',
+  poolAddress: 'POOL',
+  deck: 'fresh',
+  symbol: 'WIF',
+  name: 'dogwifhat',
+  imageUrl: null,
+  priceUsd: 1.5,
+  change24hPct: 12.4,
+  liquidityUsd: 1e6,
+  holders: 100,
+  top10Pct: 65,
+  poolCreatedAt: null,
+  gtScore: null,
+  flags: [{ id: 'top10_concentration', tone: 'red', label: 'Top 10 own 65%' }],
+  rwa: null,
+}
+
+const entry = (o: Partial<MatchEntry> = {}): MatchEntry => ({
+  mint: 'MINT1',
+  symbol: 'WIF',
+  imageUrl: null,
+  network: 'devnet',
+  deck: 'fresh',
+  kind: 'like',
+  signature: 'SIG',
+  swipedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+  entryPriceUsd: 1,
+  currentPriceUsd: 1.5,
+  changePct: 50,
+  usdAmount: null,
+  isSuper: false,
+  ...o,
+})
+
+const swipeLabels = ['Pass', 'Crush', 'Like']
+
+async function render() {
+  await renderWithProviders(<Profile />)
+}
+
+describe('token profile', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetMatches()
+    useDismissed.setState({ mints: [] })
+    useStore.setState({ ...useStore.getInitialState(), network: 'devnet', jwt: 'j', wallet: 'W' }, true)
+    cacheCard(card)
+    m.api.token.mockResolvedValue(card)
+    m.api.chart.mockResolvedValue({ points: [] })
+    m.api.holders.mockResolvedValue({ holders: [{ address: '7xKXabcdefghij9fQa', pct: 18.2, label: null }] })
+    m.api.trades.mockResolvedValue({ trades: [] })
+    m.api.smartMoney.mockResolvedValue({ verdict: 'in', label: 'Smart money still in', provenIn: 3, provenTotal: 3 })
+    m.api.matches.mockResolvedValue({ matches: [] })
+  })
+
+  describe('not matched', () => {
+    it('shows Pass / Crush / Like only — no Message, no Break up', async () => {
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Like')).toBeTruthy())
+      for (const l of swipeLabels) expect(screen.getByLabelText(l)).toBeTruthy()
+      expect(screen.queryByLabelText('Message WIF')).toBeNull()
+      expect(screen.queryByLabelText('Break up')).toBeNull()
+      expect(screen.queryByTestId('since-card')).toBeNull()
+    })
+
+    it('renders the data prompts and admirers', async () => {
+      await render()
+      await waitFor(() => expect(screen.getByText('A keeper — Smart money still in')).toBeTruthy())
+      expect(screen.getByText('My red flags')).toBeTruthy()
+      expect(screen.getByText('Top 10 own 65%')).toBeTruthy()
+      expect(screen.getByText('My top admirers')).toBeTruthy()
+      expect(screen.getByText('Recent dates')).toBeTruthy()
+      expect(screen.getByText('$1.50')).toBeTruthy()
+    })
+
+    it('Like goes through useSwipeActions and leaves the profile on advance', async () => {
+      m.onSwipe.mockResolvedValue('advance')
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Like')).toBeTruthy())
+      await fireEvent.press(screen.getByLabelText('Like'))
+      await waitFor(() => expect(m.router.back).toHaveBeenCalled())
+      expect(m.onSwipe).toHaveBeenCalledWith(expect.objectContaining({ mint: 'MINT1' }), 'right')
+      expect(useDismissed.getState().mints).toEqual(['MINT1'])
+    })
+
+    it('Crush swipes up; a returned card stays on the profile', async () => {
+      m.onSwipe.mockResolvedValue('return')
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Crush')).toBeTruthy())
+      await fireEvent.press(screen.getByLabelText('Crush'))
+      await waitFor(() => expect(m.onSwipe).toHaveBeenCalledWith(expect.anything(), 'up'))
+      expect(m.router.back).not.toHaveBeenCalled()
+    })
+
+    it('when /matches cannot be loaded it shows no swipe buttons, only a retry', async () => {
+      m.api.matches.mockRejectedValue(new Error('down'))
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Retry your matches')).toBeTruthy())
+      for (const l of swipeLabels) expect(screen.queryByLabelText(l)).toBeNull()
+    })
+  })
+
+  describe('matched', () => {
+    beforeEach(() => {
+      useMatches.setState({ byMint: { MINT1: entry() }, network: 'devnet' })
+    })
+
+    it('shows Message + Break up and never Pass / Crush / Like', async () => {
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Message WIF')).toBeTruthy())
+      expect(screen.getByLabelText('Break up')).toBeTruthy()
+      for (const l of swipeLabels) expect(screen.queryByLabelText(l)).toBeNull()
+    })
+
+    it('shows the relationship status and % since the match', async () => {
+      await render()
+      await waitFor(() => expect(screen.getByText('Still dating')).toBeTruthy())
+      expect(screen.getByText('Since you matched')).toBeTruthy()
+      expect(screen.getByText('50%')).toBeTruthy()
+      expect(screen.getByText('Matched 2d ago · Practice')).toBeTruthy()
+    })
+
+    it('an unknown entry price shows n/a', async () => {
+      useMatches.setState({ byMint: { MINT1: entry({ entryPriceUsd: null }) }, network: 'devnet' })
+      await render()
+      await waitFor(() => expect(screen.getByTestId('since-card')).toBeTruthy())
+      expect(screen.getAllByText('n/a').length).toBeGreaterThanOrEqual(1)
+    })
+
+    it('draws the match marker only when the match is inside the chart window', async () => {
+      const t = Date.parse(entry().swipedAt) / 1000
+      m.api.chart.mockResolvedValue({
+        points: [
+          { t: t - 100, c: 1 },
+          { t: t + 100, c: 2 },
+        ],
+      })
+      await render()
+      await waitFor(() => expect(screen.getByTestId('match-marker')).toBeTruthy())
+    })
+
+    it('Message opens the chat', async () => {
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Message WIF')).toBeTruthy())
+      await fireEvent.press(screen.getByLabelText('Message WIF'))
+      expect(m.router.push).toHaveBeenCalledWith('/chat/MINT1')
+    })
+
+    it('Practice Break up: confirm → unmatch → removed from store → toast → back', async () => {
+      m.api.unmatch.mockResolvedValue({ ok: true })
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
+      await fireEvent.press(screen.getByLabelText('Break up'))
+      expect(
+        screen.getByText("Break up with WIF? It'll disappear from your matches. Your on-chain like stays as history."),
+      ).toBeTruthy()
+      expect(m.api.unmatch).not.toHaveBeenCalled()
+      await fireEvent.press(screen.getByTestId('confirm-break-up'))
+      await waitFor(() => expect(m.router.back).toHaveBeenCalled())
+      expect(m.api.unmatch).toHaveBeenCalledWith('MINT1', 'devnet')
+      expect(useMatches.getState().isMatched('MINT1')).toBe(false)
+      expect(m.toast).toHaveBeenCalledWith('You broke up with WIF', 'success')
+      expect(m.sell).not.toHaveBeenCalled()
+    })
+
+    it('Practice Break up failure keeps the match and toasts', async () => {
+      m.api.unmatch.mockRejectedValue(new Error('500'))
+      await render()
+      await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
+      await fireEvent.press(screen.getByLabelText('Break up'))
+      await fireEvent.press(screen.getByTestId('confirm-break-up'))
+      await waitFor(() => expect(m.toast).toHaveBeenCalledWith("Couldn't break up right now, try again", 'error'))
+      expect(useMatches.getState().isMatched('MINT1')).toBe(true)
+      expect(m.router.back).not.toHaveBeenCalled()
+    })
+
+    describe('Real', () => {
+      beforeEach(() => {
+        useStore.setState({ network: 'mainnet' })
+        useMatches.setState({ byMint: { MINT1: entry({ network: 'mainnet' }) }, network: 'mainnet' })
+      })
+
+      it('Break up opens the sell picker (no unmatch); 100% sold removes the match', async () => {
+        m.sell.mockResolvedValue(true)
+        await render()
+        await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
+        await fireEvent.press(screen.getByLabelText('Break up'))
+        expect(screen.getByText('Break up with WIF: sell how much?')).toBeTruthy()
+        await fireEvent.press(screen.getByLabelText('100%'))
+        await waitFor(() => expect(m.router.back).toHaveBeenCalled())
+        expect(m.sell).toHaveBeenCalledWith('MINT1', 100, 'WIF')
+        expect(m.api.unmatch).not.toHaveBeenCalled()
+        expect(useMatches.getState().isMatched('MINT1')).toBe(false)
+      })
+
+      it('a partial sell keeps the match', async () => {
+        m.sell.mockResolvedValue(true)
+        await render()
+        await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
+        await fireEvent.press(screen.getByLabelText('Break up'))
+        await fireEvent.press(screen.getByLabelText('50%'))
+        await waitFor(() => expect(m.sell).toHaveBeenCalledWith('MINT1', 50, 'WIF'))
+        await act(async () => {})
+        expect(useMatches.getState().isMatched('MINT1')).toBe(true)
+        expect(m.router.back).not.toHaveBeenCalled()
+      })
+
+      it('a failed / cancelled 100% sell keeps the match', async () => {
+        m.sell.mockResolvedValue(false)
+        await render()
+        await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
+        await fireEvent.press(screen.getByLabelText('Break up'))
+        await fireEvent.press(screen.getByLabelText('100%'))
+        await waitFor(() => expect(m.sell).toHaveBeenCalled())
+        await act(async () => {})
+        expect(useMatches.getState().isMatched('MINT1')).toBe(true)
+      })
+    })
+  })
+})

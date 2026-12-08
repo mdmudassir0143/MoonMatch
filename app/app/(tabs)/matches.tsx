@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Modal, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { api } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
@@ -14,11 +14,11 @@ import { groupByMint, type MatchItem } from '../../src/deck/matchRows'
 import { shareVariant } from '../../src/share/ShareCard'
 import { openShare } from '../../src/share/shareStore'
 import { useStore } from '../../src/state/store'
+import { SellPicker } from '../../src/swap/SellPicker'
 import { useSwap } from '../../src/swap/useSwap'
 import { colors, fontSizes, radii, spacing } from '../../src/theme'
 
 export const EMPTY_MATCHES = 'No matches yet — swipe right on something you like'
-const PERCENTS = [25, 50, 100] as const
 
 const usd = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`
 const pnlColor = (n: number) => (n < 0 ? colors.red : colors.green)
@@ -149,31 +149,16 @@ export default function MatchesScreen() {
           </Pressable>
         )}
       />
-      <Modal transparent animationType="fade" visible={picker !== null} onRequestClose={() => setPicker(null)}>
-        <View style={styles.backdrop}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>{`Sell ${picker?.symbol ?? ''}`}</Text>
-            <View style={styles.actions}>
-              {PERCENTS.map((p) => (
-                <Pressable
-                  key={p}
-                  style={[styles.btn, styles.sell]}
-                  onPress={() => {
-                    const t = picker
-                    setPicker(null)
-                    if (t) void sell(t.mint, p, t.symbol)
-                  }}
-                >
-                  <Text style={styles.btnText}>{`${p}%`}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <Pressable onPress={() => setPicker(null)}>
-              <Text style={styles.cancel}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <SellPicker
+        visible={picker !== null}
+        title={`Sell ${picker?.symbol ?? ''}`}
+        onCancel={() => setPicker(null)}
+        onPick={(p) => {
+          const t = picker
+          setPicker(null)
+          if (t) void sell(t.mint, p, t.symbol)
+        }}
+      />
     </SafeAreaView>
   )
 }
@@ -220,14 +205,4 @@ const styles = StyleSheet.create({
   btnText: { color: colors.text, fontSize: fontSizes.xs, fontWeight: '700' },
   chip: { fontSize: fontSizes.md, fontWeight: '800' },
   star: { position: 'absolute', top: 6, right: 8, fontSize: 12 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(11,11,18,0.8)', justifyContent: 'center', padding: spacing.lg },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    alignItems: 'center',
-  },
-  sheetTitle: { color: colors.text, fontSize: fontSizes.lg, fontWeight: '800' },
-  cancel: { color: colors.textDim, fontSize: fontSizes.sm, padding: spacing.sm },
 })

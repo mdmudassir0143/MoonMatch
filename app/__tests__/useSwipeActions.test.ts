@@ -18,7 +18,7 @@ const m = vi.hoisted(() => {
     ApiError,
     WalletRejectedError,
     WalletUnavailableError,
-    api: { faucet: vi.fn(), recordSwipe: vi.fn(), me: vi.fn() },
+    api: { faucet: vi.fn(), recordSwipe: vi.fn(), me: vi.fn(), matches: vi.fn(), rematch: vi.fn() },
     toast: vi.fn(),
     sendTransactions: vi.fn(),
     withWalletNetwork: vi.fn(),
@@ -79,9 +79,24 @@ import { useStore } from '../src/state/store'
 import { useSwipeActions } from '../src/deck/useSwipeActions'
 import { useMatchOverlay } from '../src/deck/matchOverlayStore'
 import { useSwipeProgress, type SwipeStep } from '../src/deck/swipeProgress'
-import { useMatches } from '../src/matches/matchesStore'
+import { resetMatches, useMatches } from '../src/matches/matchesStore'
 
 const card = { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL', imageUrl: null } as TokenCard
+const matchEntry = {
+  mint: 'So11111111111111111111111111111111111111112',
+  symbol: 'SOL',
+  imageUrl: null,
+  network: 'devnet' as const,
+  deck: 'fresh' as const,
+  kind: 'like' as const,
+  signature: 'S0',
+  swipedAt: '2026-12-01T00:00:00Z',
+  entryPriceUsd: 1,
+  currentPriceUsd: 1,
+  changePct: 0,
+  usdAmount: null,
+  isSuper: false,
+}
 const me = { dailyAllowance: 50, rightSwipesUsedToday: 0 } as Me
 const SOL = 1_000_000_000n
 const SIG = getBase58Decoder().decode(new Uint8Array(64).fill(1))
@@ -113,7 +128,9 @@ describe('useSwipeActions', () => {
     m.api.recordSwipe.mockResolvedValue({ recorded: true })
     m.api.me.mockResolvedValue({ ...me, rightSwipesUsedToday: 1 })
     m.mainnetBuy.mockResolvedValue('return')
+    m.api.matches.mockResolvedValue({ matches: [] })
     useMatchOverlay.setState({ match: null })
+    resetMatches()
   })
 
   it('left advances without touching the wallet', async () => {
@@ -135,10 +152,67 @@ describe('useSwipeActions', () => {
   })
 
   it('an existing like PDA advances with Already matched and signs nothing', async () => {
+    // Still matched (visible in /matches): no re-match.
+    useMatches.setState({ byMint: { [card.mint]: matchEntry }, network: 'devnet' })
     m.rpc.accounts.mockReturnValue([{ data: ['', 'base64'] }, likeAccount(0)])
     expect(await swipe('right')).toBe('advance')
     expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
     expect(m.sendTransactions).not.toHaveBeenCalled()
+    expect(m.api.rematch).not.toHaveBeenCalled()
+  })
+
+  describe('re-match after a Practice break-up', () => {
+    const rematchRow = {
+      ...matchEntry,
+      kind: 'super' as const,
+      signature: 'OLDSIG',
+      entryPriceUsd: 2,
+    }
+    beforeEach(() => {
+      useMatches.setState({ byMint: {}, network: 'devnet' })
+      m.rpc.accounts.mockReturnValue([{ data: ['', 'base64'] }, likeAccount(1)])
+    })
+
+    it('an existing like PDA for an unmatched token re-matches instead of Already matched', async () => {
+      m.api.rematch.mockResolvedValue({ ok: true, match: rematchRow })
+      expect(await swipe('right')).toBe('advance')
+      expect(m.api.rematch).toHaveBeenCalledWith(card.mint, 'devnet')
+      expect(m.sendTransactions).not.toHaveBeenCalled()
+      expect(m.toast).not.toHaveBeenCalledWith('Already matched 💘', 'info')
+      expect(useMatches.getState().byMint[card.mint]).toMatchObject({ signature: 'OLDSIG', entryPriceUsd: 2 })
+      expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, signature: 'OLDSIG', priceUsd: 2 })
+    })
+
+    it('Crush on an unmatched super like re-matches too', async () => {
+      m.api.rematch.mockResolvedValue({ ok: true, match: rematchRow })
+      expect(await swipe('up')).toBe('advance')
+      expect(m.api.rematch).toHaveBeenCalledTimes(1)
+      expect(m.sendTransactions).not.toHaveBeenCalled()
+    })
+
+    it('a 404 not_liked falls back to Already matched', async () => {
+      m.api.rematch.mockRejectedValue(new m.ApiError(404, 'not_liked'))
+      expect(await swipe('right')).toBe('advance')
+      expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
+      expect(useMatchOverlay.getState().match).toBeNull()
+    })
+
+    it("a 503 toasts Couldn't reach Solana and returns the card", async () => {
+      m.api.rematch.mockRejectedValue(new m.ApiError(503, 'verification_unavailable'))
+      expect(await swipe('right')).toBe('return')
+      expect(m.toast).toHaveBeenCalledWith("Couldn't reach Solana, try again", 'error')
+      expect(useMatches.getState().byMint[card.mint]).toBeUndefined()
+      expect(useMatchOverlay.getState().match).toBeNull()
+    })
+
+    it('loads devnet matches first when the store is not loaded yet', async () => {
+      resetMatches()
+      m.api.matches.mockResolvedValue({ matches: [{ ...matchEntry, entryPriceUsd: 1 }] })
+      expect(await swipe('right')).toBe('advance')
+      expect(m.api.matches).toHaveBeenCalledWith('devnet')
+      expect(m.api.rematch).not.toHaveBeenCalled()
+      expect(m.toast).toHaveBeenCalledWith('Already matched 💘', 'info')
+    })
   })
 
   it('an "already in use" program error maps to Already matched', async () => {

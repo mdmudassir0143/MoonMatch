@@ -1,18 +1,29 @@
 import type { TokenCard as TokenCardData } from '@moonmatch/shared'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import Svg, { Polyline } from 'react-native-svg'
-import { api, type ChartPoint, type Holder, type SmartMoney, type Trade } from '../../src/api'
+import Svg, { Line, Polyline } from 'react-native-svg'
+import { api, type ChartPoint, type Holder, type Trade } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
+import { Avatar } from '../../src/components/Avatar'
+import { Button } from '../../src/components/Button'
+import { Icon, type IconName } from '../../src/components/Icon'
+import { Segmented } from '../../src/components/Segmented'
+import { toast } from '../../src/components/Toast'
+import { copy, relationshipStatus } from '../../src/copy'
 import { cacheCard, getCachedCard, useDismissed } from '../../src/deck/cardCache'
-import { FlagChip } from '../../src/deck/FlagChip'
-import { formatPrice, relativeAge } from '../../src/deck/format'
+import { compactAge, isVerified } from '../../src/deck/cardFacts'
+import { formatChip, formatPrice, relativeAge, shortWallet } from '../../src/deck/format'
 import { sparklinePath } from '../../src/deck/Sparkline'
-import { TokenCard } from '../../src/deck/TokenCard'
 import { useSwipeActions } from '../../src/deck/useSwipeActions'
-import { colors, fontSizes, radii, spacing } from '../../src/theme'
+import { resolveMatchedSwipe, useMatches, type MatchEntry } from '../../src/matches/matchesStore'
+import { buildPrompts, type Prompt } from '../../src/matches/prompts'
+import { changeSinceMatch, markerX } from '../../src/matches/relationship'
+import { useStore } from '../../src/state/store'
+import { SellPicker, type SellPercent } from '../../src/swap/SellPicker'
+import { useSwap } from '../../src/swap/useSwap'
+import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 
 const TFS = [
   { label: '1H', tf: 'minute' },
@@ -20,7 +31,7 @@ const TFS = [
   { label: '7D', tf: 'day' },
 ] as const
 
-export const shortAddress = (a: string) => (a.length > 9 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a)
+export const shortAddress = shortWallet
 
 type Section<T> = { status: 'loading' | 'ready' | 'error'; data: T | null; reload: () => void }
 
@@ -47,11 +58,67 @@ function useSection<T>(load: () => Promise<T>, deps: unknown[], enabled = true):
   return { ...state, reload: () => setNonce((n) => n + 1) }
 }
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
+/** Matched / not matched for the current network; 'checking' while /matches loads, 'unknown' if it failed. */
+export type ProfileMode = 'checking' | 'unknown' | 'matched' | 'unmatched'
+
+function useProfileMode(mint: string): { mode: ProfileMode; entry: MatchEntry | undefined; retry: () => void } {
+  const network = useStore((s) => s.network)
+  const entry = useMatches((s) => (s.network === network ? s.byMint[mint] : undefined))
+  const loaded = useMatches((s) => s.network === network)
+  // The check that last finished; a new network (or retry) is 'checking' until its own check settles.
+  const [checkedFor, setCheckedFor] = useState<string | null>(null)
+  const [nonce, setNonce] = useState(0)
+  useEffect(() => {
+    let live = true
+    const key = `${network}:${nonce}`
+    useMatches
+      .getState()
+      .ensureLoaded(network)
+      .finally(() => live && setCheckedFor(key))
+    return () => {
+      live = false
+    }
+  }, [network, nonce])
+  const mode: ProfileMode = entry
+    ? 'matched'
+    : loaded
+      ? 'unmatched'
+      : checkedFor !== `${network}:${nonce}`
+        ? 'checking'
+        : 'unknown'
+  return { mode, entry, retry: () => setNonce((n) => n + 1) }
+}
+
+function Block({ title, icon, children }: { title: string; icon?: IconName; children: ReactNode }) {
   return (
     <View style={styles.block}>
-      <Text style={styles.blockTitle}>{title}</Text>
+      <View style={styles.eyebrowRow}>
+        {icon ? <Icon name={icon} size={14} color={colors.muted} /> : null}
+        <Text style={styles.eyebrow}>{title}</Text>
+      </View>
       {children}
+    </View>
+  )
+}
+
+const PROMPT_ICON: Record<Prompt['id'], { name: IconName; color: string }> = {
+  red: { name: 'flag', color: colors.down },
+  green: { name: 'shield-check', color: colors.up },
+  smart: { name: 'brain', color: colors.crush },
+  admirers: { name: 'users-three', color: colors.muted },
+}
+
+function PromptBlock({ prompt, loading }: { prompt: Prompt; loading?: boolean }) {
+  const icon = PROMPT_ICON[prompt.id]
+  return (
+    <View style={styles.block} testID={`prompt-${prompt.id}`}>
+      <View style={styles.eyebrowRow}>
+        <Icon name={icon.name} size={14} color={icon.color} />
+        <Text style={styles.eyebrow}>{prompt.title}</Text>
+      </View>
+      <Text style={[styles.promptBody, prompt.id === 'admirers' && styles.monoBody]}>
+        {loading ? '…' : prompt.body}
+      </Text>
     </View>
   )
 }
@@ -77,41 +144,136 @@ function SectionError({ onRetry, what }: { onRetry: () => void; what: string }) 
   )
 }
 
-function BigChart({ points }: { points: ChartPoint[] }) {
+function Trend({ pct, size = 15 }: { pct: number | null; size?: number }) {
+  if (pct === null || !Number.isFinite(pct)) return <Text style={[styles.trendText, { fontSize: size }]}>n/a</Text>
+  const up = pct >= 0
+  const color = up ? colors.up : colors.down
+  return (
+    <View style={styles.trend}>
+      <Icon name={up ? 'trend-up' : 'trend-down'} size={size + 1} color={color} />
+      <Text style={[styles.trendText, { color, fontSize: size }]}>{formatChip(Math.abs(pct)).replace('+', '')}</Text>
+    </View>
+  )
+}
+
+function ProfileChart({ points, matchedAtSec }: { points: ChartPoint[]; matchedAtSec: number | null }) {
   const W = 320
-  const H = 160
+  const H = 140
   const { points: pts, up } = sparklinePath(points, W, H)
-  const closes = points.map((p) => p.c)
   const empty = points.length < 2
+  const x = matchedAtSec === null ? null : markerX(points, matchedAtSec, W)
   return (
     <View>
-      <Text style={styles.axis}>{empty ? ' ' : formatPrice(Math.max(...closes))}</Text>
       <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <Polyline
           points={pts}
           fill="none"
-          stroke={empty ? colors.border : up ? colors.green : colors.red}
+          stroke={empty ? colors.line : up ? colors.up : colors.down}
           strokeWidth={2.5}
           strokeLinejoin="round"
           strokeLinecap="round"
           strokeDasharray={empty ? '4 6' : undefined}
         />
+        {x !== null ? (
+          <Line testID="match-marker" x1={x} y1={0} x2={x} y2={H} stroke={colors.brand} strokeDasharray="4 4" />
+        ) : null}
       </Svg>
-      <Text style={styles.axis}>{empty ? 'No chart data' : formatPrice(Math.min(...closes))}</Text>
+      {empty ? <Text style={styles.axis}>No chart data</Text> : null}
     </View>
   )
 }
 
-const smartColor = (v: SmartMoney['verdict']) =>
-  v === 'in' ? colors.green : v === 'exited' ? colors.red : v === 'split' ? colors.info : colors.textDim
+function ConfirmBreakUp({
+  symbol,
+  visible,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  symbol: string
+  visible: boolean
+  busy: boolean
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  return (
+    <Modal transparent animationType="fade" visible={visible} onRequestClose={onCancel}>
+      <View style={styles.backdrop}>
+        <View style={styles.dialog}>
+          <Icon name="heart-break" size={32} color={colors.down} />
+          <Text style={styles.dialogText}>{copy.breakUpConfirm(symbol)}</Text>
+          <Button
+            label={copy.breakUp}
+            variant="danger"
+            icon="heart-break"
+            loading={busy}
+            onPress={onConfirm}
+            testID="confirm-break-up"
+            style={styles.fullWidth}
+          />
+          <Pressable onPress={onCancel} accessibilityRole="button" hitSlop={8} disabled={busy}>
+            <Text style={styles.cancel}>{copy.cancel}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  )
+}
 
-export default function TokenDetail() {
+function RoundAction({
+  label,
+  icon,
+  size,
+  color,
+  fill,
+  disabled,
+  onPress,
+}: {
+  label: string
+  icon: IconName
+  size: number
+  color: string
+  fill?: boolean
+  disabled: boolean
+  onPress: () => void
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.round,
+        { width: size, height: size, borderRadius: size / 2 },
+        fill && styles.roundFill,
+        pressed && styles.pressed,
+        disabled && styles.off,
+      ]}
+    >
+      <Icon
+        name={icon}
+        size={Math.round(size * 0.45)}
+        color={fill ? colors.onBrand : color}
+        weight={icon === 'heart' ? 'fill' : 'bold'}
+      />
+    </Pressable>
+  )
+}
+
+export default function TokenProfile() {
   const { mint } = useLocalSearchParams<{ mint: string }>()
+  const network = useStore((s) => s.network)
   const [card, setCard] = useState<TokenCardData | null>(() => getCachedCard(mint) ?? null)
   const [cardError, setCardError] = useState(false)
   const [tfIdx, setTfIdx] = useState(1)
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [picking, setPicking] = useState(false)
   const { onSwipe } = useSwipeActions()
+  const { sell } = useSwap()
+  const { mode, entry, retry } = useProfileMode(mint)
 
   const loadCard = useCallback(() => {
     setCardError(false)
@@ -134,11 +296,16 @@ export default function TokenDetail() {
   const holders = useSection(() => api.holders(mint), [mint])
   const trades = useSection(() => api.trades(mint), [mint])
 
+  const symbol = card?.symbol ?? entry?.symbol ?? '…'
+  const matched = mode === 'matched'
+
   const act = useCallback(
-    async (dir: 'left' | 'right') => {
+    async (dir: 'left' | 'right' | 'up') => {
       if (!card || busy) return
       setBusy(true)
       try {
+        // Never re-sign a like for a token that is matched (the screen flips to the matched layout).
+        if ((await resolveMatchedSwipe(card.mint, dir, network)) === 'profile') return
         const outcome = await onSwipe(card, dir).catch(() => 'return' as const)
         if (outcome === 'advance') {
           useDismissed.getState().dismiss(card.mint)
@@ -148,101 +315,166 @@ export default function TokenDetail() {
         setBusy(false)
       }
     },
-    [card, busy, onSwipe],
+    [card, busy, network, onSwipe],
   )
 
+  const breakUp = () => {
+    if (!entry) return
+    if (entry.network === 'mainnet') setPicking(true)
+    else setConfirming(true)
+  }
+
+  const confirmPracticeBreakUp = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await api.unmatch(mint, 'devnet')
+      useMatches.getState().remove(mint)
+      setConfirming(false)
+      toast(copy.brokeUp(symbol), 'success')
+      router.back()
+    } catch {
+      toast(copy.breakUpFailed, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const sellPercent = async (percent: SellPercent) => {
+    setPicking(false)
+    if (busy) return
+    setBusy(true)
+    try {
+      const sold = await sell(mint, percent, symbol)
+      if (sold && percent === 100) {
+        useMatches.getState().remove(mint)
+        router.back()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const points = chart.data?.points ?? []
-  const sm = smart.data
+  const prompts = buildPrompts(card, smart.data, holders.data?.holders ?? null)
+  const visiblePrompts = matched ? prompts : prompts.filter((p) => p.id !== 'admirers')
+  const since = entry ? changeSinceMatch(entry.entryPriceUsd, card?.priceUsd ?? entry.currentPriceUsd) : null
+  const status = relationshipStatus(since)
+  const matchedAtSec = entry ? Date.parse(entry.swipedAt) / 1000 : null
+  const age = card ? compactAge(card.poolCreatedAt) : null
+  const subtitle =
+    matched && entry
+      ? copy.matchedAgo(relativeAge(entry.swipedAt) ?? 'n/a', entry.network === 'devnet' ? copy.practice : copy.real)
+      : card
+        ? age
+          ? copy.bornAgo(card.name, age)
+          : card.name
+        : ''
 
   return (
     <SafeAreaView style={styles.root}>
-      <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back">
-          <Text style={styles.back}>‹</Text>
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back" accessibilityRole="button">
+          <Icon name="caret-left" size={24} />
         </Pressable>
-      </View>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {card ? (
-          <View style={styles.header}>
-            <TokenCard card={card} chart={points} />
+        <Avatar name={symbol} uri={card?.imageUrl ?? entry?.imageUrl} size={48} ring />
+        <View style={styles.grow}>
+          <View style={styles.nameRow}>
+            <Text style={styles.name} numberOfLines={1}>
+              {symbol}
+            </Text>
+            {card && isVerified(card) ? (
+              <Icon name="seal-check" size={20} color={colors.crush} testID="verified-seal" />
+            ) : null}
           </View>
-        ) : cardError ? (
-          <SectionError what="token" onRetry={loadCard} />
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scroll}>
+        {!card && cardError ? <SectionError what="token" onRetry={loadCard} /> : null}
+
+        {matched && entry ? (
+          <View style={[styles.block, styles.sinceCard]} testID="since-card">
+            <View>
+              <Text style={styles.eyebrow}>{copy.sinceYouMatched}</Text>
+              <View style={styles.statusRow}>
+                {status === copy.status.ghosted ? <Icon name="ghost" size={20} color={colors.down} /> : null}
+                <Text style={styles.status}>{status ?? 'n/a'}</Text>
+              </View>
+            </View>
+            <Trend pct={since} size={17} />
+          </View>
         ) : (
-          <ActivityIndicator color={colors.primary} />
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>{card ? formatPrice(card.priceUsd) : ' '}</Text>
+            {card ? (
+              <View style={styles.trend}>
+                <Trend pct={card.change24hPct} />
+                <Text style={styles.dim}>24h</Text>
+              </View>
+            ) : null}
+          </View>
         )}
 
-        <Block title="Chart">
-          <View style={styles.tfRow}>
-            {TFS.map((t, i) => (
-              <Pressable key={t.label} onPress={() => setTfIdx(i)} style={[styles.tf, i === tfIdx && styles.tfActive]}>
-                <Text style={[styles.tfText, i === tfIdx && { color: colors.primaryText }]}>{t.label}</Text>
-              </Pressable>
-            ))}
-          </View>
+        <View style={styles.chartWrap}>
+          <Segmented options={TFS.map((t, i) => ({ id: i, label: t.label }))} value={tfIdx} onChange={setTfIdx} />
           {chart.status === 'error' ? (
             <SectionError what="chart" onRetry={chart.reload} />
           ) : chart.status === 'loading' && !chart.data ? (
             <Skeleton rows={1} />
           ) : (
-            <BigChart points={points} />
+            <ProfileChart points={points} matchedAtSec={matched ? matchedAtSec : null} />
           )}
-        </Block>
+        </View>
 
-        {card && card.flags.length > 0 ? (
-          <Block title="Flags">
-            <View style={{ gap: spacing.sm }}>
-              {card.flags.map((f, i) => (
-                <FlagChip key={`${f.id}-${i}`} flag={f} />
-              ))}
-            </View>
+        {visiblePrompts.map((p) => (
+          <PromptBlock
+            key={p.id}
+            prompt={p}
+            loading={
+              (p.id === 'smart' && smart.status === 'loading' && !smart.data) ||
+              (p.id === 'admirers' && holders.status === 'loading' && !holders.data)
+            }
+          />
+        ))}
+
+        {!matched ? (
+          <Block title={copy.prompts.topAdmirers} icon="users-three">
+            {holders.status === 'error' ? (
+              <SectionError what="admirers" onRetry={holders.reload} />
+            ) : holders.status === 'loading' && !holders.data ? (
+              <Skeleton />
+            ) : (holders.data?.holders ?? []).length === 0 ? (
+              <Text style={styles.dim}>{copy.prompts.notPublic}</Text>
+            ) : (
+              (holders.data?.holders ?? []).slice(0, 10).map((h: Holder, i) => (
+                <View key={`${h.address}-${i}`} style={styles.row}>
+                  <Text style={styles.mono}>{shortAddress(h.address)}</Text>
+                  {h.label ? <Text style={styles.label}>{h.label}</Text> : null}
+                  <Text style={styles.rowEnd}>{h.pct === null ? 'n/a' : `${h.pct.toFixed(1)}%`}</Text>
+                </View>
+              ))
+            )}
           </Block>
         ) : null}
 
-        <Block title="Smart money">
-          {smart.status === 'error' ? (
-            <SectionError what="smart money" onRetry={smart.reload} />
-          ) : smart.status === 'loading' && !sm ? (
-            <Skeleton rows={1} />
-          ) : sm && sm.verdict !== 'unknown' ? (
-            <Text style={[styles.smart, { color: smartColor(sm.verdict) }]}>{sm.label}</Text>
-          ) : (
-            <Text style={styles.dim}>Smart money data unavailable</Text>
-          )}
-        </Block>
-
-        <Block title="Top holders">
-          {holders.status === 'error' ? (
-            <SectionError what="holders" onRetry={holders.reload} />
-          ) : holders.status === 'loading' && !holders.data ? (
-            <Skeleton />
-          ) : (holders.data?.holders ?? []).length === 0 ? (
-            <Text style={styles.dim}>No holder data</Text>
-          ) : (
-            (holders.data?.holders ?? []).slice(0, 10).map((h: Holder, i) => (
-              <View key={`${h.address}-${i}`} style={styles.row}>
-                <Text style={styles.mono}>{shortAddress(h.address)}</Text>
-                {h.label ? <Text style={styles.label}>{h.label}</Text> : null}
-                <Text style={styles.rowEnd}>{h.pct === null ? 'n/a' : `${h.pct.toFixed(1)}%`}</Text>
-              </View>
-            ))
-          )}
-        </Block>
-
-        <Block title="Latest trades">
+        <Block title={copy.prompts.recentDates} icon="receipt">
           {trades.status === 'error' ? (
             <SectionError what="trades" onRetry={trades.reload} />
           ) : trades.status === 'loading' && !trades.data ? (
             <Skeleton />
           ) : (trades.data?.trades ?? []).length === 0 ? (
-            <Text style={styles.dim}>No recent trades</Text>
+            <Text style={styles.dim}>No recent dates</Text>
           ) : (
             (trades.data?.trades ?? []).slice(0, 20).map((t: Trade, i) => {
               const buy = t.side === 'buy'
               return (
                 <View key={`${t.t}-${i}`} style={styles.row}>
-                  <Text style={styles.dim}>{relativeAge(t.t) ?? 'n/a'}</Text>
-                  <Text style={[styles.side, { color: buy ? colors.green : colors.red }]}>{t.side}</Text>
+                  <Text style={[styles.dim, styles.when]}>{relativeAge(t.t) ?? 'n/a'}</Text>
+                  <Text style={[styles.side, { color: buy ? colors.up : colors.down }]}>{t.side}</Text>
                   <Text style={styles.text}>{t.usd === null ? 'n/a' : `$${t.usd.toFixed(2)}`}</Text>
                   <Text style={[styles.mono, styles.rowEnd]}>{shortAddress(t.wallet)}</Text>
                 </View>
@@ -251,77 +483,145 @@ export default function TokenDetail() {
           )}
         </Block>
 
-        <View style={styles.attr}>
-          <Attribution />
-        </View>
+        <Attribution />
       </ScrollView>
 
-      <View style={styles.actions}>
-        <Pressable
-          style={[styles.btn, styles.btnPass, busy && styles.off]}
-          disabled={!card || busy}
-          onPress={() => act('left')}
-        >
-          <Text style={[styles.btnText, { color: colors.red }]}>Pass</Text>
-        </Pressable>
-        <Pressable style={[styles.btn, styles.btnTalk]} disabled={!card} onPress={() => router.push(`/chat/${mint}`)}>
-          <Text style={styles.btnText}>Talk to me 💬</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.btn, styles.btnLike, busy && styles.off]}
-          disabled={!card || busy}
-          onPress={() => act('right')}
-        >
-          <Text style={[styles.btnText, { color: colors.green }]}>Like</Text>
-        </Pressable>
-      </View>
+      {mode === 'matched' ? (
+        <View style={styles.matchedBar}>
+          <Button
+            label={copy.messageToken(symbol)}
+            icon="chat-circle-dots"
+            onPress={() => router.push(`/chat/${mint}` as never)}
+          />
+          <Button label={copy.breakUp} icon="heart-break" variant="danger" onPress={breakUp} disabled={busy} />
+        </View>
+      ) : mode === 'unmatched' ? (
+        <View style={styles.swipeBar}>
+          <RoundAction
+            label={copy.pass}
+            icon="x"
+            size={64}
+            color={colors.down}
+            disabled={!card || busy}
+            onPress={() => act('left')}
+          />
+          <RoundAction
+            label={copy.crush}
+            icon="star"
+            size={48}
+            color={colors.crush}
+            disabled={!card || busy}
+            onPress={() => act('up')}
+          />
+          <RoundAction
+            label={copy.like}
+            icon="heart"
+            size={64}
+            color={colors.brand}
+            fill
+            disabled={!card || busy}
+            onPress={() => act('right')}
+          />
+        </View>
+      ) : mode === 'checking' ? (
+        <View style={styles.swipeBar}>
+          <ActivityIndicator color={colors.brand} testID="checking-match" />
+        </View>
+      ) : (
+        <View style={styles.swipeBar}>
+          <SectionError what="your matches" onRetry={retry} />
+        </View>
+      )}
+
+      <ConfirmBreakUp
+        symbol={symbol}
+        visible={confirming}
+        busy={busy}
+        onConfirm={confirmPracticeBreakUp}
+        onCancel={() => setConfirming(false)}
+      />
+      <SellPicker
+        visible={picking}
+        title={copy.sellHowMuch(symbol)}
+        onPick={sellPercent}
+        onCancel={() => setPicking(false)}
+      />
     </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  topBar: { paddingHorizontal: spacing.md, paddingTop: spacing.sm },
-  back: { color: colors.text, fontSize: 32, lineHeight: 34 },
-  scroll: { padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xl },
-  header: { height: 460 },
-  block: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.md, gap: spacing.sm },
-  blockTitle: { color: colors.text, fontSize: fontSizes.md, fontWeight: '800' },
-  tfRow: { flexDirection: 'row', gap: spacing.sm },
-  tf: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
+  root: { flex: 1, backgroundColor: colors.ink },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
   },
-  tfActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  tfText: { color: colors.textDim, fontWeight: '700' },
-  axis: { color: colors.textDim, fontSize: fontSizes.xs },
-  skeleton: { height: 24, borderRadius: radii.sm, backgroundColor: colors.surfaceAlt },
-  errorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  grow: { flex: 1, minWidth: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { ...typography.display, fontSize: 28, flexShrink: 1 },
+  subtitle: { ...typography.muted, fontSize: 13, marginTop: 2 },
+  scroll: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: 10 },
+  priceRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: 4 },
+  price: { ...typography.display, fontSize: 30 },
+  trend: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  trendText: { fontFamily: fonts.uiSemiBold, color: colors.muted },
+  chartWrap: { gap: spacing.sm },
+  block: { backgroundColor: colors.surface, borderRadius: radii.md, padding: 14, gap: 6 },
+  sinceCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  status: { ...typography.display, fontSize: 24 },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  eyebrow: { ...typography.eyebrow },
+  promptBody: { fontFamily: fonts.ui, color: colors.text, fontSize: 16, lineHeight: 22 },
+  monoBody: { fontFamily: fonts.mono, fontSize: 13 },
+  axis: { ...typography.muted, fontSize: 12, textAlign: 'center' },
+  skeleton: { height: 24, borderRadius: radii.sm, backgroundColor: colors.surface2 },
+  errorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   retry: {
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.brand,
     borderRadius: radii.pill,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
   },
-  retryText: { color: colors.primary, fontWeight: '800' },
-  dim: { color: colors.textDim, fontSize: fontSizes.sm },
-  text: { color: colors.text, fontSize: fontSizes.sm },
-  smart: { fontSize: fontSizes.md, fontWeight: '800' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  mono: { color: colors.text, fontSize: fontSizes.sm, fontFamily: 'monospace' },
-  label: { color: colors.info, fontSize: fontSizes.xs, fontWeight: '700', flex: 1 },
-  rowEnd: { marginLeft: 'auto', color: colors.text, fontSize: fontSizes.sm, fontWeight: '700' },
-  side: { fontSize: fontSizes.sm, fontWeight: '800', textTransform: 'uppercase', width: 40 },
-  attr: { alignItems: 'center' },
-  actions: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md },
-  btn: { flex: 1, borderRadius: radii.pill, paddingVertical: spacing.md, alignItems: 'center', borderWidth: 2 },
-  btnPass: { borderColor: colors.red, backgroundColor: colors.surface },
-  btnLike: { borderColor: colors.green, backgroundColor: colors.surface },
-  btnTalk: { borderColor: colors.primary, backgroundColor: colors.primary, flex: 1.6 },
-  btnText: { color: colors.primaryText, fontWeight: '800', fontSize: fontSizes.md },
-  off: { opacity: 0.5 },
+  retryText: { color: colors.brand, fontFamily: fonts.uiBold },
+  dim: { ...typography.muted },
+  text: { ...typography.body },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 28 },
+  when: { width: 64 },
+  mono: { ...typography.mono },
+  label: { color: colors.crush, fontFamily: fonts.uiBold, fontSize: 12, flex: 1 },
+  rowEnd: { marginLeft: 'auto', color: colors.text, fontFamily: fonts.uiBold, fontSize: 14 },
+  side: { fontFamily: fonts.uiBold, fontSize: 13, textTransform: 'uppercase', width: 40 },
+  swipeBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+    paddingVertical: 14,
+    paddingHorizontal: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    minHeight: 92,
+  },
+  matchedBar: { gap: 10, padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
+  round: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  roundFill: { backgroundColor: colors.brand },
+  pressed: { transform: [{ scale: 0.94 }] },
+  off: { opacity: 0.45 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(15,15,17,0.8)', justifyContent: 'center', padding: spacing.lg },
+  dialog: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
+    alignItems: 'center',
+  },
+  dialogText: { fontFamily: fonts.ui, color: colors.text, fontSize: 16, lineHeight: 23, textAlign: 'center' },
+  fullWidth: { alignSelf: 'stretch' },
+  cancel: { color: colors.muted, fontFamily: fonts.uiSemiBold, fontSize: 15, padding: spacing.sm },
 })
