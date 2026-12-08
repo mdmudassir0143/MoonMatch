@@ -16,7 +16,7 @@ import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { useStore } from '../../src/state/store'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 
-const EMPTY = `No Tastemakers yet — make ${TASTE.minPicks} picks to get on the board`
+const EMPTY = `No Tastemakers yet. Make ${TASTE.minPicks} picks to get on the board`
 
 const NETWORKS: SegmentOption<Network>[] = [
   { id: 'devnet', label: copy.practice },
@@ -128,7 +128,7 @@ export default function LeaderboardScreen() {
     if (pin.kind === 'ranked') return toView(rows[pin.index], pin.index)
     const onBoard = local.picks >= TASTE.minPicks
     return {
-      rank: onBoard && rows.length >= TASTE.leaderboardSize ? `${TASTE.leaderboardSize}+` : '–',
+      rank: onBoard && rows.length >= TASTE.leaderboardSize ? `${TASTE.leaderboardSize}+` : '-',
       index: null,
       wallet,
       verifiedSeeker: me?.verifiedSeeker ?? false,

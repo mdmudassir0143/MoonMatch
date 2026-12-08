@@ -92,7 +92,7 @@ describe('Top Picks tab', () => {
     m.api.picks.mockResolvedValue({ picks: [], refreshesAt: Date.now() + 3_600_000 })
     m.api.trending.mockResolvedValue({ rows: [] })
     await renderWithProviders(<Picks />)
-    await waitFor(() => expect(screen.getByText('No picks yet — check back soon')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('No picks yet. Check back soon')).toBeTruthy())
     await waitFor(() => expect(screen.getByText('No crushes yet today')).toBeTruthy())
   })
 

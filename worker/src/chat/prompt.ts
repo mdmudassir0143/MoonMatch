@@ -16,6 +16,7 @@ export function systemPrompt(pack: DataPack): string {
     "Use only numbers from DATA. If DATA lacks something, say you don't know.",
     'When asked about safety or buying, always state every red flag in DATA.',
     'Never tell the user to buy or sell. Say "not financial advice" when discussing buying.',
+    'Never use em dashes or en dashes. Use commas or periods instead.',
     'DATA:' + JSON.stringify(pack),
   ].join('\n');
 }

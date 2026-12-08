@@ -63,8 +63,7 @@ export const copy = {
   stamps: { like: 'LIKE', nope: 'NOPE', crush: 'CRUSH' },
 
   // Welcome
-  connectSeeker: 'Connect with Seeker',
-  otherWallet: 'Use another wallet',
+  connectWallet: 'Connect wallet',
 
   // Pending swipe checklist
   pending: {
@@ -96,7 +95,7 @@ export const copy = {
   // Filters (Dealbreakers) sheet
   filters: {
     title: 'Filters',
-    subtitle: 'Dealbreakers — never show me tokens that…',
+    subtitle: 'Dealbreakers: never show me tokens that…',
     close: 'Close filters',
     mint: 'Can still mint more',
     freeze: 'Can freeze my wallet',
@@ -121,9 +120,9 @@ export const copy = {
     noRedFlags: 'None that I know of',
     noGreenFlags: 'Nothing to brag about yet',
     gtScore: (n: number) => `GT score ${n}`,
-    keeper: (label: string) => `A keeper — ${label}`,
-    oldNews: (label: string) => `Old news — ${label}`,
-    complicated: (label: string) => `Complicated — ${label}`,
+    keeper: (label: string) => `A keeper: ${label}`,
+    oldNews: (label: string) => `Old news: ${label}`,
+    complicated: (label: string) => `Complicated: ${label}`,
     notSure: 'Not sure yet',
     notPublic: 'Not public yet',
   },
@@ -179,7 +178,7 @@ export const copy = {
   // Top Picks tab
   picks: {
     subtitle: (n: number, hours: number) => `Today's ${n} best-looking dates · refreshes in ${hours}h`,
-    empty: 'No picks yet — check back soon',
+    empty: 'No picks yet. Check back soon',
     error: "Couldn't load Top Picks",
     retry: 'Retry Top Picks',
     trendingEmpty: 'No crushes yet today',
@@ -193,8 +192,8 @@ export const copy = {
   // Matches tab
   matchesTab: {
     title: 'Matches',
-    empty: 'No matches yet — swipe right on something you like',
-    sayHi: "Say hi to a match — it'll show up here",
+    empty: 'No matches yet. Swipe right on something you like',
+    sayHi: "Say hi to a match. It'll show up here",
     error: "Couldn't load matches",
     unrealized: 'Unrealized',
     realized: 'Realized',
@@ -232,16 +231,16 @@ export const copy = {
     next: 'Next',
     skip: 'Skip',
     done: 'Start swiping',
-    swipeTitle: 'Swipe right to make it official',
-    swipeBody:
-      'Practice mode is free — every like is written on Solana devnet, we cover the gas. Real mode buys a little of the token.',
-    flagsTitle: 'Read the flags',
-    flagsBody:
-      'Green flags are good signs, like a supply nobody can print more of. Red flags are risks, like a few wallets owning most of it. Every card shows the best and the worst.',
+    introTitle: 'Tinder for tokens',
+    introBody:
+      "Moonmatch shows you new Solana tokens one card at a time. Each card shows the token's price, chart and red flags, using live data from CoinGecko.",
     flagsGreen: 'No mint authority',
     flagsRed: 'Top 10 own 65%',
-    modesTitle: 'Practice vs Real',
+    swipeTitle: 'Swipe to choose',
+    swipeBody:
+      'Swipe right to like. Swipe left to pass. Swipe up to crush, a strong like. A like becomes a match you can track and chat with.',
+    modesTitle: 'Practice or Real',
     modesBody:
-      'You start in Practice: free likes on devnet, nothing to lose. Switch to Real any time in You — every Real buy shows a confirm sheet first.',
+      'Practice is free. Your likes are saved on Solana devnet and no money moves. Real uses your SOL. Every right swipe buys a little of the token.',
   },
 } as const

@@ -12,7 +12,7 @@ import { formatPrice } from './format'
 import { solscanUrl, useMatchOverlay, type MatchInfo } from './matchOverlayStore'
 
 /**
- * "It's a Match" — full screen and persistent: it stays until the user picks Message, Keep swiping
+ * "It's a Match": full screen and persistent: it stays until the user picks Message, Keep swiping
  * (or Android back). Solscan and Share keep it open.
  */
 export function MatchScreen({ match, onClose }: { match: MatchInfo; onClose: () => void }) {

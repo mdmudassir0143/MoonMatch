@@ -8,7 +8,7 @@ const MARK = require('../../assets/images/coingecko-mark.png')
 const MARK_SIZE = 16
 export const ATTRIBUTION_URL = 'https://www.coingecko.com/en/api?utm_source=moonmatch&utm_medium=referral'
 
-/** "Data by [gecko] CoinGecko" — tappable, opens the CoinGecko API page. */
+/** "Data by [gecko] CoinGecko", tappable, opens the CoinGecko API page. */
 export function Attribution({ align = 'center', style }: { align?: 'center' | 'start'; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable

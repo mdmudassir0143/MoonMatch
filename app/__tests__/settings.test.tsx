@@ -37,10 +37,7 @@ const me = {
 describe('settings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useStore.setState(
-      { ...useStore.getInitialState(), me, network: 'mainnet', jwt: 'j', wallet: 'W', realAcknowledged: true },
-      true,
-    )
+    useStore.setState({ ...useStore.getInitialState(), me, network: 'mainnet', jwt: 'j', wallet: 'W' }, true)
     m.api.putSettings.mockResolvedValue({ ok: true })
     m.disconnect.mockResolvedValue(undefined)
   })

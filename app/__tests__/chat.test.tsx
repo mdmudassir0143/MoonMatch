@@ -243,7 +243,7 @@ describe('chat screen', () => {
       expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
       await fireEvent.press(screen.getByLabelText('Switch to Real'))
       const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]
-      await act(async () => buttons.find((b) => b.text === 'Continue')?.onPress?.())
+      await act(async () => buttons.find((b) => b.text === 'Use real SOL')?.onPress?.())
       await waitFor(() => expect(screen.getByTestId('chat-input')).toBeTruthy())
       expect(useStore.getState().network).toBe('mainnet')
       expect(m.api.chat).not.toHaveBeenCalled()

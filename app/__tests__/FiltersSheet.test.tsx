@@ -29,7 +29,7 @@ describe('FiltersSheet', () => {
 
   it('shows every dealbreaker with its current value', async () => {
     await render(<FiltersSheet visible onClose={onClose} />)
-    expect(screen.getByText('Dealbreakers — never show me tokens that…')).toBeTruthy()
+    expect(screen.getByText('Dealbreakers: never show me tokens that…')).toBeTruthy()
     for (const label of ['Can still mint more', 'Can freeze my wallet', 'Look like honeypots']) {
       expect(screen.getByText(label)).toBeTruthy()
     }

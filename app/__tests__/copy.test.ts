@@ -63,3 +63,22 @@ describe('no emoji in UI chrome', () => {
     expect(offenders.map((f) => f.slice(root.length + 1))).toEqual([])
   })
 })
+
+describe('no em or en dashes in user-facing sources', () => {
+  it('app, src and components sources contain no U+2013 or U+2014', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const root = join(__dirname, '..')
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name)
+        if (statSync(p).isDirectory()) walk(p)
+        else if (/\.tsx?$/.test(name)) files.push(p)
+      }
+    }
+    for (const d of ['app', 'src', 'components']) walk(join(root, d))
+    const offenders = files.filter((f) => /[\u2013\u2014]/.test(readFileSync(f, 'utf8')))
+    expect(offenders.map((f) => f.slice(root.length + 1))).toEqual([])
+  })
+})

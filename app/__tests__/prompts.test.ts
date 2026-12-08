@@ -47,9 +47,9 @@ describe('buildPrompts', () => {
 
   it('maps the smart-money verdict', () => {
     const body = (s: SmartMoney | null) => byId(buildPrompts(card([]), s, null)).smart.body
-    expect(body(sm('in', 'Smart money still in'))).toBe('A keeper — Smart money still in')
-    expect(body(sm('exited', 'Smart money exited'))).toBe('Old news — Smart money exited')
-    expect(body(sm('split', '1 of 2'))).toBe('Complicated — 1 of 2')
+    expect(body(sm('in', 'Smart money still in'))).toBe('A keeper: Smart money still in')
+    expect(body(sm('exited', 'Smart money exited'))).toBe('Old news: Smart money exited')
+    expect(body(sm('split', '1 of 2'))).toBe('Complicated: 1 of 2')
     expect(body(sm('unknown'))).toBe('Not sure yet')
     expect(body(null)).toBe('Not sure yet')
   })

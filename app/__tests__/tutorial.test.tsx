@@ -19,13 +19,14 @@ describe('tutorial', () => {
 
   it('walks through 3 cards and marks the tutorial seen at the end', async () => {
     await render(<Tutorial />)
-    expect(screen.getByText('Swipe right to make it official')).toBeTruthy()
-    await fireEvent.press(screen.getByText('Next'))
-    expect(screen.getByText('Read the flags')).toBeTruthy()
+    expect(screen.getByText('Tinder for tokens')).toBeTruthy()
     expect(screen.getByText('No mint authority')).toBeTruthy()
     expect(screen.getByText('Top 10 own 65%')).toBeTruthy()
     await fireEvent.press(screen.getByText('Next'))
-    expect(screen.getByText('Practice vs Real')).toBeTruthy()
+    expect(screen.getByText('Swipe to choose')).toBeTruthy()
+    expect(screen.getByText(/Swipe up to crush, a strong like/)).toBeTruthy()
+    await fireEvent.press(screen.getByText('Next'))
+    expect(screen.getByText('Practice or Real')).toBeTruthy()
     expect(useStore.getState().tutorialSeen).toBe(false)
     await fireEvent.press(screen.getByText('Start swiping'))
     expect(useStore.getState().tutorialSeen).toBe(true)

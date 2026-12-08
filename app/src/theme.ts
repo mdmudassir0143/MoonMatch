@@ -1,5 +1,5 @@
 /**
- * "Cherry" — flat colours only, no gradients. Each colour has exactly one meaning:
+ * "Cherry": flat colours only, no gradients. Each colour has exactly one meaning:
  * brand = logo / Like / primary CTAs, up = gains + green flags, down = losses + red flags,
  * crush = Crush + Verified, warn = Rewind + warnings.
  */
@@ -35,15 +35,15 @@ export const colors = {
 
 /** Font family names as registered by `useFonts` in the root layout (see `fontAssets`). */
 export const fonts = {
-  /** Bricolage Grotesque 800 — names, titles, big numbers. */
+  /** Bricolage Grotesque 800: names, titles, big numbers. */
   display: 'BricolageGrotesque_800ExtraBold',
-  /** Inter 400 — body text. */
+  /** Inter 400: body text. */
   ui: 'Inter_400Regular',
   uiMedium: 'Inter_500Medium',
   uiSemiBold: 'Inter_600SemiBold',
-  /** Inter 700 — buttons, labels, list titles. */
+  /** Inter 700: buttons, labels, list titles. */
   uiBold: 'Inter_700Bold',
-  /** JetBrains Mono 500 — addresses and prices in receipts. */
+  /** JetBrains Mono 500: addresses and prices in receipts. */
   mono: 'JetBrainsMono_500Medium',
 } as const
 
@@ -69,7 +69,7 @@ export const typography = {
   mono: { fontFamily: fonts.mono, color: colors.text, fontSize: 13 },
 } as const
 
-/** Per-deck card fills: flat (top and bottom are the same colour — no gradients). */
+/** Per-deck card fills: flat (top and bottom are the same colour, no gradients). */
 export const deckGradients = {
   fresh: [colors.surface, colors.surface],
   ai: [colors.surface, colors.surface],

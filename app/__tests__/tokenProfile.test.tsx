@@ -103,7 +103,7 @@ describe('token profile', () => {
   })
 
   describe('not matched', () => {
-    it('shows Pass / Crush / Like only — no Message, no Break up', async () => {
+    it('shows Pass / Crush / Like only, with no Message and no Break up', async () => {
       await render()
       await waitFor(() => expect(screen.getByLabelText('Like')).toBeTruthy())
       for (const l of swipeLabels) expect(screen.getByLabelText(l)).toBeTruthy()
@@ -114,7 +114,7 @@ describe('token profile', () => {
 
     it('renders the data prompts and admirers', async () => {
       await render()
-      await waitFor(() => expect(screen.getByText('A keeper — Smart money still in')).toBeTruthy())
+      await waitFor(() => expect(screen.getByText('A keeper: Smart money still in')).toBeTruthy())
       expect(screen.getByText('My red flags')).toBeTruthy()
       expect(screen.getByText('Top 10 own 65%')).toBeTruthy()
       expect(screen.getByText('My top admirers')).toBeTruthy()
@@ -318,7 +318,7 @@ describe('token profile', () => {
       await fireEvent.press(screen.getByLabelText('Switch to Real'))
       expect(alert.mock.calls[0][0]).toBe('Switch to Real mode?')
       const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]
-      await act(async () => buttons.find((b) => b.text === 'Continue')?.onPress?.())
+      await act(async () => buttons.find((b) => b.text === 'Use real SOL')?.onPress?.())
       await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
       expect(useStore.getState().network).toBe('mainnet')
       expect(screen.queryByText('This match is in Real mode')).toBeNull()
@@ -326,7 +326,7 @@ describe('token profile', () => {
     })
 
     it('a Practice match opened in Real is read-only; Switch to Practice switches straight away', async () => {
-      useStore.setState({ network: 'mainnet', realAcknowledged: true })
+      useStore.setState({ network: 'mainnet' })
       m.params = { mint: 'MINT1', network: 'devnet' }
       m.api.matches.mockImplementation(async (n: string) => ({
         matches: n === 'devnet' ? [{ ...entry(), isSuper: undefined }] : [],

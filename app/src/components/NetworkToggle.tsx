@@ -8,22 +8,17 @@ const OPTIONS: { id: Network; label: string }[] = [
   { id: 'mainnet', label: 'Real · mainnet' },
 ]
 
-export const REAL_MODE_WARNING = 'Real mode spends real SOL. Every buy asks you to confirm first.'
+export const REAL_MODE_WARNING =
+  'Real mode uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.'
 
-/** Switches network; the first switch to mainnet asks for a one-time acknowledgement (persisted). */
+/** Switches network; every switch from Practice to Real asks for confirmation. Back to Practice is immediate. */
 export function requestNetwork(next: Network) {
-  const { network, realAcknowledged, setNetwork, acknowledgeReal } = useStore.getState()
+  const { network, setNetwork } = useStore.getState()
   if (next === network) return
-  if (next === 'mainnet' && !realAcknowledged) {
+  if (next === 'mainnet') {
     Alert.alert('Switch to Real mode?', REAL_MODE_WARNING, [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Continue',
-        onPress: () => {
-          acknowledgeReal()
-          setNetwork('mainnet')
-        },
-      },
+      { text: 'Use real SOL', onPress: () => setNetwork('mainnet') },
     ])
     return
   }

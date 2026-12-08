@@ -134,13 +134,13 @@ describe('matches', () => {
   it('hints at saying hi when no match has been messaged yet', async () => {
     m.api.matches.mockResolvedValue({ matches: [row({})] })
     await renderWithProviders(<Matches />)
-    await waitFor(() => expect(screen.getByText("Say hi to a match — it'll show up here")).toBeTruthy())
+    await waitFor(() => expect(screen.getByText("Say hi to a match. It'll show up here")).toBeTruthy())
   })
 
   it('shows the empty state', async () => {
     m.api.matches.mockResolvedValue({ matches: [] })
     await renderWithProviders(<Matches />)
-    await waitFor(() => expect(screen.getByText('No matches yet — swipe right on something you like')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('No matches yet. Swipe right on something you like')).toBeTruthy())
   })
 
   it('a Ghosted deep link on mainnet highlights the match and opens the sell picker', async () => {
@@ -171,7 +171,7 @@ describe('matches', () => {
     // Practice break-up on the profile (or a 100% sell) removes it from the store.
     await act(async () => useMatches.getState().remove('M1'))
     expect(screen.queryByTestId('message-M1')).toBeNull()
-    expect(screen.getByText('No matches yet — swipe right on something you like')).toBeTruthy()
+    expect(screen.getByText('No matches yet. Swipe right on something you like')).toBeTruthy()
     // A new match recorded on the deck (celebrateMatch -> add) shows up without a refetch.
     await act(async () => useMatches.getState().add({ ...row({ mint: 'M9', symbol: 'NEW' }), isSuper: false }))
     expect(screen.getByTestId('new-match-M9')).toBeTruthy()
@@ -335,7 +335,7 @@ describe('Hall of Flames', () => {
   it('shows the empty state, with the own row pinned so the join hint shows', async () => {
     m.api.leaderboard.mockResolvedValue({ rows: [] })
     await renderWithProviders(<Leaderboard />)
-    await waitFor(() => expect(screen.getByText('No Tastemakers yet — make 5 picks to get on the board')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('No Tastemakers yet. Make 5 picks to get on the board')).toBeTruthy())
     expect(screen.getByTestId('pinned-own-row')).toBeTruthy()
     expect(within(screen.getByTestId('pinned-own-row')).getByText('Make 5 picks to get on the board')).toBeTruthy()
   })
@@ -398,21 +398,30 @@ describe('You tab', () => {
     expect(screen.getByText('n/a')).toBeTruthy()
   })
 
-  it('Mode switch to Real asks for the one-time acknowledgement', async () => {
+  it('Mode switch to Real asks for confirmation every time', async () => {
     const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {})
     await renderWithProviders(<Profile />)
     await fireEvent.press(screen.getByText('Real · mainnet'))
     expect(alert).toHaveBeenCalledTimes(1)
     expect(alert.mock.calls[0][0]).toBe('Switch to Real mode?')
+    expect(alert.mock.calls[0][1]).toBe(
+      'Real mode uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.',
+    )
     expect(useStore.getState().network).toBe('devnet')
-    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]
-    buttons.find((b) => b.text === 'Continue')?.onPress?.()
+    const buttons = alert.mock.calls[0][2] as { text: string; style?: string; onPress?: () => void }[]
+    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Use real SOL'])
+    expect(buttons[0].style).toBe('cancel')
+    buttons.find((b) => b.text === 'Use real SOL')?.onPress?.()
     expect(useStore.getState().network).toBe('mainnet')
-    expect(useStore.getState().realAcknowledged).toBe(true)
     await fireEvent.press(screen.getByText('Practice · devnet'))
-    await fireEvent.press(screen.getByText('Real · mainnet'))
     expect(alert).toHaveBeenCalledTimes(1)
-    expect(useStore.getState().network).toBe('mainnet')
+    expect(useStore.getState().network).toBe('devnet')
+    await fireEvent.press(screen.getByText('Real · mainnet'))
+    expect(alert).toHaveBeenCalledTimes(2)
+    expect(useStore.getState().network).toBe('devnet')
+    const again = alert.mock.calls[1][2] as { text: string; onPress?: () => void }[]
+    again.find((b) => b.text === 'Cancel')?.onPress?.()
+    expect(useStore.getState().network).toBe('devnet')
     alert.mockRestore()
   })
 
@@ -436,7 +445,7 @@ describe('You tab', () => {
   it('Filters opens the dealbreakers sheet; Spending limits opens settings', async () => {
     await renderWithProviders(<Profile />)
     await fireEvent.press(screen.getByText('Filters & dealbreakers'))
-    expect(screen.getByText('Dealbreakers — never show me tokens that…')).toBeTruthy()
+    expect(screen.getByText('Dealbreakers: never show me tokens that…')).toBeTruthy()
     await fireEvent.press(screen.getByText('Spending limits'))
     expect(m.push).toHaveBeenCalledWith('/settings')
   })

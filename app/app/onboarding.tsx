@@ -1,5 +1,4 @@
-import { SeekerConnectButton, SeekerConnect, type WalletAvailability } from '@solana-mobile/seeker-connect-react-native'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
@@ -14,19 +13,11 @@ import { colors, fonts, spacing, typography } from '../src/theme'
 import { signIn } from '../src/wallet/auth'
 import { WalletRejectedError } from '../src/wallet/errors'
 
-/** Welcome: brand mark, pitch, Connect with Seeker / Use another wallet, attribution. */
+/** Welcome: brand mark, pitch, one Connect wallet button (the wallet picker lists installed wallets), attribution. */
 export default function Onboarding() {
   const wallet = useSeekerWallet()
   const setSession = useStore((s) => s.setSession)
   const [busy, setBusy] = useState(false)
-  const [availability, setAvailability] = useState<WalletAvailability>('none')
-
-  useEffect(() => {
-    SeekerConnect.configure({ chain: wallet.chain, identity: wallet.identity })
-      .then(() => SeekerConnect.walletAvailability())
-      .then(setAvailability)
-      .catch(() => setAvailability('none'))
-  }, [wallet.chain, wallet.identity])
 
   async function onConnect() {
     if (busy) return
@@ -56,12 +47,9 @@ export default function Onboarding() {
           <View style={styles.busy}>
             <ActivityIndicator color={colors.brand} />
           </View>
-        ) : availability === 'certified' ? (
-          <SeekerConnectButton theme="dark" style={styles.seeker} onPress={onConnect} />
         ) : (
-          <Button label={copy.connectSeeker} icon="device-mobile" onPress={() => void onConnect()} />
+          <Button label={copy.connectWallet} icon="wallet" onPress={() => void onConnect()} />
         )}
-        <Button label={copy.otherWallet} variant="secondary" disabled={busy} onPress={() => void onConnect()} />
         <Attribution />
       </View>
     </SafeAreaView>
@@ -91,5 +79,4 @@ const styles = StyleSheet.create({
   },
   actions: { gap: 10 },
   busy: { height: 54, alignItems: 'center', justifyContent: 'center' },
-  seeker: { height: 54, alignSelf: 'stretch' },
 })

@@ -23,11 +23,14 @@ function SwipeArt() {
   )
 }
 
-function FlagsArt() {
+function IntroArt() {
   return (
     <View style={styles.artColumn}>
-      <Chip label={t.flagsGreen} tone="green" icon="check-circle" />
+      <View style={styles.logo}>
+        <Icon name="heart" size={30} color={colors.onBrand} weight="fill" />
+      </View>
       <Chip label={t.flagsRed} tone="red" icon="warning" />
+      <Chip label={t.flagsGreen} tone="green" icon="check-circle" />
     </View>
   )
 }
@@ -46,8 +49,8 @@ function ModesArt() {
 }
 
 const CARDS: { title: string; body: string; art: ReactNode }[] = [
+  { title: t.introTitle, body: t.introBody, art: <IntroArt /> },
   { title: t.swipeTitle, body: t.swipeBody, art: <SwipeArt /> },
-  { title: t.flagsTitle, body: t.flagsBody, art: <FlagsArt /> },
   { title: t.modesTitle, body: t.modesBody, art: <ModesArt /> },
 ]
 
@@ -88,7 +91,15 @@ const styles = StyleSheet.create({
   segmentOn: { backgroundColor: colors.text },
   content: { flex: 1, justifyContent: 'center', paddingHorizontal: 4 },
   art: { flexDirection: 'row', gap: 12, marginBottom: 28 },
-  artColumn: { gap: 10, marginBottom: 28 },
+  artColumn: { gap: 10, marginBottom: 28, alignItems: 'flex-start' },
+  logo: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   action: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   mode: {
     minHeight: 40,
