@@ -62,6 +62,17 @@ export interface TokenAttributes {
     distribution_percentage?: Record<string, string>;
     last_updated?: string;
   };
+  mint_authority?: string | null;
+  freeze_authority?: string | null;
+  is_honeypot?: boolean | string | null;
+  developer_address?: string | null;
+  developer_holding_percentage?: string | null;
+  launchpad_details?: {
+    graduation_percentage?: number;
+    completed?: boolean;
+    completed_at?: string | null;
+    migrated_destination_pool_address?: string | null;
+  } | null;
 }
 
 export type PoolsResponse = JsonApiList<PoolAttributes, TokenAttributes | Record<string, unknown>>;
