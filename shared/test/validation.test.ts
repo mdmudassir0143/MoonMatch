@@ -29,3 +29,14 @@ describe('buyUsd', () => {
     expect(buyUsd(5, 'like', DEFAULT_SPEND)).toBe(5);
   });
 });
+
+describe('validateSpendSettings non-finite', () => {
+  it('rejects NaN / Infinity / non-numbers', () => {
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, slippageBps: NaN }).ok).toBe(false);
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, dailyCapUsd: Infinity }).ok).toBe(false);
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, superMultiplier: Infinity }).ok).toBe(false);
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, presetsUsd: [NaN] }).ok).toBe(false);
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, slippageBps: '500' as unknown as number }).ok).toBe(false);
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, presetsUsd: 'x' as unknown as number[] }).ok).toBe(false);
+  });
+});

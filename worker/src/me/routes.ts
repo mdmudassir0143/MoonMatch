@@ -1,7 +1,8 @@
-import { DEFAULT_SPEND, type Me, type SpendSettings } from '@moonmatch/shared';
+import type { Me } from '@moonmatch/shared';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import { defaultFaucetChain, requestFaucet, type FaucetChain } from '../solana/faucet';
+import { parseSpend } from '../swap/limits';
 import { rightSwipesUsedToday } from '../swipes/usage';
 import { dailyAllowance, getPerks, type Perks } from '../solana/perks';
 
@@ -36,7 +37,7 @@ export function makeMeRoutes(deps: MeDeps = {}) {
       ...perks,
       dailyAllowance: dailyAllowance(perks),
       rightSwipesUsedToday: await rightSwipesUsedToday(c.env, wallet),
-      spend: user?.spend_json ? (JSON.parse(user.spend_json) as SpendSettings) : DEFAULT_SPEND,
+      spend: parseSpend(user?.spend_json),
       alertsEnabled: user ? !!user.alerts_enabled : true,
     };
     return c.json(me);
