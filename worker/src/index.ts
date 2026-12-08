@@ -3,6 +3,7 @@ import { requireAuth } from './auth/middleware';
 import { authRoutes } from './auth/routes';
 import { deckRoutes } from './deck/routes';
 import type { AppEnv, Env } from './env';
+import { matchRoutes } from './matches/routes';
 import { meRoutes } from './me/routes';
 import { settingsRoutes, swapRoutes } from './swap/routes';
 import { swipeRoutes } from './swipes/routes';
@@ -19,6 +20,11 @@ app.route('/token', tokenRoutes);
 
 app.use('/swipes', requireAuth);
 app.route('/swipes', swipeRoutes);
+
+app.use('/matches', requireAuth);
+app.use('/matches/*', requireAuth);
+app.use('/leaderboard', requireAuth);
+app.route('/', matchRoutes);
 
 app.use('/faucet', requireAuth);
 app.use('/me', requireAuth);

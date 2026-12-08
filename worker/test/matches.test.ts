@@ -1,0 +1,171 @@
+import { env } from 'cloudflare:test';
+import { Hono } from 'hono';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { signJwt } from '../src/auth/jwt';
+import { requireAuth } from '../src/auth/middleware';
+import type { AppEnv, Env } from '../src/env';
+import { makeMatchRoutes } from '../src/matches/routes';
+import { tasteScore } from '../src/matches/taste';
+
+const e = env as unknown as Env;
+const W = 'MatchWallet11111111111111111111111111111111';
+
+describe('tasteScore', () => {
+  it('single winner', () => {
+    expect(tasteScore([{ entryPriceUsd: 1, currentPriceUsd: 2, kind: 'like' }])).toEqual({ score: 100, hitRate: 100, picks: 1 });
+  });
+  it('super weighs 2x', () => {
+    const r = tasteScore([
+      { entryPriceUsd: 1, currentPriceUsd: 2, kind: 'like' },
+      { entryPriceUsd: 1, currentPriceUsd: 0.5, kind: 'super' },
+    ]);
+    expect(r).toEqual({ score: 0, hitRate: 50, picks: 2 });
+  });
+  it('caps return at 500%', () => {
+    expect(tasteScore([{ entryPriceUsd: 1, currentPriceUsd: 10, kind: 'like' }]).score).toBe(500);
+  });
+  it('skips null prices', () => {
+    const r = tasteScore([
+      { entryPriceUsd: 1, currentPriceUsd: null, kind: 'like' },
+      { entryPriceUsd: 1, currentPriceUsd: 1.5, kind: 'like' },
+    ]);
+    expect(r).toEqual({ score: 50, hitRate: 100, picks: 1 });
+  });
+  it('empty', () => {
+    expect(tasteScore([])).toEqual({ score: 0, hitRate: 0, picks: 0 });
+  });
+});
+
+let n = 0;
+async function insert(wallet: string, mint: string, over: Record<string, unknown> = {}) {
+  const row = { network: 'mainnet', deck: 'fresh', kind: 'like', entry: 1, usd: 5, t: 1000 + n, ...over };
+  await e.DB.prepare(
+    `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)`,
+  )
+    .bind(`id${n}`, wallet, row.network, mint, row.deck, row.kind, `sig${n++}`, row.t, row.entry, row.usd, mint.toUpperCase())
+    .run();
+}
+
+function build(prices: Record<string, string> | 'fail' = {}, pnl?: unknown) {
+  const calls: string[][] = [];
+  const a = new Hono<AppEnv>();
+  a.route(
+    '/',
+    new Hono<AppEnv>()
+      .use('/matches/*', requireAuth)
+      .use('/matches', requireAuth)
+      .use('/leaderboard', requireAuth)
+      .route(
+        '/',
+        makeMatchRoutes({
+          prices: async (_e, mints) => {
+            calls.push(mints);
+            if (prices === 'fail') throw new Error('cg down');
+            return prices;
+          },
+          pnl: async () => {
+            if (pnl === 'fail') throw new Error('cg down');
+            return pnl as never;
+          },
+        }),
+      ),
+  );
+  return { a, calls };
+}
+async function get(a: Hono<AppEnv>, path: string, wallet = W) {
+  const token = await signJwt(e, wallet);
+  return a.request(path, { headers: { authorization: `Bearer ${token}` } }, e);
+}
+
+beforeEach(async () => {
+  n = 0;
+  await e.DB.exec('DELETE FROM swipes;');
+  const ks = await e.CACHE.list();
+  for (const k of ks.keys) await e.CACHE.delete(k.name);
+});
+
+describe('GET /matches', () => {
+  it('requires auth and valid network', async () => {
+    const { a } = build();
+    expect((await a.request('/matches?network=mainnet', {}, e)).status).toBe(401);
+    expect((await get(a, '/matches')).status).toBe(400);
+    expect((await get(a, '/matches?network=foo')).status).toBe(400);
+  });
+  it('returns rows with current price, excludes sells and others wallets; null if no price', async () => {
+    await insert(W, 'aaa', { entry: 1 });
+    await insert(W, 'bbb', { entry: 2 });
+    await insert(W, 'ccc', { usd: -3 });
+    await insert('other', 'ddd');
+    const { a } = build({ aaa: '2', bbb: 'x' });
+    const body = (await (await get(a, '/matches?network=mainnet')).json()) as { matches: any[] };
+    expect(body.matches.map((m) => m.mint).sort()).toEqual(['aaa', 'bbb']);
+    const aaa = body.matches.find((m) => m.mint === 'aaa');
+    expect(aaa.currentPriceUsd).toBe(2);
+    expect(aaa.changePct).toBe(100);
+    const bbb = body.matches.find((m) => m.mint === 'bbb');
+    expect(bbb.currentPriceUsd).toBeNull();
+    expect(bbb.changePct).toBeNull();
+  });
+  it('chunks prices by 30', async () => {
+    for (let i = 0; i < 65; i++) await insert(W, `m${i}`);
+    const { a, calls } = build({});
+    await get(a, '/matches?network=mainnet');
+    expect(calls.map((c) => c.length).sort((x, y) => x - y)).toEqual([5, 30, 30]);
+  });
+  it('rows survive a price outage', async () => {
+    await insert(W, 'aaa');
+    const { a } = build('fail');
+    const body = (await (await get(a, '/matches?network=mainnet')).json()) as { matches: any[] };
+    expect(body.matches).toHaveLength(1);
+    expect(body.matches[0].currentPriceUsd).toBeNull();
+  });
+});
+
+describe('GET /leaderboard', () => {
+  it('excludes <5 picks, sorts by score, applies cached perks only, filters deck', async () => {
+    for (let i = 0; i < 5; i++) await insert('winner', 'up');
+    for (let i = 0; i < 5; i++) await insert('loser', 'down');
+    for (let i = 0; i < 4; i++) await insert('rookie', 'up');
+    for (let i = 0; i < 5; i++) await insert('rwafan', 'up', { deck: 'rwa' });
+    await e.CACHE.put('perks:winner', JSON.stringify({ verifiedSeeker: true, skrHolder: false }));
+    const { a } = build({ up: '3', down: '0.5' });
+    const body = (await (await get(a, '/leaderboard?network=mainnet')).json()) as { rows: any[] };
+    expect(body.rows.map((r) => r.wallet)).toEqual(['winner', 'rwafan', 'loser']);
+    expect(body.rows[0]).toEqual({ wallet: 'winner', score: 200, hitRate: 100, picks: 5, verifiedSeeker: true, skrHolder: false });
+    expect(body.rows[2].verifiedSeeker).toBe(false);
+    const rwa = (await (await get(a, '/leaderboard?network=mainnet&deck=rwa')).json()) as { rows: any[] };
+    expect(rwa.rows.map((r) => r.wallet)).toEqual(['rwafan']);
+    expect((await get(a, '/leaderboard?network=mainnet&deck=zzz')).status).toBe(400);
+  });
+  it('caches 60s', async () => {
+    for (let i = 0; i < 5; i++) await insert('winner', 'up');
+    const { a, calls } = build({ up: '3' });
+    await get(a, '/leaderboard?network=mainnet');
+    await get(a, '/leaderboard?network=mainnet');
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('GET /matches/wallet-pnl', () => {
+  const pnl = {
+    data: {
+      attributes: {
+        token_stats: [
+          { address: 'aaa', symbol: 'AAA', realized_pnl_usd: '5', unrealized_pnl_usd: '7', total_buy_usd: '10', total_sell_usd: '2' },
+        ],
+      },
+    },
+  };
+  it('maps fields', async () => {
+    const { a } = build({}, pnl);
+    const body = await (await get(a, '/matches/wallet-pnl')).json();
+    expect(body).toEqual([{ mint: 'aaa', symbol: 'AAA', valueUsd: null, unrealizedPnlUsd: 7, realizedPnlUsd: 5 }]);
+  });
+  it('502 on upstream error', async () => {
+    const { a } = build({}, 'fail');
+    const r = await get(a, '/matches/wallet-pnl');
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: 'upstream' });
+  });
+});

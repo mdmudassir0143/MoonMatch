@@ -84,6 +84,11 @@ export function defaultPerksChain(env: Env): PerksChain {
   };
 }
 
+/** Read-only: KV-cached perks, or null on a miss (never hits RPC). */
+export async function getCachedPerks(env: Env, wallet: string): Promise<Perks | null> {
+  return (await env.CACHE.get(`perks:${wallet}`, 'json')) as Perks | null;
+}
+
 export async function getPerks(env: Env, wallet: string, chain: PerksChain = defaultPerksChain(env)): Promise<Perks> {
   const key = `perks:${wallet}`;
   const cached = await env.CACHE.get(key, 'json');
