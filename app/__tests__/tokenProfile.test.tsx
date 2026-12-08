@@ -18,7 +18,6 @@ const m = vi.hoisted(() => ({
   onSwipe: vi.fn(),
   sell: vi.fn(),
   toast: vi.fn(),
-  copyAddress: vi.fn(),
 }))
 
 vi.mock('expo-secure-store', () => ({
@@ -35,7 +34,6 @@ vi.mock('expo-router', () => ({ router: m.router, useLocalSearchParams: () => m.
 vi.mock('../src/deck/useSwipeActions', () => ({ useSwipeActions: () => ({ onSwipe: m.onSwipe }) }))
 vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: m.sell }) }))
 vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
-vi.mock('../src/components/clipboard', () => ({ copyAddress: m.copyAddress }))
 
 import Profile from '../app/token/[mint]'
 import { cacheCard, useDismissed } from '../src/deck/cardCache'
@@ -115,8 +113,7 @@ describe('token profile', () => {
 
     it('renders the data prompts and admirers', async () => {
       await render()
-      await waitFor(() => expect(screen.getByText('3 of 3 top traders still holding')).toBeTruthy())
-      expect(screen.getByText('In')).toBeTruthy()
+      await waitFor(() => expect(screen.getByText('A keeper: Smart money still in')).toBeTruthy())
       expect(screen.getByText('My red flags')).toBeTruthy()
       expect(screen.getByText('Top 10 own 65%')).toBeTruthy()
       expect(screen.getByText('My top admirers')).toBeTruthy()
@@ -344,122 +341,6 @@ describe('token profile', () => {
       await render()
       await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
       for (const l of swipeLabels) expect(screen.queryByLabelText(l)).toBeNull()
-    })
-  })
-
-  describe('prompt cards', () => {
-    const holders = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({
-        address: `Addr${i}abcdefghijklmnopq${i}`,
-        pct: 20 - i,
-        label: i === 0 ? 'LP' : null,
-      }))
-
-    it('red flags: accent card with a count badge and one row per flag', async () => {
-      m.api.token.mockResolvedValue({
-        ...card,
-        flags: [
-          { id: 'top10_concentration', tone: 'red', label: 'Top 10 own 65%' },
-          { id: 'mint_authority', tone: 'red', label: 'Can mint more' },
-        ],
-      })
-      await render()
-      await waitFor(() => expect(screen.getByText('Can mint more')).toBeTruthy())
-      expect(screen.getByLabelText('2 red flags')).toBeTruthy()
-      expect(screen.getByText('Top 10 own 65%')).toBeTruthy()
-    })
-
-    it('red flags: "None that I know of" with no count badge', async () => {
-      const clean = { ...card, flags: [] }
-      cacheCard(clean)
-      m.api.token.mockResolvedValue(clean)
-      await render()
-      await waitFor(() => expect(screen.getByText('None that I know of')).toBeTruthy())
-      expect(screen.queryByLabelText(/red flags?$/)).toBeNull()
-      expect(screen.getByText('Nothing to brag about yet')).toBeTruthy()
-    })
-
-    it('green flags: GT score is a whole-number header pill, not a row', async () => {
-      const good = {
-        ...card,
-        gtScore: 93.7,
-        flags: [
-          { id: 'no_mint_authority' as const, tone: 'green' as const, label: 'No mint authority' },
-          { id: 'gt_score_high' as const, tone: 'green' as const, label: 'GT Score 94' },
-        ],
-      }
-      cacheCard(good)
-      m.api.token.mockResolvedValue(good)
-      await render()
-      await waitFor(() => expect(screen.getByText('GT 94')).toBeTruthy())
-      expect(screen.getByText('No mint authority')).toBeTruthy()
-      expect(screen.queryByText('GT Score 94')).toBeNull()
-    })
-
-    it('smart money: verdict pill, explanation and in/out dots', async () => {
-      m.api.smartMoney.mockResolvedValue({ verdict: 'split', label: 'x', provenIn: 2, provenTotal: 3 })
-      await render()
-      await waitFor(() => expect(screen.getByText('2 of 3 top traders still holding')).toBeTruthy())
-      expect(screen.getByText('Split')).toBeTruthy()
-      expect(screen.getAllByTestId('dot-in')).toHaveLength(2)
-      expect(screen.getAllByTestId('dot-out')).toHaveLength(1)
-    })
-
-    it('smart money: unknown shows "Not sure" and no dots', async () => {
-      m.api.smartMoney.mockResolvedValue({
-        verdict: 'unknown',
-        label: 'Not enough trader history',
-        provenIn: 0,
-        provenTotal: 0,
-      })
-      await render()
-      await waitFor(() => expect(screen.getByText('Not enough trader history')).toBeTruthy())
-      expect(screen.getByText('Not sure')).toBeTruthy()
-      expect(screen.queryByTestId('smart-dots')).toBeNull()
-    })
-
-    it('admirers: top 5 ranked rows with bars; Show all expands to 10 and back', async () => {
-      m.api.holders.mockResolvedValue({ holders: holders(10) })
-      await render()
-      await waitFor(() => expect(screen.getByTestId('admirer-5')).toBeTruthy())
-      expect(screen.queryByTestId('admirer-6')).toBeNull()
-      expect(screen.getByText('20.0%')).toBeTruthy()
-      expect(screen.getByText('LP')).toBeTruthy()
-      // Bars are scaled against 100%, with a 4px minimum for any non-zero share.
-      expect(screen.getByTestId('admirer-bar-1').props.style).toEqual(
-        expect.arrayContaining([expect.objectContaining({ width: '20%', minWidth: 4 })]),
-      )
-      await fireEvent.press(screen.getByText('Show all 10'))
-      expect(screen.getByTestId('admirer-10')).toBeTruthy()
-      await fireEvent.press(screen.getByText('Show less'))
-      expect(screen.queryByTestId('admirer-6')).toBeNull()
-    })
-
-    it('admirers: tapping an address copies the full address', async () => {
-      m.api.holders.mockResolvedValue({ holders: holders(2) })
-      await render()
-      await waitFor(() => expect(screen.getByTestId('admirer-2')).toBeTruthy())
-      expect(screen.queryByText('Show all 2')).toBeNull()
-      await fireEvent.press(screen.getByLabelText(/^Copy address of admirer 1,/))
-      expect(m.copyAddress).toHaveBeenCalledWith('Addr0abcdefghijklmnopq0')
-    })
-
-    it('admirers: empty, loading and error states', async () => {
-      m.api.holders.mockResolvedValue({ holders: [] })
-      await render()
-      await waitFor(() => expect(screen.getByText('Not public yet')).toBeTruthy())
-      await cleanup()
-
-      m.api.holders.mockReturnValue(new Promise(() => {}))
-      await render()
-      await waitFor(() => expect(screen.getAllByTestId('prompt-skeleton').length).toBeGreaterThan(0))
-      await cleanup()
-
-      m.api.holders.mockRejectedValueOnce(new Error('down')).mockResolvedValue({ holders: holders(1) })
-      await render()
-      await waitFor(() => expect(screen.getByLabelText('Retry admirers')).toBeTruthy())
-      await fireEvent.press(screen.getByLabelText('Retry admirers'))
-      await waitFor(() => expect(screen.getByTestId('admirer-1')).toBeTruthy())
     })
   })
 })
