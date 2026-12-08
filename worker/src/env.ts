@@ -2,7 +2,8 @@ export interface Env {
   DB: D1Database;
   CACHE: KVNamespace;
   COINGECKO_API_KEY: string;
-  ANTHROPIC_API_KEY: string;
+  AI: Ai;
+  CHAT_MODEL: string;
   JWT_SECRET: string;
   DEVNET_FAUCET_SECRET_KEY: string;
   DEVNET_RPC_URL: string;

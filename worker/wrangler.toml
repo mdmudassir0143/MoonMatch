@@ -21,3 +21,8 @@ crons = ["*/2 * * * *"]
 DEVNET_RPC_URL = "https://api.devnet.solana.com"
 MAINNET_RPC_URL = "https://api.mainnet-beta.solana.com"
 JUPITER_API_URL = "https://api.jup.ag"
+CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+
+# Workers AI (free tier, no API key). Always remote; tests use a fake binding.
+[ai]
+binding = "AI"

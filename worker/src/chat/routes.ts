@@ -2,7 +2,7 @@ import { CHAT_DAILY_LIMIT, type ChatMessage } from '@moonmatch/shared';
 import { Hono } from 'hono';
 import { CoinGeckoError } from '../coingecko/client';
 import type { AppEnv } from '../env';
-import { ChatUnavailable, streamChat } from './anthropic';
+import { ChatUnavailable, streamChat } from './llm';
 import { buildDataPack, TokenNotFound } from './dataPack';
 import { systemPrompt } from './prompt';
 

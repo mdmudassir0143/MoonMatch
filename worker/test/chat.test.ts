@@ -29,23 +29,25 @@ describe('systemPrompt', () => {
 });
 
 let routes: Record<string, () => Response>;
-let anthropicBodies: any[];
-let anthropicImpl: () => Response;
-const sse = (events: unknown[]) =>
-  new Response(events.map((x) => `event: x\ndata: ${JSON.stringify(x)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
-const delta = (text: string) => ({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+let aiCalls: { model: string; input: any }[];
+let aiImpl: () => unknown;
+const enc = new TextEncoder();
+const streamOf = (chunks: string[]) =>
+  new ReadableStream<Uint8Array>({ start(c) { for (const x of chunks) c.enqueue(enc.encode(x)); c.close(); } });
+const ev = (text: string) => `data: ${JSON.stringify({ response: text })}\n\n`;
+const fakeEnv = (): Env => ({
+  ...e,
+  CHAT_MODEL: '@cf/test/model',
+  AI: { run: async (model: string, input: unknown) => { aiCalls.push({ model, input }); return aiImpl(); } } as unknown as Ai,
+});
 
 beforeEach(async () => {
   routes = {};
-  anthropicBodies = [];
-  anthropicImpl = () => sse([{ type: 'message_start' }, delta('Hi '), { type: 'ping' }, delta('there'), { type: 'message_stop' }]);
+  aiCalls = [];
+  aiImpl = () => streamOf([ev('Hi '), ev('there'), `data: {"response":"","usage":{"completion_tokens":2}}\n\n`, 'data: [DONE]\n\n']);
   await e.DB.prepare('DELETE FROM chat_usage').run();
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.host === 'api.anthropic.com') {
-      anthropicBodies.push(JSON.parse(String(init?.body)));
-      return anthropicImpl();
-    }
     const path = url.pathname.replace('/api/v3', '');
     for (const [pat, fn] of Object.entries(routes)) if (new RegExp(pat).test(path)) return fn();
     return json({ error: 'unrouted' }, 404);
@@ -103,7 +105,7 @@ const post = async (body: unknown, mint = MINT) =>
     method: 'POST',
     headers: { authorization: `Bearer ${await signJwt(e, 'WalletChat')}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
-  }, e);
+  }, fakeEnv());
 const msgs = (n: number) => Array.from({ length: n }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: `m${i}` }));
 
 describe('POST /token/:mint/chat', () => {
@@ -117,8 +119,11 @@ describe('POST /token/:mint/chat', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/event-stream');
     expect(await res.text()).toBe('data: {"text":"Hi "}\n\ndata: {"text":"there"}\n\ndata: [DONE]\n\n');
-    expect(anthropicBodies[0]).toMatchObject({ model: 'claude-sonnet-5-5', max_tokens: 400, stream: true });
-    expect(anthropicBodies[0].system).toContain('You are $AAA');
+    expect(aiCalls[0].model).toBe('@cf/test/model');
+    expect(aiCalls[0].input).toMatchObject({ max_tokens: 400, stream: true });
+    expect(aiCalls[0].input.messages[0].role).toBe('system');
+    expect(aiCalls[0].input.messages[0].content).toContain('You are $AAA');
+    expect(aiCalls[0].input.messages[1]).toEqual({ role: 'user', content: 'Any red flags?' });
   });
 
   it('validates body', async () => {
@@ -130,7 +135,7 @@ describe('POST /token/:mint/chat', () => {
 
   it('trims to last 10 and drops a leading assistant', async () => {
     await (await post({ messages: msgs(13) })).text(); // m2..m12 -> m3 is assistant? m12 user; last10 = m3..m12 starts assistant
-    const sent = anthropicBodies[0].messages;
+    const sent = aiCalls[0].input.messages.slice(1);
     expect(sent[0].role).toBe('user');
     expect(sent).toHaveLength(9);
     expect(sent.at(-1).content).toBe('m12');
@@ -143,8 +148,14 @@ describe('POST /token/:mint/chat', () => {
     expect(await res.json()).toEqual({ error: 'chat_limit' });
   });
 
-  it('502 when upstream errors before streaming', async () => {
-    anthropicImpl = () => json({ error: 'boom' }, 500);
+  it('reassembles an event split across chunks', async () => {
+    aiImpl = () => streamOf(['data: {"respo', 'nse":"Hel', 'lo"}\n', '\ndata: {"response":" you"}\n\n', 'data: [DONE]\n\n']);
+    const res = await post({ messages: msgs(1) });
+    expect(await res.text()).toBe('data: {"text":"Hello"}\n\ndata: {"text":" you"}\n\ndata: [DONE]\n\n');
+  });
+
+  it('502 when AI.run throws', async () => {
+    aiImpl = () => { throw new Error('boom'); };
     const res = await post({ messages: msgs(1) });
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'chat_unavailable' });
@@ -152,13 +163,13 @@ describe('POST /token/:mint/chat', () => {
 
   it('emits error event on mid-stream failure', async () => {
     let sent = 0;
-    anthropicImpl = () =>
-      new Response(new ReadableStream({
+    aiImpl = () =>
+      new ReadableStream({
         pull(c) {
-          if (sent++ === 0) c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(delta('a'))}\n\n`));
+          if (sent++ === 0) c.enqueue(enc.encode(ev('a')));
           else c.error(new Error('cut'));
         },
-      }));
+      });
     const res = await post({ messages: msgs(1) });
     expect(await res.text()).toBe('data: {"text":"a"}\n\ndata: {"error":"chat_unavailable"}\n\n');
   });
