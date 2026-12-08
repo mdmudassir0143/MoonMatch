@@ -90,7 +90,7 @@ Android app (Expo, RN)                      Cloudflare Worker (TS) + D1 + KV    
 Seeker Connect / MWA ── SIWS ─────────────▶ /auth/nonce, /auth/verify → JWT
 Deck (Passport) ─────── GET /deck ────────▶ CoinGecko proxy + cache ─────────────────▶ CoinGecko Pro API
 Detail / chart ──────── GET /token/:mint/*▶
-Talk to the token ───── POST /token/:mint/chat (stream) ─▶ LLM, grounded in token data ▶ Anthropic API
+Talk to the token ───── POST /token/:mint/chat (stream) ─▶ LLM, grounded in token data ▶ Cloudflare Workers AI
 Right swipe (devnet) ── build `like` ix (Anchor client) → MWA signAndSend ─────────────▶ Devnet + Moonmatch program
                      └─ POST /swipes {sig} ▶ verify tx + program account, record entry price
 Right swipe (mainnet) ─ POST /swap/build ─▶ Jupiter quote+swap → unsigned tx ────────▶ Jupiter API
@@ -226,7 +226,7 @@ Perks ◀─────────────── GET /me (SGT + SKR balanc
   - always disclose your red flags when asked about safety or buying
   - never tell the user to buy; say "not financial advice" when relevant
   - say "I don't know" if the data pack lacks something
-- **Model:** the latest Claude model via the Anthropic API (builder: use the `claude-api` skill for current model ids and streaming). Secret: `ANTHROPIC_API_KEY`.
+- **Model:** Cloudflare Workers AI through the Worker's `AI` binding (free tier, 10,000 neurons/day, no API key). Model set by the `CHAT_MODEL` var, default `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; `@cf/google/gemma-4-26b-a4b-it` is a cheaper fallback. (Changed 2026-12-08 at the user's request: no Anthropic key, wants it free.)
 - **Limits:** 30 messages per wallet per day; data pack cached 2 min.
 - **UI:** a chat screen with the token's image as avatar, suggested questions ("Why are you pumping?", "Who holds you?", "Any red flags?"), and "Data by Coingecko API" under the data-driven replies.
 
@@ -269,7 +269,6 @@ Perks ◀─────────────── GET /me (SGT + SKR balanc
 ### 5.13 Backend (Cloudflare Worker)
 - **Stack:** Workers + D1 (SQLite) + KV + a Cron trigger, written in TypeScript. Secrets:
   - `COINGECKO_API_KEY`
-  - `ANTHROPIC_API_KEY`
   - `JWT_SECRET`
   - `DEVNET_FAUCET_SECRET_KEY`
   - RPC URLs (devnet/mainnet)
@@ -349,7 +348,7 @@ The repo must be public on GitHub. Put `.env`, `.dev.vars` and keypairs in `.git
 - Ghosted alert thresholds
 - faucet amounts
 - Cloudflare as host
-- Claude as the LLM
+- Cloudflare Workers AI as the LLM (free tier)
 
 **Left to the builder:**
 - libraries inside Expo (gestures, charts, view-shot)
