@@ -3,6 +3,7 @@ import { requireAuth } from './auth/middleware';
 import { authRoutes } from './auth/routes';
 import { deckRoutes } from './deck/routes';
 import type { AppEnv, Env } from './env';
+import { meRoutes } from './me/routes';
 import { tokenRoutes } from './token/routes';
 
 const app = new Hono<AppEnv>();
@@ -13,6 +14,10 @@ app.use('/deck', requireAuth);
 app.route('/deck', deckRoutes);
 app.use('/token/*', requireAuth);
 app.route('/token', tokenRoutes);
+
+app.use('/faucet', requireAuth);
+app.use('/me', requireAuth);
+app.route('/', meRoutes);
 
 export default {
   fetch: app.fetch,
