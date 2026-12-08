@@ -3,6 +3,7 @@ import { enrich } from '../deck/build';
 import { parsePools } from '../deck/sources';
 import type { Env } from '../env';
 import { cached, getSmartMoney } from '../token/routes';
+import { roundForPrompt as r } from './round';
 
 export interface DataPack {
   symbol: string;
@@ -62,18 +63,29 @@ export async function buildDataPack(env: Env, mint: string): Promise<DataPack> {
     const value: DataPack = {
       symbol: card.symbol,
       name: card.name,
-      priceUsd: card.priceUsd,
-      change24hPct: card.change24hPct,
+      priceUsd: r(card.priceUsd, 'price'),
+      change24hPct: r(card.change24hPct, 'pct'),
       change7dPct: null, // CoinGecko pool data exposes at most h24
-      liquidityUsd: card.liquidityUsd,
+      liquidityUsd: r(card.liquidityUsd, 'usd'),
       poolAgeHours: Number.isFinite(created) ? Math.max(0, Math.round((Date.now() - created) / 3600e3)) : null,
-      holders: card.holders,
-      top10Pct: card.top10Pct,
+      holders: r(card.holders, 'int'),
+      top10Pct: r(card.top10Pct, 'pct'),
       flags: card.flags.filter((f) => f.tone === 'red').map((f) => f.label),
       otherSignals: card.flags.filter((f) => f.tone !== 'red').map((f) => f.label),
       smartMoney: smart?.label ?? 'unknown',
-      trades24h: t,
-      rwa: card.rwa,
+      trades24h: {
+        buys: t.buys,
+        sells: t.sells,
+        buyUsd: r(t.buyUsd, 'usd') ?? 0,
+        sellUsd: r(t.sellUsd, 'usd') ?? 0,
+      },
+      rwa: card.rwa
+        ? {
+            issuer: card.rwa.issuer,
+            referencePriceUsd: r(card.rwa.referencePriceUsd, 'price') ?? 0,
+            premiumPct: r(card.rwa.premiumPct, 'pct') ?? 0,
+          }
+        : null,
     };
     return { value, cache: !degraded };
   });
