@@ -1,11 +1,15 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { signJwt } from './jwt';
-import { createNonce, verifySignIn } from './siws';
+import { allowNonceRequest, createNonce, verifySignIn } from './siws';
 
 export const authRoutes = new Hono<AppEnv>();
 
-authRoutes.get('/nonce', async (c) => c.json({ nonce: await createNonce(c.env) }));
+authRoutes.get('/nonce', async (c) => {
+  const ip = c.req.header('cf-connecting-ip') ?? 'unknown';
+  if (!(await allowNonceRequest(c.env, ip))) return c.json({ error: 'rate_limited' }, 429);
+  return c.json({ nonce: await createNonce(c.env) });
+});
 
 authRoutes.post('/verify', async (c) => {
   const body = await c.req.json().catch(() => null);

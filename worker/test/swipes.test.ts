@@ -148,6 +148,58 @@ describe('POST /swipes devnet', () => {
   });
 });
 
+describe('POST /swipes devnet super upgrade', () => {
+  const superChain = () => build({ like: likeData(KW, KM, 1) });
+  const rowOf = () => e.DB.prepare('SELECT kind, signature FROM swipes WHERE wallet = ? AND mint = ?').bind(KW, KM).first<{ kind: string; signature: string }>();
+
+  it('upgrades an existing like to super, keeping the original row and signature', async () => {
+    await post(build(), devBody());
+    const res = await post(superChain(), devBody({ signature: SIG2, kind: 'super' }));
+    expect(res.status).toBe(200);
+    const j = (await res.json()) as any;
+    expect(j).toMatchObject({ recorded: true, match: { mint: KM, kind: 'super', signature: SIG } });
+    expect(await rowOf()).toEqual({ kind: 'super', signature: SIG });
+    expect(await count()).toBe(1);
+  });
+  it('repeating the same upgrade is idempotent', async () => {
+    await post(build(), devBody());
+    const a = superChain();
+    const r1 = (await (await post(a, devBody({ signature: SIG2, kind: 'super' }))).json()) as any;
+    const res = await post(a, devBody({ signature: SIG2, kind: 'super' }));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).match).toEqual(r1.match);
+    expect(await count()).toBe(1);
+  });
+  it('super on a row that is already super is already_recorded', async () => {
+    await post(superChain(), devBody({ kind: 'super' }));
+    const res = await post(superChain(), devBody({ signature: SIG2, kind: 'super' }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ detail: 'already_recorded' });
+  });
+  it('verifies the upgrade signature (PDA must now be kind 1) and leaves the row alone on failure', async () => {
+    await post(build(), devBody());
+    const res = await post(build(), devBody({ signature: SIG2, kind: 'super' }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ detail: 'kind_mismatch' });
+    expect((await rowOf())!.kind).toBe('like');
+    const notSigner = await post(build({ like: likeData(KW, KM, 1), dtx: { signers: [KM] } }), devBody({ signature: SIG2, kind: 'super' }));
+    expect(await notSigner.json()).toMatchObject({ detail: 'wallet_not_signer' });
+    expect((await rowOf())!.kind).toBe('like');
+  });
+  it('an upgrade is not counted against the daily allowance', async () => {
+    await post(build(), devBody());
+    const now = Math.floor(Date.now() / 1000);
+    for (let i = 0; i < 50; i++) {
+      await e.DB.prepare(
+        "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time) VALUES (?, ?, 'devnet', ?, 'fresh', 'like', ?, ?)",
+      ).bind(`up${i}`, KW, `um${i}`, `us${i}`, now).run();
+    }
+    const res = await post(superChain(), devBody({ signature: SIG2, kind: 'super' }));
+    expect(res.status).toBe(200);
+    expect((await rowOf())!.kind).toBe('super');
+  });
+});
+
 describe('verifyMainnetSwap', () => {
   it('buy with correct lamportsSpent', () => {
     expect(verifyMainnetSwap(mainnetTx as unknown as ParsedTx, SW, BUY_MINT)).toEqual({ ok: true, side: 'buy', lamportsSpent: 100005000 });

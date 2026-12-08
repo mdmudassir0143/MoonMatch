@@ -29,6 +29,11 @@ async function cacheKey(path: string, query: Record<string, string>): Promise<st
   return `cg:${hex}`;
 }
 
+export interface CgFetchOptions {
+  /** false: read the cache but never write it (high-frequency callers such as the cron). Default true. */
+  cache?: boolean;
+}
+
 /**
  * Cached GET against the CoinGecko Pro API. Fresh cache (younger than ttlSec) is
  * returned without fetching; on upstream failure the stale body is served if any.
@@ -38,6 +43,7 @@ export async function cgFetch<T>(
   path: string,
   query: Record<string, string>,
   ttlSec: number,
+  opts: CgFetchOptions = {},
 ): Promise<T> {
   const key = await cacheKey(path, query);
   const raw = await env.CACHE.get(key);
@@ -63,6 +69,7 @@ export async function cgFetch<T>(
     if (res.ok) {
       const body = (await res.json()) as T;
       const entry: CacheEntry<T> = { at: Date.now(), body };
+      if (opts.cache === false) return body;
       try {
         // Keep entries well past TTL so they can serve as stale fallback.
         await env.CACHE.put(key, JSON.stringify(entry), {

@@ -1,6 +1,7 @@
 import { WSOL_MINT, categories, categoryPools, newPools, rwaById, rwaMarkets, tokenPools, trendingPools } from '../coingecko/endpoints';
 import type { PoolAttributes, PoolsResponse, RwaMarket, TokenAttributes } from '../coingecko/types';
 import type { Env } from '../env';
+import { kvPut } from '../kv';
 
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 export const USDT_MINT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
@@ -81,7 +82,7 @@ async function aiCategoryId(env: Env): Promise<{ id: string | null; cost: number
     (c) => c.id.toLowerCase().includes('ai-agent') || c.attributes.name.toLowerCase().replace(/\s+/g, '-').includes('ai-agent'),
   );
   if (!hit) return { id: null, cost: 1 };
-  await env.CACHE.put(AI_CATEGORY_KEY, hit.id, { expirationTtl: AI_CATEGORY_TTL });
+  await kvPut(env.CACHE, AI_CATEGORY_KEY, hit.id, { expirationTtl: AI_CATEGORY_TTL });
   return { id: hit.id, cost: 1 };
 }
 

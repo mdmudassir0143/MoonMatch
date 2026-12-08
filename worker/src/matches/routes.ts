@@ -4,6 +4,7 @@ import type { AppEnv, Env } from '../env';
 import { tokenPrices, walletPnl } from '../coingecko/endpoints';
 import type { WalletPnlResponse } from '../coingecko/types';
 import { getCachedPerks } from '../solana/perks';
+import { kvPut } from '../kv';
 
 export interface MatchDeps {
   prices?: (env: Env, mints: string[]) => Promise<Record<string, string>>;
@@ -158,7 +159,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
       }),
     );
     const body = { rows };
-    await c.env.CACHE.put(key, JSON.stringify(body), { expirationTtl: LEADER_TTL });
+    await kvPut(c.env.CACHE, key, JSON.stringify(body), { expirationTtl: LEADER_TTL });
     return c.json(body);
   });
 

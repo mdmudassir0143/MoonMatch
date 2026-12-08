@@ -2,6 +2,7 @@ import { ALLOWANCE } from '@moonmatch/shared';
 import bs58 from 'bs58';
 import type { Env } from '../env';
 import { rpc } from './rpc';
+import { kvPut } from '../kv';
 
 // Sources (Solana Mobile docs):
 //  - SKR mint:  https://docs.solanamobile.com/solana-mobile-stack/skr
@@ -95,7 +96,7 @@ export async function getPerks(env: Env, wallet: string, chain: PerksChain = def
   if (cached) return cached as Perks;
   const [skr, sgt] = await Promise.all([chain.getSkrBalance(wallet), chain.hasSgt(wallet)]);
   const perks: Perks = { verifiedSeeker: sgt, skrHolder: skr >= ALLOWANCE.skrThreshold };
-  await env.CACHE.put(key, JSON.stringify(perks), { expirationTtl: PERKS_TTL_SECONDS });
+  await kvPut(env.CACHE, key, JSON.stringify(perks), { expirationTtl: PERKS_TTL_SECONDS });
   return perks;
 }
 

@@ -26,6 +26,7 @@ interface Row {
   symbol: string | null;
   image_url: string | null;
   wallet: string;
+  upgrade_signature?: string | null;
 }
 
 const B58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
@@ -76,12 +77,34 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
       return c.json({ recorded: true, match: toMatch(existing) });
     }
     if (network === 'devnet') {
-      const dup = await c.env.DB.prepare(
-        "SELECT 1 AS x FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet'",
-      )
+      const dup = await c.env.DB.prepare("SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet'")
         .bind(wallet, mint)
-        .first();
-      if (dup) return bad('already_recorded');
+        .first<Row>();
+      if (dup) {
+        // A repeat of an upgrade we already applied is an idempotent success.
+        if (kind === 'super' && dup.kind === 'super' && dup.upgrade_signature === signature) {
+          return c.json({ recorded: true, match: toMatch(dup) });
+        }
+        if (kind !== 'super' || dup.kind !== 'like') return bad('already_recorded');
+        // like -> super upgrade (upgrade_to_super tx): verify the new signature against the PDA, which must now
+        // be kind 1. Updates the existing row in place; not a new right swipe, so no allowance check.
+        try {
+          const v = await verifyDevnetLike(c.env, wallet, mint, 'super', signature, (deps.chain ?? defaultSwipeChain)(c.env));
+          if (!v.ok) return bad(v.detail);
+        } catch {
+          return c.json({ error: 'verification_unavailable' }, 503);
+        }
+        await c.env.DB.prepare(
+          "UPDATE swipes SET kind = 'super', upgrade_signature = ? WHERE wallet = ? AND mint = ? AND network = 'devnet' AND kind = 'like'",
+        )
+          .bind(signature, wallet, mint)
+          .run();
+        const row = await c.env.DB.prepare("SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet'")
+          .bind(wallet, mint)
+          .first<Row>();
+        if (!row || row.kind !== 'super') return bad('already_recorded');
+        return c.json({ recorded: true, match: toMatch(row) });
+      }
     }
 
     if (side === 'buy') {

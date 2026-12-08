@@ -6,12 +6,23 @@ import { signJwt } from '../src/auth/jwt';
 import { requireAuth } from '../src/auth/middleware';
 import type { AppEnv, Env } from '../src/env';
 import { makeMeRoutes } from '../src/me/routes';
-import type { FaucetChain } from '../src/solana/faucet';
+import { FAUCET_DAILY_CAP, parseFaucetSecretKey, type FaucetChain } from '../src/solana/faucet';
 import { dailyAllowance, getPerks, isSgtMintData, SGT_COLLECTION, type PerksChain } from '../src/solana/perks';
 import bs58 from 'bs58';
 
 const e = env as unknown as Env;
 const WALLET = 'FaucetWallet1111111111111111111111111111111';
+
+/** Env whose KV reads work but every write throws (e.g. the daily KV write limit is exhausted). */
+const kvWritesFail = (): Env => ({
+  ...e,
+  CACHE: {
+    get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
+    put: async () => {
+      throw new Error('KV put() limit exceeded for the day.');
+    },
+  } as unknown as KVNamespace,
+});
 
 function build(chain: FaucetChain, perks = { verifiedSeeker: false, skrHolder: false }) {
   const a = new Hono<AppEnv>();
@@ -23,7 +34,7 @@ async function call(a: Hono<AppEnv>, path: string, method = 'GET', wallet = WALL
   const token = await signJwt(e, wallet);
   return a.request(path, { method, headers: { authorization: `Bearer ${token}` } }, e);
 }
-function fakeChain(lamports: number, fail = false) {
+function fakeChain(lamports: number, fail = false, confirm: Awaited<ReturnType<FaucetChain['confirm']>> = 'confirmed') {
   const sent: number[] = [];
   const chain: FaucetChain = {
     getBalance: async () => lamports,
@@ -32,9 +43,11 @@ function fakeChain(lamports: number, fail = false) {
       sent.push(l);
       return 'sig123';
     },
+    confirm: async () => confirm,
   };
   return { chain, sent };
 }
+const drops = async () => (await e.DB.prepare('SELECT COUNT(*) AS n FROM faucet_drops').first<{ n: number }>())!.n;
 
 beforeEach(async () => {
   await e.DB.exec('DELETE FROM faucet_drops; DELETE FROM swipes; DELETE FROM users;');
@@ -74,9 +87,56 @@ describe('POST /faucet', () => {
     expect(bodies.filter((b) => b.sent).length).toBe(1);
     expect(bodies.find((b) => !b.sent)?.reason).toBe('cooldown');
   });
+  it('keeps the drop (and answers sent) when the send succeeded but confirmation timed out', async () => {
+    const a = build(fakeChain(0, false, 'timeout').chain);
+    expect(await (await call(a, '/faucet', 'POST')).json()).toEqual({ sent: true, signature: 'sig123' });
+    expect(await drops()).toBe(1);
+    expect(await (await call(a, '/faucet', 'POST')).json()).toEqual({ sent: false, reason: 'cooldown' });
+  });
+  it('releases the claim when the transfer lands but fails on-chain', async () => {
+    const r = await call(build(fakeChain(0, false, 'failed').chain), '/faucet', 'POST');
+    expect(r.status).toBe(503);
+    expect(await drops()).toBe(0);
+  });
+  it('global cap: 503 faucet_unavailable once 200 drops went out today (UTC)', async () => {
+    const midnight = new Date().setUTCHours(0, 0, 0, 0);
+    const stmts = [];
+    for (let i = 0; i < FAUCET_DAILY_CAP - 1; i++) {
+      stmts.push(e.DB.prepare('INSERT INTO faucet_drops (wallet, at) VALUES (?, ?)').bind(`other${i}`, midnight + i));
+    }
+    stmts.push(e.DB.prepare('INSERT INTO faucet_drops (wallet, at) VALUES (?, ?)').bind('yesterday', midnight - 1000));
+    await e.DB.batch(stmts);
+    const { chain, sent } = fakeChain(0);
+    expect(await (await call(build(chain), '/faucet', 'POST', 'CapWalletA')).json()).toEqual({ sent: true, signature: 'sig123' });
+    const r = await call(build(chain), '/faucet', 'POST', 'CapWalletB');
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: 'faucet_unavailable' });
+    expect(sent.length).toBe(1);
+    const b = await e.DB.prepare('SELECT COUNT(*) AS n FROM faucet_drops WHERE wallet = ?').bind('CapWalletB').first<{ n: number }>();
+    expect(b!.n).toBe(0);
+  });
   it('requires auth', async () => {
     const r = await build(fakeChain(0).chain).request('/faucet', { method: 'POST' }, e);
     expect(r.status).toBe(401);
+  });
+});
+
+describe('parseFaucetSecretKey', () => {
+  const bytes = Uint8Array.from({ length: 64 }, (_, i) => (i * 7 + 3) % 256);
+  it('accepts base58', () => {
+    expect(parseFaucetSecretKey(bs58.encode(bytes))).toEqual(bytes);
+    expect(parseFaucetSecretKey(`  ${bs58.encode(bytes)}\n`)).toEqual(bytes);
+  });
+  it('accepts a solana-keygen JSON byte array', () => {
+    expect(parseFaucetSecretKey(JSON.stringify([...bytes]))).toEqual(bytes);
+    expect(parseFaucetSecretKey(`[${[...bytes].join(', ')}]\n`)).toEqual(bytes);
+  });
+  it('rejects anything else', () => {
+    expect(() => parseFaucetSecretKey('')).toThrow();
+    expect(() => parseFaucetSecretKey('[1,2,3]')).toThrow();
+    expect(() => parseFaucetSecretKey(JSON.stringify([...bytes.slice(0, 63), 256]))).toThrow();
+    expect(() => parseFaucetSecretKey(bs58.encode(bytes.slice(0, 32)))).toThrow();
+    expect(() => parseFaucetSecretKey('not-base58-0OIl')).toThrow();
   });
 });
 
@@ -102,6 +162,10 @@ describe('getPerks', () => {
     expect(calls).toBe(1);
     const low: PerksChain = { getSkrBalance: async () => 99.9, hasSgt: async () => false };
     expect(await getPerks(e, 'other' + Math.random(), low)).toEqual({ verifiedSeeker: false, skrHolder: false });
+  });
+  it('returns perks even when they cannot be cached', async () => {
+    const chain: PerksChain = { getSkrBalance: async () => 100, hasSgt: async () => false };
+    expect(await getPerks(kvWritesFail(), 'kv' + Math.random(), chain)).toEqual({ verifiedSeeker: false, skrHolder: true });
   });
 });
 

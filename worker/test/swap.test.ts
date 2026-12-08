@@ -51,6 +51,17 @@ async function call(a: Hono<AppEnv>, path: string, method = 'GET', body?: unknow
     e,
   );
 }
+/** Env whose KV reads work but every write throws (e.g. the daily KV write limit is exhausted). */
+const kvWritesFail = (): Env => ({
+  ...e,
+  CACHE: {
+    get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
+    put: async () => {
+      throw new Error('KV put() limit exceeded for the day.');
+    },
+  } as unknown as KVNamespace,
+});
+
 const nowSec = () => Math.floor(Date.now() / 1000);
 async function addSwipe(sig: string, usd: number, blockTime: number, network = 'mainnet') {
   await e.DB.prepare(
@@ -185,6 +196,12 @@ describe('POST /swap/build', () => {
 });
 
 describe('GET /swap/tradable/:mint', () => {
+  it('a KV write failure does not turn a successful quote into tradable:false', async () => {
+    const { a } = app();
+    const token = await signJwt(e, W);
+    const res = await a.request(`/swap/tradable/${MINT}`, { headers: { authorization: `Bearer ${token}` } }, kvWritesFail());
+    expect(await res.json()).toEqual({ tradable: true });
+  });
   it('true on quote, cached for next call', async () => {
     const { a, calls } = app();
     expect(await (await call(a, `/swap/tradable/${MINT}`)).json()).toEqual({ tradable: true });

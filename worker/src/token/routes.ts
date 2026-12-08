@@ -7,6 +7,7 @@ import { enrich } from '../deck/build';
 import { parsePools } from '../deck/sources';
 import type { AppEnv, Env } from '../env';
 import { smartMoneyVerdict, type SmartMoney } from './smartMoney';
+import { kvPut } from '../kv';
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TFS: OhlcvTimeframe[] = ['minute', 'hour', 'day'];
@@ -44,7 +45,7 @@ export async function cached<T>(
     }
   }
   const { value, cache } = await compute();
-  if (cache) await kv.put(key, JSON.stringify(value), { expirationTtl: ttl });
+  if (cache) await kvPut(kv, key, JSON.stringify(value), { expirationTtl: ttl });
   return value;
 }
 

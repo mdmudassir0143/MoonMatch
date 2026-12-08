@@ -83,6 +83,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** Env whose KV reads work but every write throws (e.g. the daily KV write limit is exhausted). */
+const kvWritesFail = (): Env => ({
+  ...e,
+  CACHE: {
+    get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
+    put: async () => {
+      throw new Error('KV put() limit exceeded for the day.');
+    },
+  } as unknown as KVNamespace,
+});
+
 const pageCalls = (re: RegExp) => calls.filter((c) => re.test(c));
 
 describe('premiumPct', () => {
@@ -208,6 +219,12 @@ describe('ai deck', () => {
     expect(page.cards[0].deck).toBe('ai');
     expect(await e.CACHE.get('deck:ai-category')).toBe('ai-agents');
   });
+  it('still builds when the category id cannot be cached', async () => {
+    routes['/onchain/categories$'] = () => json({ data: [{ id: 'ai-agents', type: 'category', attributes: { name: 'AI Agents' } }] });
+    routes['/categories/ai-agents/pools$'] = () => json(poolsRes([mintOf('k')]));
+    const page = await buildDeck(kvWritesFail(), 'ai', null, DEFAULT_DEALBREAKERS);
+    expect(page.cards).toHaveLength(1);
+  });
 });
 
 describe('rwa deck', () => {
@@ -241,6 +258,18 @@ describe('GET /deck', () => {
 
   it('401 without a token', async () => {
     expect((await get('deck=fresh', false)).status).toBe(401);
+  });
+
+  it('still returns 200 with cards when KV writes fail', async () => {
+    routes['/new_pools$'] = () => json(poolsRes([mintOf('kv1'), mintOf('kv2')]));
+    routes['/trending_pools$'] = () => json(poolsRes([]));
+    const res = await app.request(
+      '/deck?deck=fresh&cursor=9',
+      { headers: { authorization: `Bearer ${await signJwt(e, 'WalletXYZ')}` } },
+      kvWritesFail(),
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as DeckPage).cards).toHaveLength(2);
   });
 
   it('400 on bad deck, cursor or filters', async () => {

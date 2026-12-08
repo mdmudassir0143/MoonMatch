@@ -31,6 +31,19 @@ interface Candidate {
   entry: number | null;
 }
 
+// Mainnet (wallet, mint) positions the user has fully exited: net usd_amount <= 0 and the latest sell is
+// no earlier than the latest buy. No ghost alerts for those; devnet likes are unaffected.
+const SOLD_OUT = `
+  sold_out AS (
+    SELECT wallet, mint
+    FROM swipes
+    WHERE network = 'mainnet' AND usd_amount IS NOT NULL
+    GROUP BY wallet, mint
+    HAVING SUM(usd_amount) <= 0
+      AND MAX(CASE WHEN usd_amount < 0 THEN COALESCE(block_time, 0) END)
+        >= COALESCE(MAX(CASE WHEN usd_amount >= 0 THEN COALESCE(block_time, 0) END), 0)
+  )`;
+
 const ELIGIBLE = `
   eligible AS (
     SELECT s.wallet, s.mint, s.network, s.symbol, s.entry_price_usd, COALESCE(s.block_time, 0) AS t
@@ -40,12 +53,13 @@ const ELIGIBLE = `
       AND (s.usd_amount IS NULL OR s.usd_amount >= 0)
       AND (u.wallet IS NULL OR u.alerts_enabled = 1)
       AND EXISTS (SELECT 1 FROM push_tokens p WHERE p.wallet = s.wallet)
+      AND NOT (s.network = 'mainnet' AND EXISTS (SELECT 1 FROM sold_out o WHERE o.wallet = s.wallet AND o.mint = s.mint))
   )`;
 
 /** Per (wallet, mint): entry = earliest row's entry price; network/symbol = most recent row's. */
 async function loadCandidates(env: Env): Promise<Candidate[]> {
   const { results } = await env.DB.prepare(
-    `WITH ${ELIGIBLE}
+    `WITH ${SOLD_OUT}, ${ELIGIBLE}
      SELECT * FROM eligible
      WHERE mint IN (SELECT mint FROM eligible GROUP BY mint ORDER BY MAX(t) DESC LIMIT ${MAX_WATCHED_MINTS})
      ORDER BY t ASC`,
@@ -83,7 +97,8 @@ export async function runGhostCron(env: Env, now = Date.now()): Promise<{ sent: 
 
   let prices;
   try {
-    prices = await tokenPricesDetailed(env, mints);
+    // cache:false: the cron runs every 2 minutes; caching its price batches would burn the KV write quota.
+    prices = await tokenPricesDetailed(env, mints, { cache: false });
   } catch (err) {
     console.error('ghost cron: price fetch failed', err);
     return { sent: 0 };

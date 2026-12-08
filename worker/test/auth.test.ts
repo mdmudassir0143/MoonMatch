@@ -6,7 +6,7 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { requireAuth } from '../src/auth/middleware';
 import { signJwt } from '../src/auth/jwt';
-import { SIWS_DOMAIN } from '../src/auth/siws';
+import { NONCE_RATE_LIMIT, NONCE_TTL_MS, purgeExpiredNonces, SIWS_DOMAIN } from '../src/auth/siws';
 import type { AppEnv, Env } from '../src/env';
 import { app } from '../src/index';
 
@@ -102,6 +102,40 @@ describe('POST /auth/verify', () => {
 
   it('rejects malformed body', async () => {
     expect((await verify({ nope: 1 })).status).toBe(401);
+  });
+});
+
+describe('nonce hygiene', () => {
+  it('rate limits /auth/nonce per IP with 429 rate_limited', async () => {
+    const hit = (ip: string) => app.request('/auth/nonce', { headers: { 'cf-connecting-ip': ip } }, e);
+    for (let i = 0; i < NONCE_RATE_LIMIT; i++) expect((await hit('203.0.113.7')).status).toBe(200);
+    const res = await hit('203.0.113.7');
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'rate_limited' });
+    expect((await hit('203.0.113.8')).status).toBe(200);
+  });
+
+  it('still issues nonces when the rate-limit counter cannot be written', async () => {
+    const kvDown = {
+      ...e,
+      CACHE: {
+        get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
+        put: async () => {
+          throw new Error('kv down');
+        },
+      } as unknown as KVNamespace,
+    } as Env;
+    expect((await app.request('/auth/nonce', { headers: { 'cf-connecting-ip': '198.51.100.1' } }, kvDown)).status).toBe(200);
+  });
+
+  it('purgeExpiredNonces deletes only nonces past the TTL', async () => {
+    const now = Date.now();
+    await e.DB.prepare('INSERT INTO nonces (nonce, created_at) VALUES (?, ?), (?, ?)')
+      .bind('old-nonce', now - NONCE_TTL_MS - 1000, 'fresh-nonce', now - 1000)
+      .run();
+    await purgeExpiredNonces(e, now);
+    const { results } = await e.DB.prepare("SELECT nonce FROM nonces WHERE nonce IN ('old-nonce', 'fresh-nonce')").all();
+    expect(results.map((r) => r.nonce)).toEqual(['fresh-nonce']);
   });
 });
 

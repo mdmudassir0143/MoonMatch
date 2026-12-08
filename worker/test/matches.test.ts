@@ -47,6 +47,17 @@ async function insert(wallet: string, mint: string, over: Record<string, unknown
     .run();
 }
 
+/** Env whose KV reads work but every write throws (e.g. the daily KV write limit is exhausted). */
+const kvWritesFail = (): Env => ({
+  ...e,
+  CACHE: {
+    get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
+    put: async () => {
+      throw new Error('KV put() limit exceeded for the day.');
+    },
+  } as unknown as KVNamespace,
+});
+
 function build(prices: Record<string, string> | 'fail' = {}, pnl?: unknown) {
   const calls: string[][] = [];
   const a = new Hono<AppEnv>();
@@ -137,6 +148,13 @@ describe('GET /leaderboard', () => {
     const rwa = (await (await get(a, '/leaderboard?network=mainnet&deck=rwa')).json()) as { rows: any[] };
     expect(rwa.rows.map((r) => r.wallet)).toEqual(['rwafan']);
     expect((await get(a, '/leaderboard?network=mainnet&deck=zzz')).status).toBe(400);
+  });
+  it('still answers when the leaderboard cannot be cached', async () => {
+    for (let i = 0; i < 5; i++) await insert('winner', 'up');
+    const { a } = build({ up: '3' });
+    const res = await a.request('/leaderboard?network=mainnet', { headers: { authorization: `Bearer ${await signJwt(e, W)}` } }, kvWritesFail());
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { rows: any[] }).rows.map((r) => r.wallet)).toEqual(['winner']);
   });
   it('caches 60s', async () => {
     for (let i = 0; i < 5; i++) await insert('winner', 'up');

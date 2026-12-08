@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { requireAuth } from './auth/middleware';
 import { authRoutes } from './auth/routes';
+import { purgeExpiredNonces } from './auth/siws';
 import { chatRoutes } from './chat/routes';
 import { deckRoutes } from './deck/routes';
 import type { AppEnv, Env } from './env';
@@ -43,9 +44,10 @@ app.route('/settings', settingsRoutes);
 
 export default {
   fetch: app.fetch,
-  // Cron handler (every 2 minutes): Ghosted push alerts.
+  // Cron handler (every 2 minutes): Ghosted push alerts, plus expired-nonce cleanup.
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runGhostCron(env).catch((err) => console.error('ghost cron failed', err)));
+    ctx.waitUntil(purgeExpiredNonces(env).catch((err) => console.error('nonce purge failed', err)));
   },
 };
 export { app };

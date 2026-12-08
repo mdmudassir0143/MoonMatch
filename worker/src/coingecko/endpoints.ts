@@ -1,5 +1,5 @@
 import type { Env } from '../env';
-import { cgFetch } from './client';
+import { cgFetch, type CgFetchOptions } from './client';
 import type {
   CategoriesResponse,
   OhlcvResponse,
@@ -96,7 +96,11 @@ const num = (v: string | undefined): number | null => {
 };
 
 // Same endpoint as tokenPrices with include_total_reserve_in_usd=true: price and liquidity in one call.
-export async function tokenPricesDetailed(env: Env, mints: string[]): Promise<Record<string, PriceReserve>> {
+export async function tokenPricesDetailed(
+  env: Env,
+  mints: string[],
+  opts: CgFetchOptions = {},
+): Promise<Record<string, PriceReserve>> {
   const unique = [...new Set(mints)];
   const chunks: string[][] = [];
   for (let i = 0; i < unique.length; i += PRICE_BATCH) chunks.push(unique.slice(i, i + PRICE_BATCH));
@@ -107,6 +111,7 @@ export async function tokenPricesDetailed(env: Env, mints: string[]): Promise<Re
         `/onchain/simple/networks/${NET}/token_price/${chunk.join(',')}`,
         { include_total_reserve_in_usd: 'true' },
         TTL.prices,
+        opts,
       ),
     ),
   );

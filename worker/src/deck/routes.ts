@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { CoinGeckoError } from '../coingecko/client';
 import type { AppEnv } from '../env';
 import { buildDeckWithMeta } from './build';
+import { kvPut } from '../kv';
 
 const DECKS: DeckId[] = ['fresh', 'ai', 'rwa'];
 const PAGE_TTL = 60;
@@ -61,7 +62,7 @@ deckRoutes.get('/', async (c) => {
   }
   try {
     const { page, degraded } = await buildDeckWithMeta(c.env, deck, cursor || null, filters);
-    if (!degraded) await c.env.CACHE.put(key, JSON.stringify(page), { expirationTtl: PAGE_TTL });
+    if (!degraded) await kvPut(c.env.CACHE, key, JSON.stringify(page), { expirationTtl: PAGE_TTL });
     return c.json(page);
   } catch (err) {
     if (err instanceof CoinGeckoError) return c.json({ error: 'upstream unavailable' }, 502);

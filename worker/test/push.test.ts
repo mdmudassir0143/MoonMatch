@@ -173,6 +173,49 @@ describe('runGhostCron', () => {
     expect((await e.DB.prepare('SELECT COUNT(*) c FROM alerts_sent').first<{ c: number }>())!.c).toBe(0);
   });
 
+  it('does not write the price response to KV', async () => {
+    await like('W1');
+    await token('W1', 'ExponentPushToken[a]');
+    const puts: string[] = [];
+    const spyEnv = {
+      ...e,
+      CACHE: {
+        get: ((k: string, t?: never) => e.CACHE.get(k, t)) as KVNamespace['get'],
+        put: async (k: string) => {
+          puts.push(k);
+        },
+      } as unknown as KVNamespace,
+    } as Env;
+    expect((await runGhostCron(spyEnv, NOW)).sent).toBe(1);
+    expect(puts).toEqual([]);
+  });
+
+  it('skips a fully sold mainnet position (sell after the latest buy, net <= 0)', async () => {
+    await like('W1', { block_time: 1000, usd_amount: 5 });
+    await like('W1', { block_time: 2000, usd_amount: -6 });
+    await token('W1', 'ExponentPushToken[a]');
+    expect((await runGhostCron(e, NOW)).sent).toBe(0);
+  });
+
+  it('still alerts a partially sold position and a re-bought one', async () => {
+    await like('W1', { block_time: 1000, usd_amount: 5 });
+    await like('W1', { block_time: 2000, usd_amount: -2 });
+    await token('W1', 'ExponentPushToken[a]');
+    await like('W2', { block_time: 1000, usd_amount: 5 });
+    await like('W2', { block_time: 2000, usd_amount: -5 });
+    await like('W2', { block_time: 3000, usd_amount: 0 });
+    await token('W2', 'ExponentPushToken[b]');
+    expect((await runGhostCron(e, NOW)).sent).toBe(2);
+  });
+
+  it('a devnet like is unaffected by a sold mainnet position on the same mint', async () => {
+    await like('W1', { block_time: 1000, usd_amount: 5 });
+    await like('W1', { block_time: 2000, usd_amount: -5 });
+    await like('W1', { network: 'devnet', block_time: 1500, usd_amount: null });
+    await token('W1', 'ExponentPushToken[a]');
+    expect((await runGhostCron(e, NOW)).sent).toBe(1);
+  });
+
   it('batches pushes in groups of 100', async () => {
     for (let i = 0; i < 150; i++) {
       await like(`W${i}`);

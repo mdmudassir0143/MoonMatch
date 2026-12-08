@@ -13,6 +13,7 @@ import {
   type SwapParams,
 } from './jupiter';
 import { checkBuyAllowed, loadSpend, spentTodayUsd } from './limits';
+import { kvPut } from '../kv';
 
 export interface SwapDeps {
   solPrice?: (env: Env) => Promise<number>;
@@ -136,11 +137,11 @@ export function makeSwapRoutes(deps: SwapDeps = {}) {
     const lamports = Math.floor((1 / price) * LAMPORTS_PER_SOL);
     try {
       await quote(c.env, { inputMint: WSOL_MINT, outputMint: mint, amount: String(lamports), slippageBps: 500 });
-      await c.env.CACHE.put(key, JSON.stringify({ tradable: true }), { expirationTtl: TRADABLE_TTL });
+      await kvPut(c.env.CACHE, key, JSON.stringify({ tradable: true }), { expirationTtl: TRADABLE_TTL });
       return c.json({ tradable: true });
     } catch (err) {
       if (err instanceof NoRouteError) {
-        await c.env.CACHE.put(key, JSON.stringify({ tradable: false }), { expirationTtl: TRADABLE_TTL });
+        await kvPut(c.env.CACHE, key, JSON.stringify({ tradable: false }), { expirationTtl: TRADABLE_TTL });
       }
       // Any other failure (upstream 5xx, network) is reported as not tradable but never cached.
       return c.json({ tradable: false });

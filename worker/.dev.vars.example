@@ -1,7 +1,10 @@
 # Copy to .dev.vars (gitignored) and fill in real values. Placeholders only.
 COINGECKO_API_KEY=your-coingecko-pro-api-key
 JWT_SECRET=change-me-to-a-long-random-string
-DEVNET_FAUCET_SECRET_KEY=base58-or-json-secret-key-of-devnet-faucet-wallet
+# Devnet faucet wallet secret key (64 bytes), either base58 or the solana-keygen JSON array, e.g.
+#   DEVNET_FAUCET_SECRET_KEY=4bS3...base58...
+#   DEVNET_FAUCET_SECRET_KEY=[12,34,56,...]   (contents of ~/.config/solana/id.json, one line)
+DEVNET_FAUCET_SECRET_KEY=base58-or-json-byte-array-secret-key
 DEVNET_RPC_URL=https://api.devnet.solana.com
 MAINNET_RPC_URL=https://api.mainnet-beta.solana.com
 JUPITER_API_URL=https://api.jup.ag
