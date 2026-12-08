@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { useSeekerWallet } from '../../components/seeker-wallet-provider'
 import { api, ApiError, type SwapBuild } from '../api'
 import { toast } from '../components/Toast'
+import { checkAllowance } from '../deck/allowance'
 import { useMatchOverlay } from '../deck/matchOverlayStore'
 import { refreshMe } from '../deck/pendingSwipes'
 import { recordSwipeResilient } from '../deck/recordSwipe'
@@ -12,7 +13,7 @@ import { connectionFor } from '../solana/rpc'
 import { sendPrebuiltOnNetwork } from '../solana/sendTx'
 import { useStore } from '../state/store'
 import { WalletRejectedError } from '../wallet/sign'
-import { formatUnits, getMintDecimals, isTradable } from './caches'
+import { displayAmount, formatUnits, getMintDecimals, isTradable } from './caches'
 import { requestConfirm } from './confirmStore'
 
 const MSG = {
@@ -27,6 +28,7 @@ const MSG = {
   txFailed: 'Transaction failed, try again',
   priceMoved: 'Price moved, try again',
   sold: 'Sold ✅',
+  notSaved: "Bought, but couldn't save this match",
   outOfSwipes: "You're out of right swipes today 💔",
 } as const
 
@@ -59,7 +61,19 @@ function buildErrorMessage(e: unknown, side: Side): string {
   return MSG.unavailable
 }
 
-const withinTolerance = (a: number, b: number) => a > 0 && Math.abs(b - a) / a <= REQUOTE_TOLERANCE
+/** Sells: the Worker's usd is the quoted proceeds, so compare it. */
+const usdWithinTolerance = (a: number, b: number) => a > 0 && Math.abs(b - a) / a <= REQUOTE_TOLERANCE
+
+/** Buys: the Worker echoes the requested usd, so compare what you get: tokens out and price impact. */
+function buyQuoteStillGood(prev: SwapBuild, next: SwapBuild): boolean {
+  try {
+    const p = BigInt(prev.outAmount)
+    const n = BigInt(next.outAmount)
+    return p > 0n && n * 100n >= p * 98n && next.priceImpactPct <= prev.priceImpactPct + 1
+  } catch {
+    return false
+  }
+}
 
 export function useSwap() {
   const wallet = useSeekerWallet()
@@ -81,11 +95,18 @@ export function useSwap() {
       }
       const confirm = async (b: SwapBuild): Promise<boolean> => {
         const decimals = side === 'buy' ? await getMintDecimals(req.mint) : null
-        const outAmount = decimals === null ? null : formatUnits(b.outAmount, decimals)
+        const exact = decimals === null ? null : formatUnits(b.outAmount, decimals)
+        const outAmount = exact === null ? null : displayAmount(exact)
         return requestConfirm({
           side,
           percent,
-          quote: { usd: b.usd, outAmount, symbol, priceImpactPct: b.priceImpactPct, slippageBps },
+          quote: {
+            usd: b.usd,
+            outAmount,
+            symbol,
+            priceImpactPct: Math.round(b.priceImpactPct * 100) / 100,
+            slippageBps,
+          },
         })
       }
       const send = (b: SwapBuild) =>
@@ -107,7 +128,8 @@ export function useSwap() {
           }
           // Expired blockhash: rebuild exactly once.
           const next = await build()
-          if (!withinTolerance(quote.usd, next.usd) && !(await confirm(next))) return null
+          const unchanged = side === 'buy' ? buyQuoteStillGood(quote, next) : usdWithinTolerance(quote.usd, next.usd)
+          if (!unchanged && !(await confirm(next))) return null
           quote = next
           try {
             signature = await send(quote)
@@ -139,6 +161,7 @@ export function useSwap() {
         toast(MSG.wallet, 'error')
         return 'return'
       }
+      if (!(await checkAllowance())) return 'return'
       if (!(await isTradable(card.mint))) {
         toast(MSG.notTradable, 'info')
         return 'return'
@@ -159,6 +182,7 @@ export function useSwap() {
         account,
       )
       if (outcome === 'allowance_exceeded') toast(MSG.outOfSwipes, 'error')
+      else if (outcome === 'dropped') toast(MSG.notSaved, 'error')
       await refreshMe()
       useMatchOverlay.getState().show({ symbol: card.symbol, imageUrl: card.imageUrl, signature, network: 'mainnet' })
       return 'advance'

@@ -93,6 +93,14 @@ describe('settings', () => {
     expect(screen.getByText('Enter valid numbers')).toBeTruthy()
   })
 
+  it('with no loaded me, a dealbreaker-only save does not send spend', async () => {
+    useStore.setState({ me: null })
+    await renderWithProviders(<Settings />)
+    await fireEvent.changeText(screen.getByTestId('min-liquidity'), '7000')
+    await fireEvent.press(screen.getByText('Save'))
+    expect(m.api.putSettings).toHaveBeenCalledWith({ alertsEnabled: true })
+  })
+
   it('Disconnect disconnects the wallet, then logs out', async () => {
     await renderWithProviders(<Settings />)
     await fireEvent.press(screen.getByText('Disconnect'))

@@ -242,7 +242,7 @@ describe('PUT /settings', () => {
 });
 
 describe('Jupiter client', () => {
-  const okQuote = { outAmount: '77', priceImpactPct: '0.25', inputMint: SOL };
+  const okQuote = { outAmount: '77', priceImpactPct: '0.0123', inputMint: SOL };
   function fakeFetch(handlers: Array<(url: string, init?: RequestInit) => Response>) {
     const seen: Array<{ url: string; init?: RequestInit }> = [];
     let i = 0;
@@ -259,7 +259,7 @@ describe('Jupiter client', () => {
       () => Response.json({ swapTransaction: 'AAA', lastValidBlockHeight: 123 }),
     ]);
     const out = await buildJupiterSwap({ ...e, JUPITER_API_URL: 'https://j.test', JUPITER_API_KEY: 'k' }, P, f);
-    expect(out).toEqual({ swapTransaction: 'AAA', outAmount: '77', priceImpactPct: 0.25, lastValidBlockHeight: 123 });
+    expect(out).toEqual({ swapTransaction: 'AAA', outAmount: '77', priceImpactPct: 1.23, lastValidBlockHeight: 123 });
     expect(seen[0].url).toContain('https://j.test/swap/v1/quote?');
     expect(seen[0].url).toContain('slippageBps=300');
     expect(seen[0].url).toContain('amount=100');

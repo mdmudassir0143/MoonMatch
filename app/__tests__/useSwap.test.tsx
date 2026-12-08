@@ -128,7 +128,7 @@ describe('useSwap', () => {
     })
   })
 
-  it('not tradable returns with a toast and builds nothing; result is cached per mint', async () => {
+  it('not tradable returns with a toast and builds nothing', async () => {
     m.api.tradable.mockResolvedValue({ tradable: false })
     const r = await hook()
     await act(async () => {
@@ -137,7 +137,75 @@ describe('useSwap', () => {
     })
     expect(m.toast).toHaveBeenCalledWith('Not tradable yet', 'info')
     expect(m.api.swapBuild).not.toHaveBeenCalled()
-    expect(m.api.tradable).toHaveBeenCalledTimes(1)
+    expect(m.api.tradable).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-shows the sheet when price impact rises by more than 1 point', async () => {
+    m.send.mockRejectedValueOnce(new Error('block height exceeded')).mockResolvedValueOnce('SIG2')
+    m.api.swapBuild
+      .mockResolvedValueOnce(build(5, { outAmount: '1000', priceImpactPct: 0.5 }))
+      .mockResolvedValueOnce(build(5, { outAmount: '1000', priceImpactPct: 2.5 }))
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'like')
+    })
+    expect(m.confirm).toHaveBeenCalledTimes(2)
+  })
+
+  it('out of right swipes: toasts and returns before building', async () => {
+    useStore.setState({ me: { ...me, rightSwipesUsedToday: 50 } })
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('return')
+    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+    expect(m.api.swapBuild).not.toHaveBeenCalled()
+  })
+
+  it('sells are exempt from the swipe allowance', async () => {
+    useStore.setState({ me: { ...me, rightSwipesUsedToday: 50 } })
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.sell('So11111111111111111111111111111111111111112', 100, 'WIF')
+    })
+    expect(out).toBe(true)
+  })
+
+  it('a not-tradable answer is not cached (may be a transient upstream failure)', async () => {
+    m.api.tradable.mockResolvedValueOnce({ tradable: false }).mockResolvedValueOnce({ tradable: true })
+    const r = await hook()
+    await act(async () => {
+      expect(await r.current.buy(card, 'like')).toBe('return')
+      expect(await r.current.buy(card, 'like')).toBe('advance')
+    })
+    expect(m.api.tradable).toHaveBeenCalledTimes(2)
+  })
+
+  it('a dropped record toasts that the match was not saved', async () => {
+    m.api.recordSwipe.mockRejectedValue(
+      Object.assign(new m.ApiError(400, 'verification_failed'), { detail: 'tx_too_old' }),
+    )
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('advance')
+    expect(m.toast).toHaveBeenCalledWith("Bought, but couldn't save this match", 'error')
+  })
+
+  it('displays at most 6 decimals', async () => {
+    m.api.swapBuild.mockResolvedValue(build(5, { outAmount: '1234567891', priceImpactPct: 1.23456 }))
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'like')
+    })
+    expect(m.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ quote: expect.objectContaining({ outAmount: '1234.567891', priceImpactPct: 1.23 }) }),
+    )
   })
 
   it('cancelling the confirm sheet returns without signing', async () => {
@@ -207,9 +275,11 @@ describe('useSwap', () => {
     expect(m.api.recordSwipe).not.toHaveBeenCalled()
   })
 
-  it('a first-attempt blockhash-expired error rebuilds once and re-prompts the wallet (price within 2%)', async () => {
+  it('a first-attempt blockhash-expired error rebuilds once and re-prompts the wallet (tokens out within 2%)', async () => {
     m.send.mockRejectedValueOnce(new Error('Blockhash not found')).mockResolvedValueOnce('SIG2')
-    m.api.swapBuild.mockResolvedValueOnce(build(5)).mockResolvedValueOnce(build(5.05))
+    m.api.swapBuild
+      .mockResolvedValueOnce(build(5, { outAmount: '1000' }))
+      .mockResolvedValueOnce(build(5, { outAmount: '990', priceImpactPct: 1.2 }))
     const r = await hook()
     let out
     await act(async () => {
@@ -222,9 +292,11 @@ describe('useSwap', () => {
     expect(m.api.recordSwipe).toHaveBeenCalledWith(expect.objectContaining({ signature: 'SIG2' }))
   })
 
-  it('re-shows the confirm sheet when the rebuilt quote moved more than 2%', async () => {
+  it('re-shows the confirm sheet when the rebuilt buy gives >2% fewer tokens (usd is echoed by the Worker)', async () => {
     m.send.mockRejectedValueOnce(new Error('block height exceeded')).mockResolvedValueOnce('SIG2')
-    m.api.swapBuild.mockResolvedValueOnce(build(5)).mockResolvedValueOnce(build(5.5))
+    m.api.swapBuild
+      .mockResolvedValueOnce(build(5, { outAmount: '1000' }))
+      .mockResolvedValueOnce(build(5, { outAmount: '900' }))
     const r = await hook()
     await act(async () => {
       await r.current.buy(card, 'like')
@@ -235,7 +307,9 @@ describe('useSwap', () => {
 
   it('declining the re-shown sheet returns without a second send', async () => {
     m.send.mockRejectedValueOnce(new Error('block height exceeded'))
-    m.api.swapBuild.mockResolvedValueOnce(build(5)).mockResolvedValueOnce(build(6))
+    m.api.swapBuild
+      .mockResolvedValueOnce(build(5, { outAmount: '1000' }))
+      .mockResolvedValueOnce(build(5, { outAmount: '500' }))
     m.confirm.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
     const r = await hook()
     let out

@@ -56,6 +56,7 @@ export default function SettingsScreen() {
   const dealbreakers = useStore((s) => s.dealbreakers)
   const presetUsd = useStore((s) => s.presetUsd)
   const spend0 = me?.spend ?? DEFAULT_SPEND
+  const spendLoaded = me !== null
 
   const [presets, setPresets] = useState(() => spend0.presetsUsd.map(String))
   const [activeIdx, setActiveIdx] = useState(() => Math.max(0, spend0.presetsUsd.indexOf(presetUsd)))
@@ -116,7 +117,8 @@ export default function SettingsScreen() {
 
     setSaving(true)
     try {
-      await api.putSettings({ spend, alertsEnabled: alerts })
+      const spendEdited = JSON.stringify(spend) !== JSON.stringify(spend0)
+      await api.putSettings(spendLoaded || spendEdited ? { spend, alertsEnabled: alerts } : { alertsEnabled: alerts })
     } catch {
       setError("Couldn't save, check your connection and try again")
       setSaving(false)

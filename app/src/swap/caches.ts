@@ -4,7 +4,8 @@ import { api } from '../api'
 import { connectionFor } from '../solana/rpc'
 import { useStore } from '../state/store'
 
-const tradableCache = new Map<string, boolean>()
+/** Only `true` is cached for the session: the Worker also answers false on transient upstream failures. */
+const tradableCache = new Map<string, true>()
 const decimalsCache = new Map<string, number>()
 
 export function __resetSwapCaches() {
@@ -21,7 +22,7 @@ export async function isTradable(mint: string): Promise<boolean> {
   if (hit !== undefined) return hit
   try {
     const { tradable } = await api.tradable(mint)
-    tradableCache.set(mint, tradable)
+    if (tradable) tradableCache.set(mint, true)
     return tradable
   } catch {
     return true
@@ -42,6 +43,13 @@ export async function getMintDecimals(mint: string): Promise<number | null> {
   } catch {
     return null
   }
+}
+
+/** Display only: at most 6 decimals (truncated), trailing zeros trimmed. */
+export function displayAmount(exact: string): string {
+  const [whole, frac = ''] = exact.split('.')
+  const f = frac.slice(0, 6).replace(/0+$/, '')
+  return f ? `${whole}.${f}` : whole
 }
 
 /** Raw base units -> UI string, exact (BigInt), trimmed of trailing zeros. */

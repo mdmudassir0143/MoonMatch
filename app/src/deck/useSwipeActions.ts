@@ -12,6 +12,7 @@ import { sleep } from '../solana/sleep'
 import { useStore } from '../state/store'
 import { useSwap } from '../swap/useSwap'
 import { useMatchOverlay } from './matchOverlayStore'
+import { checkAllowance } from './allowance'
 import { refreshMe } from './pendingSwipes'
 import { recordSwipeResilient } from './recordSwipe'
 import { WalletRejectedError, withWallet } from '../wallet/sign'
@@ -54,20 +55,7 @@ export function useSwipeActions() {
       if (network === 'mainnet') return swap.buy(card, kind)
 
       // 1. allowance
-      let me = useStore.getState().me
-      if (!me) {
-        try {
-          me = await api.me()
-          useStore.getState().setMe(me)
-        } catch {
-          toast("Couldn't reach Moonmatch. Check your connection.", 'error')
-          return 'return'
-        }
-      }
-      if (me.dailyAllowance - me.rightSwipesUsedToday <= 0) {
-        toast(MSG.outOfSwipes, 'error')
-        return 'return'
-      }
+      if (!(await checkAllowance())) return 'return'
 
       const account = wallet.account?.address
       if (!account) {

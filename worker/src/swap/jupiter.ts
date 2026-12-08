@@ -73,9 +73,14 @@ async function rawQuote(env: Env, p: QuoteParams, f: typeof fetch): Promise<any>
   return q;
 }
 
+/** Jupiter reports price impact as a fraction (0.0123 = 1.23%); the API exposes percent. */
+function impactPercent(v: unknown): number {
+  return (Number(v) || 0) * 100;
+}
+
 export async function quoteJupiter(env: Env, p: QuoteParams, f: typeof fetch = fetch): Promise<JupiterQuote> {
   const q = await rawQuote(env, p, f);
-  return { outAmount: q.outAmount, priceImpactPct: Number(q.priceImpactPct) || 0 };
+  return { outAmount: q.outAmount, priceImpactPct: impactPercent(q.priceImpactPct) };
 }
 
 export async function buildJupiterSwap(env: Env, p: SwapParams, f: typeof fetch = fetch): Promise<JupiterSwap> {
@@ -100,7 +105,7 @@ export async function buildJupiterSwap(env: Env, p: SwapParams, f: typeof fetch 
   return {
     swapTransaction: s.swapTransaction,
     outAmount: quote.outAmount,
-    priceImpactPct: Number(quote.priceImpactPct) || 0,
+    priceImpactPct: impactPercent(quote.priceImpactPct),
     lastValidBlockHeight: Number(s.lastValidBlockHeight) || 0,
   };
 }
