@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Svg, { Line, Polyline } from 'react-native-svg'
-import { api, type ChartPoint, type Holder, type Trade } from '../../src/api'
+import { api, type ChartPoint, type Trade } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
 import { Button } from '../../src/components/Button'
@@ -22,7 +22,8 @@ import { useSwipeActions } from '../../src/deck/useSwipeActions'
 import { chatHref, viewNetworkOf } from '../../src/matches/links'
 import { resolveMatchedSwipe, useMatches, type MatchEntry } from '../../src/matches/matchesStore'
 import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
-import { buildPrompts, type Prompt } from '../../src/matches/prompts'
+import { buildPrompts } from '../../src/matches/prompts'
+import { AdmirersCard, GreenFlagsCard, RedFlagsCard, SmartMoneyCard } from '../../src/matches/PromptCards'
 import { changeSinceMatch, markerX } from '../../src/matches/relationship'
 import { useStore } from '../../src/state/store'
 import { SellPicker, type SellPercent } from '../../src/swap/SellPicker'
@@ -123,28 +124,6 @@ function Block({ title, icon, children }: { title: string; icon?: IconName; chil
         <Text style={styles.eyebrow}>{title}</Text>
       </View>
       {children}
-    </View>
-  )
-}
-
-const PROMPT_ICON: Record<Prompt['id'], { name: IconName; color: string }> = {
-  red: { name: 'flag', color: colors.down },
-  green: { name: 'shield-check', color: colors.up },
-  smart: { name: 'brain', color: colors.crush },
-  admirers: { name: 'users-three', color: colors.muted },
-}
-
-function PromptBlock({ prompt, loading }: { prompt: Prompt; loading?: boolean }) {
-  const icon = PROMPT_ICON[prompt.id]
-  return (
-    <View style={styles.block} testID={`prompt-${prompt.id}`}>
-      <View style={styles.eyebrowRow}>
-        <Icon name={icon.name} size={14} color={icon.color} />
-        <Text style={styles.eyebrow}>{prompt.title}</Text>
-      </View>
-      <Text style={[styles.promptBody, prompt.id === 'admirers' && styles.monoBody]}>
-        {loading ? '…' : prompt.body}
-      </Text>
     </View>
   )
 }
@@ -354,7 +333,6 @@ export default function TokenProfile() {
 
   const points = chart.data?.points ?? []
   const prompts = buildPrompts(card, smart.data, holders.data?.holders ?? null)
-  const visiblePrompts = matched ? prompts : prompts.filter((p) => p.id !== 'admirers')
   const since = entry ? changeSinceMatch(entry.entryPriceUsd, card?.priceUsd ?? entry.currentPriceUsd) : null
   const status = relationshipStatus(since)
   const matchedAtSec = entry ? Date.parse(entry.swipedAt) / 1000 : null
@@ -427,36 +405,15 @@ export default function TokenProfile() {
           )}
         </View>
 
-        {visiblePrompts.map((p) => (
-          <PromptBlock
-            key={p.id}
-            prompt={p}
-            loading={
-              (p.id === 'smart' && smart.status === 'loading' && !smart.data) ||
-              (p.id === 'admirers' && holders.status === 'loading' && !holders.data)
-            }
-          />
-        ))}
-
-        {!matched ? (
-          <Block title={copy.prompts.topAdmirers} icon="users-three">
-            {holders.status === 'error' ? (
-              <SectionError what="admirers" onRetry={holders.reload} />
-            ) : holders.status === 'loading' && !holders.data ? (
-              <Skeleton />
-            ) : (holders.data?.holders ?? []).length === 0 ? (
-              <Text style={styles.dim}>{copy.prompts.notPublic}</Text>
-            ) : (
-              (holders.data?.holders ?? []).slice(0, 10).map((h: Holder, i) => (
-                <View key={`${h.address}-${i}`} style={styles.row}>
-                  <Text style={styles.mono}>{shortAddress(h.address)}</Text>
-                  {h.label ? <Text style={styles.label}>{h.label}</Text> : null}
-                  <Text style={styles.rowEnd}>{h.pct === null ? 'n/a' : `${h.pct.toFixed(1)}%`}</Text>
-                </View>
-              ))
-            )}
-          </Block>
-        ) : null}
+        <RedFlagsCard prompt={prompts[0]} />
+        <GreenFlagsCard prompt={prompts[1]} />
+        <SmartMoneyCard prompt={prompts[2]} loading={smart.status === 'loading' && !smart.data} />
+        <AdmirersCard
+          prompt={prompts[3]}
+          title={copy.prompts.topAdmirers}
+          status={holders.status}
+          onRetry={holders.reload}
+        />
 
         <Block title={copy.prompts.recentDates} icon="receipt">
           {trades.status === 'error' ? (
@@ -571,8 +528,6 @@ const styles = StyleSheet.create({
   status: { ...typography.display, fontSize: 24 },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   eyebrow: { ...typography.eyebrow },
-  promptBody: { fontFamily: fonts.ui, color: colors.text, fontSize: 16, lineHeight: 22 },
-  monoBody: { fontFamily: fonts.mono, fontSize: 13 },
   axis: { ...typography.muted, fontSize: 12, textAlign: 'center' },
   skeleton: { height: 24, borderRadius: radii.sm, backgroundColor: colors.surface2 },
   errorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
@@ -589,7 +544,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 28 },
   when: { width: 64 },
   mono: { ...typography.mono },
-  label: { color: colors.crush, fontFamily: fonts.uiBold, fontSize: 12, flex: 1 },
   rowEnd: { marginLeft: 'auto', color: colors.text, fontFamily: fonts.uiBold, fontSize: 14 },
   side: { fontFamily: fonts.uiBold, fontSize: 13, textTransform: 'uppercase', width: 40 },
   swipeBar: {

@@ -131,7 +131,17 @@ export const copy = {
     complicated: (label: string) => `Complicated: ${label}`,
     notSure: 'Not sure yet',
     notPublic: 'Not public yet',
+    /** Smart money verdict pill. */
+    verdict: { in: 'In', split: 'Split', exited: 'Exited', unknown: 'Not sure' },
+    stillHolding: (n: number, total: number) => `${n} of ${total} top trader${total === 1 ? '' : 's'} still holding`,
+    gtPill: (n: number) => `GT ${n}`,
+    flagCount: (n: number, kind: string) => `${n} ${kind} flag${n === 1 ? '' : 's'}`,
+    showAll: (n: number) => `Show all ${n}`,
+    showLess: 'Show less',
+    copyAdmirer: (rank: number, short: string) => `Copy address of admirer ${rank}, ${short}`,
   },
+  addressCopied: 'Address copied',
+  copyFailed: "Couldn't copy the address",
   matchedAgo: (ago: string, mode: string) => `Matched ${ago} · ${mode}`,
   bornAgo: (name: string, age: string) => `${name} · born ${age} ago`,
 
