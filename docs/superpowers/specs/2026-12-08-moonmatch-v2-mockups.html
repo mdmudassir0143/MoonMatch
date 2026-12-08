@@ -1,0 +1,227 @@
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap');
+:root{--ink:#0F0F11;--s1:#18181C;--s2:#232329;--line:#2C2C33;--txt:#F5F5F7;--mut:#8E8E98;--brand:#FF3B5C;--up:#3DDC97;--down:#FF3B5C;--crush:#7C8CFF;--warn:#FFC145}
+.grid{display:flex;gap:24px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.v{width:240px}
+.ph{width:240px;height:500px;border-radius:38px;background:#050507;padding:8px;box-shadow:0 22px 55px rgba(0,0,0,.45)}
+.sc{width:100%;height:100%;border-radius:31px;background:var(--ink);color:var(--txt);font-family:Inter;overflow:hidden;display:flex;flex-direction:column;position:relative;font-size:11px}
+.cap{margin-top:9px;font-size:11.5px;line-height:1.45}.cap b{display:block;font-size:13.5px}
+h4{margin:28px 0 0;text-align:center;font-family:'Bricolage Grotesque';font-size:18px}
+.D{font-family:'Bricolage Grotesque';font-weight:800;letter-spacing:-.02em}
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:13px 13px 8px}
+.brand{font-family:'Bricolage Grotesque';font-weight:800;font-size:18px;color:var(--brand)}
+.pill{font-size:9.5px;font-weight:600;padding:5px 8px;border-radius:99px;background:var(--s2);display:inline-flex;gap:4px;align-items:center}
+.ttl{font-family:'Bricolage Grotesque';font-weight:800;font-size:22px;padding:13px 14px 6px}
+.tabs{display:flex;gap:5px;padding:0 11px 8px}
+.tab{font-size:9.5px;font-weight:600;padding:6px 8px;border-radius:99px;color:var(--mut);background:var(--s1);display:inline-flex;gap:4px;align-items:center}
+.tab.on{background:var(--txt);color:var(--ink)}
+.card{margin:0 8px;flex:1;border-radius:19px;position:relative;overflow:hidden;background:var(--s1)}
+.seg{position:absolute;top:9px;left:11px;right:11px;display:flex;gap:4px}.seg span{flex:1;height:3px;border-radius:2px;background:#ffffff2a}.seg span.on{background:#fff}
+.lg0{position:absolute;top:52px;left:50%;transform:translateX(-50%);width:96px;height:96px;border-radius:50%;background:var(--s2);border:3px solid var(--brand);display:flex;align-items:center;justify-content:center;font:800 40px 'Bricolage Grotesque'}
+.bot{position:absolute;left:0;right:0;bottom:0;padding:12px 11px 11px;background:var(--s1)}
+.nm{font:800 25px/1 'Bricolage Grotesque';letter-spacing:-.02em;display:flex;align-items:center;gap:5px}.nm i{color:var(--crush);font-size:17px}
+.sub{color:var(--mut);margin:6px 0 8px;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.up{color:var(--up);font-weight:600;display:inline-flex;gap:2px;align-items:center}.dn{color:var(--down);font-weight:600;display:inline-flex;gap:2px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:9.5px;font-weight:600;padding:5px 7px 5px 5px;border-radius:7px;background:var(--s2);display:inline-flex;gap:3px;align-items:center}.chip i{font-size:12px}
+.g{color:var(--up)}.r{color:var(--down)}.cr{color:var(--crush)}.w{color:var(--warn)}.m{color:var(--mut)}
+.act{display:flex;justify-content:center;align-items:center;gap:10px;padding:11px 0 12px}
+.ab{border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--s1)}
+.sm{width:36px;height:36px;font-size:16px}.big{width:52px;height:52px;font-size:24px}
+.lk{background:var(--brand);color:#fff}
+.nav{display:flex;justify-content:space-around;padding:9px 0 12px;border-top:1px solid var(--line);font-size:19px;color:var(--mut)}.nav .on{color:var(--brand)}
+.btn{margin:0 13px 9px;padding:12px 0;border-radius:14px;text-align:center;font-weight:700;font-size:12px;display:flex;gap:6px;justify-content:center;align-items:center}
+.pri{background:var(--brand);color:#fff}.sec{background:var(--s2)}
+.blk{margin:7px 11px;padding:10px 11px;border-radius:13px;background:var(--s1)}
+.q{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);display:flex;gap:4px;align-items:center}.q i{font-size:12px}
+.a{font-size:12px;margin-top:4px;line-height:1.4}
+.row{display:flex;align-items:center;gap:9px;padding:9px 13px}
+.av{width:38px;height:38px;border-radius:50%;background:var(--s2);display:flex;align-items:center;justify-content:center;font:800 15px 'Bricolage Grotesque';flex-shrink:0;border:2px solid var(--line)}
+.av.ring{border-color:var(--brand)}
+.grow{flex:1;min-width:0}.t1{font-weight:700;font-size:12px}.t2{color:var(--mut);font-size:10.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mono{font-family:'JetBrains Mono';font-size:10px}
+.chart{margin:4px 11px 0}
+.tf{display:flex;gap:5px;padding:0 11px}.tf span{font-size:9.5px;font-weight:700;padding:4px 8px;border-radius:6px;background:var(--s1);color:var(--mut)}.tf .on{background:var(--txt);color:var(--ink)}
+.bubble{max-width:78%;padding:9px 11px;border-radius:15px;font-size:11.5px;line-height:1.4;margin:5px 11px}
+.them{background:var(--s1);border-bottom-left-radius:4px}.me{background:var(--brand);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+.attr{display:flex;align-items:center;gap:5px;justify-content:center;font-size:9.5px;color:var(--mut);padding:6px 0}
+.gk{width:13px;height:13px;border-radius:50%;background:#8BC53F;display:inline-block;position:relative}.gk:after{content:'';position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;top:3px;left:6px}
+.newm{display:flex;gap:10px;padding:4px 13px 10px;overflow:hidden}.newm div{text-align:center;font-size:9.5px;font-weight:600}.newm .av{width:50px;height:50px;margin-bottom:4px}
+.rank{width:20px;font:800 13px 'Bricolage Grotesque';color:var(--mut)}
+.toggle{display:flex;justify-content:space-between;align-items:center;padding:10px 13px;border-bottom:1px solid var(--line)}
+.sw{width:30px;height:17px;border-radius:99px;background:var(--brand);position:relative}.sw:after{content:'';position:absolute;right:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff}
+.sw.off{background:var(--s2)}.sw.off:after{left:2px;right:auto}
+.slider{height:4px;border-radius:2px;background:var(--s2);margin:8px 0 2px;position:relative}.slider:before{content:'';position:absolute;left:0;width:40%;height:4px;border-radius:2px;background:var(--brand)}
+.pend{position:absolute;inset:0;background:rgba(15,15,17,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;z-index:3}
+.spin{width:54px;height:54px;border-radius:50%;border:3px solid var(--s2);border-top-color:var(--brand)}
+.steps{font-size:10px;color:var(--mut);display:flex;flex-direction:column;gap:3px;margin-top:4px}.steps span{display:flex;gap:5px;align-items:center}
+.stamp{position:absolute;top:34px;left:16px;transform:rotate(-14deg);border:3px solid var(--up);color:var(--up);font:800 25px 'Bricolage Grotesque';padding:0 7px;border-radius:6px;z-index:2}
+</style>
+
+<h2>Moonmatch — every screen (Cherry · Bricolage + Inter · Phosphor Bold)</h2>
+<p class="subtitle">Scroll through. Tell me any screen to change. Bottom nav on main tabs: Deck · Top Picks · Matches · Hall of Flames · You.</p>
+
+<h4>Getting in</h4>
+<div class="grid">
+  <div class="v"><div class="ph"><div class="sc" style="justify-content:flex-end">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 22px">
+      <div style="width:70px;height:70px;border-radius:22px;background:var(--brand);display:flex;align-items:center;justify-content:center;font-size:34px;color:#fff"><i class="ph-fill ph-heart"></i></div>
+      <div class="D" style="font-size:34px;margin-top:16px;line-height:1">moonmatch</div>
+      <div style="color:var(--mut);margin-top:10px;font-size:13px;line-height:1.45">Swipe tokens. See the red flags.<br>Match on-chain.</div>
+    </div>
+    <div class="btn pri"><i class="ph-bold ph-device-mobile"></i>Connect with Seeker</div>
+    <div class="btn sec">Use another wallet</div>
+    <div class="attr">Data by <span class="gk"></span><b style="color:#F5F5F7">CoinGecko</b></div>
+  </div></div><div class="cap"><b>Welcome</b>One action. "Data by [logo] CoinGecko" footer (links to coingecko.com/api).</div></div>
+
+  <div class="v"><div class="ph"><div class="sc">
+    <div style="display:flex;gap:4px;padding:14px 14px 0"><span style="flex:1;height:3px;border-radius:2px;background:#fff"></span><span style="flex:1;height:3px;border-radius:2px;background:#fff"></span><span style="flex:1;height:3px;border-radius:2px;background:#ffffff2a"></span></div>
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 20px">
+      <div style="display:flex;gap:10px;margin-bottom:18px"><div class="ab big" style="color:var(--down)"><i class="ph-bold ph-x"></i></div><div class="ab big lk"><i class="ph-fill ph-heart"></i></div></div>
+      <div class="D" style="font-size:26px;line-height:1.05">Swipe right<br>to make it official</div>
+      <div style="color:var(--mut);margin-top:10px;font-size:12px;line-height:1.5">Practice mode is free — every like is written on Solana devnet, we cover the gas. Real mode buys a little of the token.</div>
+    </div>
+    <div class="btn pri">Next</div><div style="text-align:center;color:var(--mut);padding:0 0 14px">Skip</div>
+  </div></div><div class="cap"><b>Tutorial (3 cards)</b>1 · How to swipe. 2 · Reading red &amp; green flags. 3 · Practice vs Real. Shown once after sign-in.</div></div>
+</div>
+
+<h4>Swiping</h4>
+<div class="grid">
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill"><i class="ph-bold ph-heart" style="color:var(--brand)"></i>46 left</span></div>
+    <div class="tabs"><span class="tab"><i class="ph-bold ph-sparkle"></i>Fresh</span><span class="tab on"><i class="ph-bold ph-robot"></i>AI</span><span class="tab"><i class="ph-bold ph-bank"></i>RWAs</span><span class="tab"><i class="ph-bold ph-sliders-horizontal"></i></span></div>
+    <div class="card"><div class="seg"><span class="on"></span><span></span><span></span><span></span></div><div class="lg0">A</div>
+      <div class="bot"><div class="nm">arc <i class="ph-bold ph-seal-check"></i></div><div class="sub">11 mo · 41k admirers · <span class="up"><i class="ph-bold ph-trend-up"></i>12.4%</span></div>
+      <div class="chips"><span class="chip g"><i class="ph-bold ph-shield-check"></i>No mint auth</span><span class="chip r"><i class="ph-bold ph-flag"></i>Top 10 own 65%</span><span class="chip"><i class="ph-bold ph-drop"></i>$2.4M</span></div></div></div>
+    <div class="act"><div class="ab sm w"><i class="ph-bold ph-arrow-counter-clockwise"></i></div><div class="ab big r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab big lk"><i class="ph-fill ph-heart"></i></div></div>
+    <div class="nav"><i class="ph-bold ph-cards on"></i><i class="ph-bold ph-crown-simple"></i><i class="ph-bold ph-chats-circle"></i><i class="ph-bold ph-fire"></i><i class="ph-bold ph-user-circle"></i></div>
+  </div></div><div class="cap"><b>Deck</b>Passport tabs + filters (sliders icon). Tap card sides to page logo → chart → flags → admirers. Rewind / Pass / Crush / Like.</div></div>
+
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill"><i class="ph-bold ph-heart" style="color:var(--brand)"></i>46 left</span></div>
+    <div class="tabs"><span class="tab"><i class="ph-bold ph-sparkle"></i>Fresh</span><span class="tab on"><i class="ph-bold ph-robot"></i>AI</span><span class="tab"><i class="ph-bold ph-bank"></i>RWAs</span></div>
+    <div class="card" style="transform:rotate(6deg) translateX(14px)"><div class="lg0">A</div><div class="stamp">LIKE</div>
+      <div class="pend"><div class="spin"></div><div style="font-weight:700;font-size:12.5px">Sliding into arc's DMs…</div>
+        <div class="steps"><span class="g"><i class="ph-bold ph-check"></i>Practice SOL topped up</span><span><i class="ph-bold ph-circle-notch"></i>Confirm in your wallet</span><span class="m"><i class="ph-bold ph-circle"></i>Making it official on-chain</span></div></div>
+      <div class="bot"><div class="nm">arc</div></div></div>
+    <div class="act"><div class="ab sm w"><i class="ph-bold ph-arrow-counter-clockwise"></i></div><div class="ab big r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab big lk"><i class="ph-fill ph-heart"></i></div></div>
+    <div class="nav"><i class="ph-bold ph-cards on"></i><i class="ph-bold ph-crown-simple"></i><i class="ph-bold ph-chats-circle"></i><i class="ph-bold ph-fire"></i><i class="ph-bold ph-user-circle"></i></div>
+  </div></div><div class="cap"><b>Swiping → pending</b>LIKE/NOPE stamps while dragging. After release the card holds with a 3-step checklist so the wait feels like progress.</div></div>
+
+  <div class="v"><div class="ph"><div class="sc" style="justify-content:center;align-items:center;text-align:center;padding:16px">
+    <div class="D" style="font-size:40px;line-height:.95;color:var(--brand);transform:rotate(-4deg)">It's a<br>Match</div>
+    <div style="display:flex;margin:20px 0 10px"><div class="av" style="width:76px;height:76px;font-size:22px;border-color:#fff;margin-right:-12px;background:#2a2a33">YOU</div><div class="av" style="width:76px;height:76px;font-size:30px;border-color:#fff">A</div></div>
+    <div style="color:var(--mut);font-size:11.5px;margin-bottom:16px">You and <b style="color:#fff">arc</b> liked each other at <span class="mono" style="color:#fff">$0.0412</span></div>
+    <div class="btn pri" style="width:100%;margin:0 0 8px"><i class="ph-bold ph-chat-circle-dots"></i>Send arc a message</div>
+    <div class="btn sec" style="width:100%;margin:0 0 12px">Keep swiping</div>
+    <div style="display:flex;gap:14px;font-size:10.5px"><span class="cr" style="display:flex;gap:4px;align-items:center"><i class="ph-bold ph-receipt"></i>Solscan receipt</span><span style="display:flex;gap:4px;align-items:center"><i class="ph-bold ph-share-network"></i>Share</span></div>
+  </div></div><div class="cap"><b>It's a Match</b>Stays until you choose. Message (chat unlocks), Keep swiping, Solscan receipt, Share card.</div></div>
+
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">Filters</span><i class="ph-bold ph-x m" style="font-size:16px"></i></div>
+    <div style="padding:2px 13px 8px;color:var(--mut)">Dealbreakers — never show me tokens that…</div>
+    <div class="toggle"><span>Can still mint more</span><div class="sw"></div></div>
+    <div class="toggle"><span>Can freeze my wallet</span><div class="sw"></div></div>
+    <div class="toggle"><span>Look like honeypots</span><div class="sw"></div></div>
+    <div style="padding:10px 13px;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between"><span>Min liquidity</span><b>$10k</b></div><div class="slider"></div></div>
+    <div style="padding:10px 13px;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between"><span>Max top-10 ownership</span><b>Off</b></div><div class="slider" style="opacity:.4"></div></div>
+    <div style="padding:10px 13px"><div style="display:flex;justify-content:space-between"><span>Min age</span><b>0 h</b></div><div class="slider" style="opacity:.4"></div></div>
+    <div style="flex:1"></div><div class="btn pri">Show 23 tokens</div>
+  </div></div><div class="cap"><b>Filters (Dealbreakers)</b>Tinder's "discovery settings" as a bottom sheet from the deck.</div></div>
+</div>
+
+<h4>Token profile &amp; chat</h4>
+<div class="grid">
+  <div class="v"><div class="ph"><div class="sc">
+    <div style="display:flex;align-items:center;gap:9px;padding:13px 12px 6px"><i class="ph-bold ph-caret-left" style="font-size:17px"></i><div class="av ring" style="width:44px;height:44px;font-size:18px">A</div><div class="grow"><div class="nm" style="font-size:21px">arc <i class="ph-bold ph-seal-check"></i></div><div class="t2">AI Rig Complex · born 11 mo ago</div></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;padding:4px 13px"><div class="D" style="font-size:22px">$0.0412</div><span class="up"><i class="ph-bold ph-trend-up"></i>12.4% 24h</span></div>
+    <div class="tf"><span>1H</span><span class="on">1D</span><span>7D</span></div>
+    <svg class="chart" viewBox="0 0 220 50" style="height:50px"><polyline fill="none" stroke="#3DDC97" stroke-width="2" points="0,42 18,38 36,40 54,31 72,33 90,25 108,28 126,20 144,22 162,15 180,17 198,10 220,7"/></svg>
+    <div class="blk"><div class="q"><i class="ph-bold ph-flag r"></i>My red flags</div><div class="a">My top 10 admirers own 65% of me.</div></div>
+    <div class="blk"><div class="q"><i class="ph-bold ph-shield-check g"></i>My green flags</div><div class="a">Nobody can mint more of me · GT score 92</div></div>
+    <div class="blk"><div class="q"><i class="ph-bold ph-brain cr"></i>Smart money thinks I'm…</div><div class="a">A keeper — 3 of 3 top traders still in.</div></div>
+    <div style="flex:1"></div>
+    <div class="act" style="padding-top:6px"><div class="ab big r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab big lk"><i class="ph-fill ph-heart"></i></div></div>
+  </div></div><div class="cap"><b>Profile — not matched</b>Chart, then "prompts" written from real data, then admirers &amp; recent dates (holders &amp; trades) below the fold. Only Pass / Crush / Like. <b style="display:inline;font-size:11.5px">No chat.</b></div></div>
+
+  <div class="v"><div class="ph"><div class="sc">
+    <div style="display:flex;align-items:center;gap:9px;padding:13px 12px 6px"><i class="ph-bold ph-caret-left" style="font-size:17px"></i><div class="av ring" style="width:44px;height:44px;font-size:18px">A</div><div class="grow"><div class="nm" style="font-size:21px">arc <i class="ph-bold ph-seal-check"></i></div><div class="t2">Matched 2 days ago · Practice</div></div></div>
+    <div class="blk" style="display:flex;justify-content:space-between;align-items:center"><div><div class="q">Since you matched</div><div class="D" style="font-size:20px;margin-top:3px">Still dating</div></div><span class="up" style="font-size:15px"><i class="ph-bold ph-trend-up"></i>8.1%</span></div>
+    <div class="tf"><span>1H</span><span class="on">1D</span><span>7D</span></div>
+    <svg class="chart" viewBox="0 0 220 50" style="height:50px"><polyline fill="none" stroke="#3DDC97" stroke-width="2" points="0,42 18,38 36,40 54,31 72,33 90,25 108,28 126,20 144,22 162,15 180,17 198,10 220,7"/><line x1="54" y1="0" x2="54" y2="50" stroke="#FF3B5C" stroke-dasharray="3 3"/></svg>
+    <div class="blk"><div class="q"><i class="ph-bold ph-flag r"></i>My red flags</div><div class="a">My top 10 admirers own 65% of me.</div></div>
+    <div class="blk"><div class="q"><i class="ph-bold ph-users-three"></i>My top admirers</div><div class="a mono">7xKX…9fQa 18.2% · 4mPq…Lw2c 9.1% · …</div></div>
+    <div style="flex:1"></div>
+    <div class="btn pri"><i class="ph-bold ph-chat-circle-dots"></i>Message arc</div>
+    <div class="btn sec" style="color:var(--down)"><i class="ph-bold ph-heart-break"></i>Break up</div>
+  </div></div><div class="cap"><b>Profile — matched</b>No swipe buttons. "Since you matched" status (Still dating / Situationship / Ghosted), match marker on the chart, Message + Break up (sell on Real, unmatch on Practice).</div></div>
+
+  <div class="v"><div class="ph"><div class="sc">
+    <div style="display:flex;align-items:center;gap:9px;padding:13px 12px 9px;border-bottom:1px solid var(--line)"><i class="ph-bold ph-caret-left" style="font-size:17px"></i><div class="av ring" style="width:34px;height:34px;font-size:14px">A</div><div class="grow"><div class="t1">arc</div><div class="t2 g">Still dating · ▲ 8.1%</div></div><i class="ph-bold ph-info m" style="font-size:17px"></i></div>
+    <div style="text-align:center;color:var(--mut);font-size:9.5px;padding:8px 0 2px">You matched on Dec 6 · Solscan ↗</div>
+    <div class="bubble me">Any red flags I should know about?</div>
+    <div class="bubble them">Honestly? My top 10 holders own 65% of me 😬 If they leave, I feel it. But nobody can mint more of me. Not financial advice.</div>
+    <div class="attr" style="justify-content:flex-start;padding:0 13px">Data by <span class="gk"></span>CoinGecko</div>
+    <div style="flex:1"></div>
+    <div style="display:flex;gap:5px;padding:0 11px 8px;flex-wrap:wrap"><span class="chip">Why are you pumping?</span><span class="chip">Who holds you?</span></div>
+    <div style="display:flex;gap:7px;padding:8px 11px 13px;border-top:1px solid var(--line);align-items:center"><div style="flex:1;background:var(--s1);border-radius:99px;padding:9px 12px;color:var(--mut)">Message arc…</div><div class="ab sm lk"><i class="ph-bold ph-paper-plane-right"></i></div></div>
+  </div></div><div class="cap"><b>Chat</b>Only reachable from a match. Token speaks first-person from live data, always admits its red flags.</div></div>
+</div>
+
+<h4>Tabs</h4>
+<div class="grid">
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="ttl">Top Picks</div><div style="padding:0 14px 8px;color:var(--mut)">Today's 6 best-looking dates · refreshes in 14h</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:0 10px">
+      <div class="blk" style="margin:0;text-align:center"><div class="av ring" style="margin:4px auto 6px">A</div><div class="t1">arc</div><div class="t2 g" style="text-align:center">✓ Verified</div></div>
+      <div class="blk" style="margin:0;text-align:center"><div class="av ring" style="margin:4px auto 6px">G</div><div class="t1">GRIFFAIN</div><div class="t2" style="text-align:center">GT 88</div></div>
+      <div class="blk" style="margin:0;text-align:center"><div class="av ring" style="margin:4px auto 6px">P</div><div class="t1">PAXG</div><div class="t2" style="text-align:center">Gold, tokenized</div></div>
+      <div class="blk" style="margin:0;text-align:center"><div class="av ring" style="margin:4px auto 6px">Z</div><div class="t1">ZEREBRO</div><div class="t2" style="text-align:center">▲ 21% · hot</div></div>
+    </div>
+    <div class="q" style="padding:14px 14px 4px"><i class="ph-bold ph-fire w"></i>Trending crushes</div>
+    <div class="row"><div class="av">C</div><div class="grow"><div class="t1">CLAUDIA</div><div class="t2">128 right swipes today</div></div><i class="ph-bold ph-caret-right m"></i></div>
+    <div style="flex:1"></div>
+    <div class="nav"><i class="ph-bold ph-cards"></i><i class="ph-bold ph-crown-simple on"></i><i class="ph-bold ph-chats-circle"></i><i class="ph-bold ph-fire"></i><i class="ph-bold ph-user-circle"></i></div>
+  </div></div><div class="cap"><b>Top Picks</b>Daily curated set (highest trust + liquidity, no red flags) + "Trending crushes" = tokens Moonmatch users liked most today.</div></div>
+
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="ttl">Matches</div>
+    <div class="q" style="padding:2px 14px 6px">New matches</div>
+    <div class="newm"><div><div class="av ring">A</div>arc</div><div><div class="av ring">Z</div>ZEREBRO</div><div><div class="av ring">P</div>PAXG</div><div><div class="av">+3</div></div></div>
+    <div class="q" style="padding:2px 14px 2px">Messages</div>
+    <div class="row"><div class="av ring">A</div><div class="grow"><div class="t1">arc</div><div class="t2">Honestly? My top 10 holders own…</div></div><span class="up"><i class="ph-bold ph-trend-up"></i>8%</span></div>
+    <div class="row"><div class="av">G</div><div class="grow"><div class="t1">GRIFFAIN</div><div class="t2 r">Situationship · down 14% since</div></div><span class="dn"><i class="ph-bold ph-trend-down"></i>14%</span></div>
+    <div class="row"><div class="av" style="opacity:.5"><i class="ph-bold ph-ghost"></i></div><div class="grow"><div class="t1">PIPMAS</div><div class="t2">Ghosted you · −41%</div></div><span class="dn">−41%</span></div>
+    <div style="flex:1"></div>
+    <div class="nav"><i class="ph-bold ph-cards"></i><i class="ph-bold ph-crown-simple"></i><i class="ph-bold ph-chats-circle on"></i><i class="ph-bold ph-fire"></i><i class="ph-bold ph-user-circle"></i></div>
+  </div></div><div class="cap"><b>Matches</b>Tinder layout: new-match bubbles on top, conversations below with relationship status since you matched. Real mode adds a P&amp;L header.</div></div>
+
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="ttl">Hall of Flames</div>
+    <div class="tabs"><span class="tab on">Practice</span><span class="tab">Real</span><span class="tab">All decks</span></div>
+    <div class="row"><span class="rank" style="color:var(--warn)">1</span><div class="av">7x</div><div class="grow"><div class="t1">7xKX…9fQa <i class="ph-bold ph-seal-check cr"></i></div><div class="t2">68% hit · 31 dates</div></div><b class="g">+142%</b></div>
+    <div class="row"><span class="rank">2</span><div class="av">4m</div><div class="grow"><div class="t1">4mPq…Lw2c</div><div class="t2">55% hit · 12 dates</div></div><b class="g">+61%</b></div>
+    <div class="row" style="background:var(--s1)"><span class="rank">9</span><div class="av ring">ME</div><div class="grow"><div class="t1">You</div><div class="t2">40% hit · 5 dates</div></div><b class="g">+1%</b></div>
+    <div style="flex:1"></div>
+    <div class="attr">Data by <span class="gk"></span>CoinGecko</div>
+    <div class="nav"><i class="ph-bold ph-cards"></i><i class="ph-bold ph-crown-simple"></i><i class="ph-bold ph-chats-circle"></i><i class="ph-bold ph-fire on"></i><i class="ph-bold ph-user-circle"></i></div>
+  </div></div><div class="cap"><b>Hall of Flames</b>Leaderboard of the best taste. Your row pinned. Seeker ✓ and SKR flair.</div></div>
+
+  <div class="v"><div class="ph"><div class="sc">
+    <div style="padding:16px 14px 8px;display:flex;gap:11px;align-items:center"><div class="av ring" style="width:56px;height:56px;font-size:18px">ME</div><div><div class="D" style="font-size:20px">8MZb…oL9</div><div class="t2"><i class="ph-bold ph-seal-check cr"></i> Seeker · SKR holder</div></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:4px 11px">
+      <div class="blk" style="margin:0;text-align:center"><div class="D" style="font-size:18px" >+1%</div><div class="t2">Taste score</div></div>
+      <div class="blk" style="margin:0;text-align:center"><div class="D" style="font-size:18px">40%</div><div class="t2">Hit rate</div></div>
+      <div class="blk" style="margin:0;text-align:center"><div class="D" style="font-size:18px">46</div><div class="t2">Likes left</div></div>
+    </div>
+    <div class="blk"><div class="q">Mode</div><div style="display:flex;gap:5px;margin-top:6px"><span class="tab on">Practice · devnet</span><span class="tab">Real · mainnet</span></div></div>
+    <div class="row"><i class="ph-bold ph-sliders-horizontal"></i><div class="grow">Filters &amp; dealbreakers</div><i class="ph-bold ph-caret-right m"></i></div>
+    <div class="row"><i class="ph-bold ph-wallet"></i><div class="grow">Spending limits</div><i class="ph-bold ph-caret-right m"></i></div>
+    <div class="row"><i class="ph-bold ph-bell"></i><div class="grow">Ghosted alerts</div><div class="sw"></div></div>
+    <div class="row"><i class="ph-bold ph-sign-out r"></i><div class="grow r">Disconnect</div></div>
+    <div style="flex:1"></div>
+    <div class="nav"><i class="ph-bold ph-cards"></i><i class="ph-bold ph-crown-simple"></i><i class="ph-bold ph-chats-circle"></i><i class="ph-bold ph-fire"></i><i class="ph-bold ph-user-circle on"></i></div>
+  </div></div><div class="cap"><b>You</b>Your dating profile: Taste Score, badges, mode switch, settings — one place.</div></div>
+</div>
