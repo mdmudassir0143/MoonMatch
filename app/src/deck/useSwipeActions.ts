@@ -144,7 +144,14 @@ async function like(
       return 'advance'
     }
     // 'recorded' or 'queued' (the pending queue will record it later).
-    celebrateMatch(card, { signature, network: 'devnet', kind, deck: body.deck, row: match })
+    celebrateMatch(card, {
+      signature,
+      network: 'devnet',
+      kind,
+      deck: body.deck,
+      row: match,
+      queued: outcome === 'queued',
+    })
     return 'advance'
   } catch (e) {
     // RPC / unexpected failure before anything was signed.

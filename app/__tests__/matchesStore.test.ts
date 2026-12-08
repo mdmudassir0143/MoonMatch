@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({ api: { matches: vi.fn() } }))
 vi.mock('../src/api', () => ({ api: m.api }))
 
-import { opensProfileInstead, useMatches } from '../src/matches/matchesStore'
+import { matchedSwipeAction, resetMatches, resolveMatchedSwipe, useMatches } from '../src/matches/matchesStore'
 
 const row = (mint: string, over: Partial<MatchRow> = {}): MatchRow => ({
   mint,
@@ -25,7 +25,7 @@ const row = (mint: string, over: Partial<MatchRow> = {}): MatchRow => ({
 describe('matchesStore', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useMatches.setState(useMatches.getInitialState(), true)
+    resetMatches()
   })
 
   it('load(network) fills byMint from /matches (earliest row per mint) and replaces the previous network', async () => {
@@ -75,15 +75,118 @@ describe('matchesStore', () => {
   })
 })
 
-describe('matched cards in the deck', () => {
-  beforeEach(() => useMatches.setState(useMatches.getInitialState(), true))
+describe('matchesStore details', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useRealTimers()
+    resetMatches()
+  })
 
-  it('a Like or Crush on an already matched token opens its profile instead of signing again', () => {
+  it('load keeps isSuper (any super row for the mint)', async () => {
+    m.api.matches.mockResolvedValueOnce({
+      matches: [row('a'), row('a', { kind: 'super', swipedAt: '2026-12-03T00:00:00Z' }), row('b')],
+    })
+    await useMatches.getState().load('devnet')
+    expect(useMatches.getState().byMint.a.isSuper).toBe(true)
+    expect(useMatches.getState().byMint.b.isSuper).toBe(false)
+  })
+
+  it('add ignores rows for a network other than the loaded one', async () => {
+    m.api.matches.mockResolvedValueOnce({ matches: [] })
+    await useMatches.getState().load('devnet')
+    useMatches.getState().add(row('x', { network: 'mainnet' }))
+    expect(useMatches.getState().isMatched('x')).toBe(false)
+    useMatches.getState().add(row('y'))
+    expect(useMatches.getState().isMatched('y')).toBe(true)
+  })
+
+  it('an unknown entry price is stored as null, not 0', () => {
+    useMatches.getState().add({ ...row('a'), entryPriceUsd: null })
+    expect(useMatches.getState().byMint.a.entryPriceUsd).toBeNull()
+  })
+
+  it('a Crush that upgrades an existing plain like marks the match super', () => {
     useMatches.getState().add(row('a'))
-    expect(opensProfileInstead('a', 'right')).toBe(true)
-    expect(opensProfileInstead('a', 'up')).toBe(true)
-    // Pass still just passes.
-    expect(opensProfileInstead('a', 'left')).toBe(false)
-    expect(opensProfileInstead('b', 'right')).toBe(false)
+    useMatches.getState().add(row('a', { kind: 'super', entryPriceUsd: 9 }))
+    expect(useMatches.getState().byMint.a).toMatchObject({ isSuper: true, entryPriceUsd: 1 })
+  })
+
+  it('ensureLoaded shares one in-flight load and is a no-op once loaded', async () => {
+    let resolve: (v: { matches: MatchRow[] }) => void = () => {}
+    m.api.matches.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const a = useMatches.getState().ensureLoaded('devnet')
+    const b = useMatches.getState().ensureLoaded('devnet')
+    resolve({ matches: [row('a')] })
+    await Promise.all([a, b])
+    expect(m.api.matches).toHaveBeenCalledTimes(1)
+    await useMatches.getState().ensureLoaded('devnet')
+    expect(m.api.matches).toHaveBeenCalledTimes(1)
+    expect(useMatches.getState().isMatched('a')).toBe(true)
+  })
+
+  it('ensureLoaded gives up after the timeout so a slow /matches never blocks a swipe', async () => {
+    vi.useFakeTimers()
+    m.api.matches.mockReturnValueOnce(new Promise(() => {}))
+    let done = false
+    const p = useMatches
+      .getState()
+      .ensureLoaded('devnet')
+      .then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await p
+    expect(done).toBe(true)
+  })
+})
+
+describe('matched cards in the deck', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useRealTimers()
+    resetMatches()
+  })
+
+  it('Pass always passes; unmatched tokens swipe normally', () => {
+    useMatches.getState().add(row('a'))
+    expect(matchedSwipeAction('a', 'left')).toBe('swipe')
+    expect(matchedSwipeAction('b', 'right')).toBe('swipe')
+    expect(matchedSwipeAction('b', 'up')).toBe('swipe')
+  })
+
+  it('Like on any matched token opens the profile instead of signing again', () => {
+    useMatches.getState().add(row('a'))
+    expect(matchedSwipeAction('a', 'right')).toBe('profile')
+    resetMatches()
+    useMatches.getState().add(row('m', { network: 'mainnet' }))
+    expect(matchedSwipeAction('m', 'right')).toBe('profile')
+  })
+
+  it('Crush on a matched Practice plain like proceeds (on-chain upgrade to super)', () => {
+    useMatches.getState().add(row('a'))
+    expect(matchedSwipeAction('a', 'up')).toBe('swipe')
+  })
+
+  it('Crush on a matched Practice super opens the profile', () => {
+    useMatches.getState().add(row('a', { kind: 'super' }))
+    expect(matchedSwipeAction('a', 'up')).toBe('profile')
+  })
+
+  it('Crush on any matched Real token opens the profile', () => {
+    useMatches.getState().add(row('m', { network: 'mainnet' }))
+    expect(matchedSwipeAction('m', 'up')).toBe('profile')
+  })
+
+  it('resolveMatchedSwipe waits for this network to load before deciding', async () => {
+    let resolve: (v: { matches: MatchRow[] }) => void = () => {}
+    m.api.matches.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const decision = resolveMatchedSwipe('a', 'right', 'devnet')
+    resolve({ matches: [row('a')] })
+    expect(await decision).toBe('profile')
+  })
+
+  it('resolveMatchedSwipe never loads for a Pass', async () => {
+    expect(await resolveMatchedSwipe('a', 'left', 'devnet')).toBe('swipe')
+    expect(m.api.matches).not.toHaveBeenCalled()
   })
 })

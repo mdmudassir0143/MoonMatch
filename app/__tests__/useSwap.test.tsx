@@ -445,6 +445,12 @@ describe('useSwap', () => {
       expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, priceUsd: 2.5 })
     })
 
+    it('a queued mainnet record shows the Match screen as syncing', async () => {
+      m.api.recordSwipe.mockRejectedValue(new m.ApiError(503, 'verification_unavailable'))
+      await buy()
+      expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, syncing: true })
+    })
+
     it('a sell from the profile never shows deck progress', async () => {
       const r = await hook()
       await act(async () => {

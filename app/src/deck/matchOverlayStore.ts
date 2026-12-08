@@ -10,6 +10,11 @@ export interface MatchInfo {
   network: 'devnet' | 'mainnet'
   /** Entry price (from the record response when available, else the card price); null when unknown. */
   priceUsd: number | null
+  /**
+   * The record was queued (Worker not reachable yet): chat would answer 403 until the queue flushes,
+   * so Message stays disabled.
+   */
+  syncing?: boolean
 }
 
 interface MatchOverlayState {
@@ -30,30 +35,46 @@ export const solscanUrl = (m: Pick<MatchInfo, 'signature' | 'network'>) =>
 
 /**
  * A swipe was recorded (or queued): remember the match and open the Match screen.
- * `row` is the Worker's match row when the record answered with one.
+ * `row` is the Worker's match row when the record answered with one; `queued` when it is still syncing.
  */
 export function celebrateMatch(
   card: TokenCard,
-  opts: { signature: string; network: 'devnet' | 'mainnet'; kind: SwipeKind; deck: DeckId; row: MatchRow | null },
+  opts: {
+    signature: string
+    network: 'devnet' | 'mainnet'
+    kind: SwipeKind
+    deck: DeckId
+    row: MatchRow | null
+    queued?: boolean
+  },
 ) {
-  const { signature, network, kind, deck, row } = opts
-  const priceUsd = row && Number.isFinite(row.entryPriceUsd) ? row.entryPriceUsd : (card.priceUsd ?? null)
+  const { signature, network, kind, deck, row, queued = false } = opts
+  const priceUsd =
+    row && typeof row.entryPriceUsd === 'number' && Number.isFinite(row.entryPriceUsd)
+      ? row.entryPriceUsd
+      : (card.priceUsd ?? null)
   useMatches.getState().add({
-    mint: card.mint,
     symbol: card.symbol,
     imageUrl: card.imageUrl,
-    network,
     deck,
-    kind,
     signature,
     swipedAt: new Date().toISOString(),
-    entryPriceUsd: priceUsd ?? 0,
-    currentPriceUsd: card.priceUsd,
+    currentPriceUsd: card.priceUsd ?? null,
     changePct: null,
     usdAmount: null,
     ...row,
+    mint: card.mint,
+    network,
+    kind,
+    entryPriceUsd: priceUsd,
   })
-  useMatchOverlay
-    .getState()
-    .show({ mint: card.mint, symbol: card.symbol, imageUrl: card.imageUrl, signature, network, priceUsd })
+  useMatchOverlay.getState().show({
+    mint: card.mint,
+    symbol: card.symbol,
+    imageUrl: card.imageUrl,
+    signature,
+    network,
+    priceUsd,
+    syncing: queued,
+  })
 }

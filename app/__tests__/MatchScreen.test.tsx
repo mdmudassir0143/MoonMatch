@@ -91,4 +91,24 @@ describe('Match screen', () => {
     await render(<MatchOverlayHost />)
     expect(screen.queryByText("It's a Match")).toBeNull()
   })
+
+  it('while the match is still syncing, Message is disabled and says so', async () => {
+    useMatchOverlay.setState({ match: { ...match, syncing: true } })
+    await render(<MatchOverlayHost />)
+    expect(screen.getByText('Syncing your match…')).toBeTruthy()
+    const btn = screen.getByLabelText('Send arc a message')
+    expect(btn.props.accessibilityState).toMatchObject({ disabled: true })
+    await fireEvent.press(btn)
+    expect(m.push).not.toHaveBeenCalled()
+    expect(useMatchOverlay.getState().match).not.toBeNull()
+    // Solscan stays usable.
+    await fireEvent.press(screen.getByText('Solscan receipt'))
+    expect(Linking.openURL).toHaveBeenCalled()
+  })
+
+  it('a recorded match has Message enabled and no syncing note', async () => {
+    await render(<MatchOverlayHost />)
+    expect(screen.queryByText('Syncing your match…')).toBeNull()
+    expect(screen.getByLabelText('Send arc a message').props.accessibilityState).toMatchObject({ disabled: false })
+  })
 })

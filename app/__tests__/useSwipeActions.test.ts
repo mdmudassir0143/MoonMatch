@@ -414,6 +414,38 @@ describe('useSwipeActions', () => {
       await swipe('right')
       expect(useMatches.getState().isMatched(card.mint)).toBe(true)
       expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, priceUsd: null })
+      // Unknown entry price is null in the store, never 0.
+      expect(useMatches.getState().byMint[card.mint].entryPriceUsd).toBeNull()
+    })
+
+    it('a recorded match enables Message; a queued one shows it as syncing', async () => {
+      await swipe('right')
+      expect(useMatchOverlay.getState().match?.syncing).toBe(false)
+      useMatches.setState(useMatches.getInitialState(), true)
+      m.api.recordSwipe.mockRejectedValue(new m.ApiError(503, 'verification_unavailable'))
+      await swipe('right')
+      expect(useMatchOverlay.getState().match?.syncing).toBe(true)
+    })
+
+    it('a Crush on a matched Practice plain like upgrades it and marks the match super', async () => {
+      useMatches.getState().add({
+        mint: card.mint,
+        symbol: 'SOL',
+        imageUrl: null,
+        network: 'devnet',
+        deck: 'fresh',
+        kind: 'like',
+        signature: 'old',
+        swipedAt: '2026-12-01T00:00:00Z',
+        entryPriceUsd: 1,
+        currentPriceUsd: null,
+        changePct: null,
+        usdAmount: null,
+      })
+      m.rpc.accounts.mockReturnValue([{ data: ['', 'base64'] }, likeAccount(0)])
+      expect(await swipe('up')).toBe('advance')
+      expect(m.sendTransactions).toHaveBeenCalledTimes(1)
+      expect(useMatches.getState().byMint[card.mint]).toMatchObject({ isSuper: true, entryPriceUsd: 1 })
     })
   })
 })

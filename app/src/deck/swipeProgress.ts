@@ -51,19 +51,28 @@ export async function trackSwipe<T>(mint: string, fn: () => Promise<T>): Promise
   }
 }
 
-export type ChecklistState = 'done' | 'active' | 'todo' | 'skipped'
+/** The Practice/Real switch is locked while a swipe commits or its transaction is in flight. */
+export const modeSwitchLocked = (committing: boolean, trackedMint: string | null) => committing || trackedMint !== null
+
+export type ChecklistState = 'checking' | 'done' | 'active' | 'todo' | 'skipped'
 export interface ChecklistItem {
   label: string
   state: ChecklistState
 }
 
-/** The 3-step checklist for the pending overlay. */
+/**
+ * The 3-step checklist for the pending overlay. Row 1 reads "Checking…" (neutral) until a real step
+ * arrives; on Practice "Practice SOL topped up" is only marked done if the faucet actually ran,
+ * otherwise it shows as skipped once the wallet prompt starts.
+ */
 export function checklist(network: Network, step: SwipeStep | null, toppedUp: boolean): ChecklistItem[] {
   const stage = step === 'awaiting_signature' ? 1 : step === 'confirming' ? 2 : 0
   const at = (i: number): ChecklistState => (stage === i ? 'active' : stage > i ? 'done' : 'todo')
-  const first: ChecklistItem =
-    network === 'devnet'
-      ? { label: copy.pending.toppedUp, state: stage === 0 ? 'active' : toppedUp ? 'done' : 'skipped' }
-      : { label: copy.pending.quoteReady, state: at(0) }
+  const label1 = network === 'devnet' ? copy.pending.toppedUp : copy.pending.quoteReady
+  let first: ChecklistItem
+  if (step === null) first = { label: copy.pending.checking, state: 'checking' }
+  else if (stage === 0) first = { label: label1, state: 'active' }
+  else if (network === 'devnet') first = { label: label1, state: toppedUp ? 'done' : 'skipped' }
+  else first = { label: label1, state: 'done' }
   return [first, { label: copy.pending.confirmInWallet, state: at(1) }, { label: copy.pending.onChain, state: at(2) }]
 }

@@ -23,6 +23,7 @@ export function MatchScreen({ match, onClose }: { match: MatchInfo; onClose: () 
   const titleStyle = useAnimatedStyle(() => ({ transform: [{ rotate: '-4deg' }, { scale: pop.value }] }))
 
   const message = () => {
+    if (match.syncing) return
     onClose()
     router.push(`/chat/${match.mint}`)
   }
@@ -45,7 +46,13 @@ export function MatchScreen({ match, onClose }: { match: MatchInfo; onClose: () 
         </View>
         <Text style={styles.line}>{copy.likedEachOther(match.symbol, formatPrice(match.priceUsd))}</Text>
         <View style={styles.actions}>
-          <Button label={copy.sendMessage(match.symbol)} icon="chat-circle-dots" onPress={message} />
+          <Button
+            label={copy.sendMessage(match.symbol)}
+            icon="chat-circle-dots"
+            onPress={message}
+            disabled={!!match.syncing}
+          />
+          {match.syncing ? <Text style={styles.syncing}>{copy.syncingMatch}</Text> : null}
           <Button label={copy.keepSwiping} variant="secondary" onPress={onClose} />
         </View>
         <View style={styles.links}>
@@ -85,6 +92,7 @@ const styles = StyleSheet.create({
   you: { marginRight: -18, zIndex: 1 },
   line: { ...typography.muted, fontSize: 15, textAlign: 'center', marginBottom: 28 },
   actions: { alignSelf: 'stretch', gap: 10 },
+  syncing: { ...typography.muted, fontSize: 13, textAlign: 'center', marginTop: -2 },
   links: { flexDirection: 'row', gap: 28, marginTop: 22 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   linkText: { fontFamily: fonts.uiSemiBold, fontSize: 14, color: colors.text },

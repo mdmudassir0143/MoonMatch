@@ -8,7 +8,7 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: async () => {},
 }))
 
-import { FiltersSheet, stepsWith } from '../src/deck/FiltersSheet'
+import { FiltersSheet, stepIndexForX, stepsWith } from '../src/deck/FiltersSheet'
 import { useStore } from '../src/state/store'
 
 describe('FiltersSheet', () => {
@@ -84,5 +84,32 @@ describe('FiltersSheet', () => {
     expect(stepsWith([0, 10, 20], 15)).toEqual([0, 10, 15, 20])
     expect(stepsWith([0, 10, 20], 10)).toEqual([0, 10, 20])
     expect(DEFAULT_DEALBREAKERS).toBeTruthy()
+  })
+
+  it('stepIndexForX maps a track x to the nearest step, clamped', () => {
+    expect(stepIndexForX(0, 280, 8)).toBe(0)
+    expect(stepIndexForX(280, 280, 8)).toBe(7)
+    expect(stepIndexForX(140, 280, 8)).toBe(4)
+    expect(stepIndexForX(-30, 280, 8)).toBe(0)
+    expect(stepIndexForX(999, 280, 8)).toBe(7)
+    expect(stepIndexForX(100, 0, 8)).toBe(0)
+  })
+
+  it('dragging measures from the track, not from the touched child (thumb)', async () => {
+    await render(<FiltersSheet visible onClose={onClose} />)
+    const track = screen.getByLabelText('Min liquidity')
+    await fireEvent(track, 'layout', { nativeEvent: { layout: { width: 280, height: 28, x: 0, y: 0 } } })
+    // Touch the track at x 280 (page x 300): last step.
+    await fireEvent(track, 'responderGrant', { nativeEvent: { locationX: 280, pageX: 300 } })
+    expect(screen.getByText('$250K')).toBeTruthy()
+    // Drag back to page x 20 + 120 = track x 120 (≈ step 3) even if the event's locationX is the thumb-relative 2.
+    await fireEvent(track, 'responderMove', { nativeEvent: { locationX: 2, pageX: 140 } })
+    expect(screen.getByText('$10K')).toBeTruthy()
+    // The rail, fill and thumb never take the touch themselves.
+    const children = track.children as unknown as { props: { pointerEvents?: string } }[]
+    expect(children).toHaveLength(3)
+    for (const child of children) {
+      expect(child.props.pointerEvents).toBe('none')
+    }
   })
 })

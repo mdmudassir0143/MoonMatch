@@ -201,7 +201,7 @@ export function useSwap() {
       else if (outcome === 'dropped') toast(MSG.notSaved, 'error')
       await refreshMe()
       if (outcome !== 'dropped' && outcome !== 'allowance_exceeded') {
-        celebrateMatch(card, { signature, network: 'mainnet', kind, deck, row: match })
+        celebrateMatch(card, { signature, network: 'mainnet', kind, deck, row: match, queued: outcome === 'queued' })
       }
       return 'advance'
     },

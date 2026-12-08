@@ -6,6 +6,7 @@ import { colors, fonts } from '../theme'
 import { checklist, useSwipeProgress, type ChecklistState } from './swipeProgress'
 
 const look: Record<ChecklistState, { icon: IconName; color: string; a11y: string }> = {
+  checking: { icon: 'circle-notch', color: colors.muted, a11y: 'checking' },
   done: { icon: 'check', color: colors.up, a11y: 'done' },
   active: { icon: 'circle-notch', color: colors.text, a11y: 'in progress' },
   todo: { icon: 'circle', color: colors.muted, a11y: 'to do' },

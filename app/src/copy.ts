@@ -69,6 +69,7 @@ export const copy = {
   // Pending swipe checklist
   pending: {
     title: (symbol: string) => `Sliding into ${symbol}'s DMs…`,
+    checking: 'Checking…',
     toppedUp: 'Practice SOL topped up',
     quoteReady: 'Quote ready',
     confirmInWallet: 'Confirm in your wallet',
@@ -79,6 +80,8 @@ export const copy = {
   sendMessage: (symbol: string) => `Send ${symbol} a message`,
   likedEachOther: (symbol: string, price: string) => `You and ${symbol} liked each other at ${price}`,
   solscanReceipt: 'Solscan receipt',
+  /** Match recorded on-chain but still queued for the backend: chat unlocks once it syncs. */
+  syncingMatch: 'Syncing your match…',
   share: 'Share',
 
   // Deck card

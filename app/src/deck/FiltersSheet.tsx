@@ -1,5 +1,5 @@
 import type { Dealbreakers } from '@moonmatch/shared'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Modal,
   Pressable,
@@ -25,6 +25,13 @@ const AGE_STEPS = [0, 1, 6, 12, 24, 72, 168]
 /** Ascending steps including `value`, so a custom value typed in Settings stays selectable. */
 export function stepsWith(steps: number[], value: number): number[] {
   return (steps.includes(value) ? [...steps] : [...steps, value]).sort((a, b) => a - b)
+}
+
+/** Nearest step index for a touch `x` px from the track's left edge (clamped to the track). */
+export function stepIndexForX(x: number, width: number, count: number): number {
+  if (width <= 0 || count <= 1) return 0
+  const ratio = Math.max(0, Math.min(1, x / width))
+  return Math.round(ratio * (count - 1))
 }
 
 const liquidityLabel = (v: number) => (v === 0 ? copy.filters.any : formatCompact(v, '$'))
@@ -145,12 +152,18 @@ function StepSlider<T>({
   last?: boolean
 }) {
   const [width, setWidth] = useState(0)
+  /** Track's left edge in page coordinates, captured at touch start (children ignore touches). */
+  const trackPageX = useRef(0)
   const index = Math.max(0, options.indexOf(value))
   const max = options.length - 1
   const select = (i: number) => onChange(options[Math.max(0, Math.min(max, i))])
-  const fromTouch = (e: GestureResponderEvent) => {
-    if (width > 0) select(Math.round((e.nativeEvent.locationX / width) * max))
+  const onGrant = (e: GestureResponderEvent) => {
+    // The rail / fill / thumb have pointerEvents="none", so locationX is relative to the track itself.
+    trackPageX.current = e.nativeEvent.pageX - e.nativeEvent.locationX
+    select(stepIndexForX(e.nativeEvent.locationX, width, options.length))
   }
+  const onMove = (e: GestureResponderEvent) =>
+    select(stepIndexForX(e.nativeEvent.pageX - trackPageX.current, width, options.length))
   const onAction = (e: AccessibilityActionEvent) => {
     if (e.nativeEvent.actionName === 'increment') select(index + 1)
     if (e.nativeEvent.actionName === 'decrement') select(index - 1)
@@ -172,13 +185,13 @@ function StepSlider<T>({
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
-        onResponderGrant={fromTouch}
-        onResponderMove={fromTouch}
+        onResponderGrant={onGrant}
+        onResponderMove={onMove}
         style={[styles.track, index === 0 && styles.trackOff]}
       >
-        <View style={styles.rail} />
-        <View style={[styles.fill, { width: `${pct}%` }]} />
-        <View style={[styles.thumb, { left: `${pct}%` }]} />
+        <View style={styles.rail} pointerEvents="none" />
+        <View style={[styles.fill, { width: `${pct}%` }]} pointerEvents="none" />
+        <View style={[styles.thumb, { left: `${pct}%` }]} pointerEvents="none" />
       </View>
     </View>
   )

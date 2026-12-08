@@ -18,7 +18,8 @@ import { SwipeDeck, type SwipeDir, type SwipeOutcome } from '../../src/deck/Swip
 import { useDeck } from '../../src/deck/useDeck'
 import { useShakeUndo } from '../../src/deck/useShakeUndo'
 import { useUndoStack } from '../../src/deck/useUndoStack'
-import { opensProfileInstead, useMatches } from '../../src/matches/matchesStore'
+import { resolveMatchedSwipe, useMatches } from '../../src/matches/matchesStore'
+import { modeSwitchLocked, useSwipeProgress } from '../../src/deck/swipeProgress'
 import { useStore } from '../../src/state/store'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 
@@ -30,6 +31,9 @@ export default function DeckScreen() {
   const me = useStore((s) => s.me)
   const matched = useMatches((s) => s.byMint)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [committing, setCommitting] = useState(false)
+  const trackedMint = useSwipeProgress((s) => s.mint)
+  const modeLocked = modeSwitchLocked(committing, trackedMint)
   const openFilters = useCallback(() => setFiltersOpen(true), [])
   const { cards, charts, status, done, loadMore, retry, removeTop, restore } = useDeck(activeDeck, dealbreakers)
   const undo = useUndoStack(`${activeDeck}:${JSON.stringify(dealbreakers)}`)
@@ -57,8 +61,9 @@ export default function DeckScreen() {
 
   const onSwipe = useCallback(
     async (card: TokenCard, dir: SwipeDir): Promise<SwipeOutcome> => {
-      if (opensProfileInstead(card.mint, dir)) {
-        // Already matched: never sign again, show where you stand instead.
+      // Already matched (waits ≤ 2 s for this network's matches): never sign a Like again, show the
+      // profile instead. A Crush on a Practice plain like still goes through (it upgrades it on-chain).
+      if ((await resolveMatchedSwipe(card.mint, dir, useStore.getState().network)) === 'profile') {
         onTap(card)
         return 'return'
       }
@@ -101,8 +106,14 @@ export default function DeckScreen() {
         onNeedMore={loadMore}
         onRewind={onShake}
         matched={matched}
-        onCommitStart={() => (inFlight.current = true)}
-        onCommitEnd={() => (inFlight.current = false)}
+        onCommitStart={() => {
+          inFlight.current = true
+          setCommitting(true)
+        }}
+        onCommitEnd={() => {
+          inFlight.current = false
+          setCommitting(false)
+        }}
       />
     )
   } else if (status === 'error') {
@@ -142,10 +153,12 @@ export default function DeckScreen() {
         <View style={styles.headerRight}>
           <Pressable
             onPress={() => requestNetwork(network === 'devnet' ? 'mainnet' : 'devnet')}
+            disabled={modeLocked}
+            accessibilityState={{ disabled: modeLocked }}
             accessibilityRole="button"
             accessibilityLabel={`Mode: ${network === 'devnet' ? copy.practice : copy.real}`}
             hitSlop={6}
-            style={styles.pill}
+            style={[styles.pill, modeLocked && styles.pillLocked]}
           >
             <View style={[styles.dot, { backgroundColor: network === 'devnet' ? colors.up : colors.warn }]} />
             <Text style={styles.pillText}>{network === 'devnet' ? copy.practice : copy.real}</Text>
@@ -204,6 +217,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.surface2,
   },
+  pillLocked: { opacity: 0.45 },
   pillText: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: colors.text },
   dot: { width: 8, height: 8, borderRadius: 4 },
   passport: { paddingHorizontal: spacing.md, paddingVertical: 12 },

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { checklist, setSwipeStep, trackSwipe, useSwipeProgress } from '../src/deck/swipeProgress'
+import { checklist, modeSwitchLocked, setSwipeStep, trackSwipe, useSwipeProgress } from '../src/deck/swipeProgress'
 
 const state = () => {
   const { mint, step, toppedUp } = useSwipeProgress.getState()
@@ -81,17 +81,23 @@ describe('checklist', () => {
   const states = (n: 'devnet' | 'mainnet', step: Parameters<typeof checklist>[1], topped = false) =>
     checklist(n, step, topped).map((i) => i.state)
 
-  it('Practice labels and the top-up step shown done when it ran, skipped when not needed', () => {
-    expect(checklist('devnet', null, false).map((i) => i.label)).toEqual([
-      'Practice SOL topped up',
-      'Confirm in your wallet',
-      'Making it official on-chain',
-    ])
-    expect(states('devnet', null)).toEqual(['active', 'todo', 'todo'])
-    expect(states('devnet', 'topping_up', true)).toEqual(['active', 'todo', 'todo'])
+  it('row 1 reads Checking… (neutral) until a real step arrives', () => {
+    for (const n of ['devnet', 'mainnet'] as const) {
+      expect(checklist(n, null, false)).toEqual([
+        { label: 'Checking…', state: 'checking' },
+        { label: 'Confirm in your wallet', state: 'todo' },
+        { label: 'Making it official on-chain', state: 'todo' },
+      ])
+    }
+  })
+
+  it('Practice: topped up is done only if the faucet ran, otherwise skipped once the wallet prompt starts', () => {
+    expect(checklist('devnet', 'topping_up', true)[0]).toEqual({ label: 'Practice SOL topped up', state: 'active' })
     expect(states('devnet', 'awaiting_signature', true)).toEqual(['done', 'active', 'todo'])
     expect(states('devnet', 'awaiting_signature', false)).toEqual(['skipped', 'active', 'todo'])
     expect(states('devnet', 'confirming', false)).toEqual(['skipped', 'done', 'active'])
+    expect(states('devnet', 'confirming', true)).toEqual(['done', 'done', 'active'])
+    expect(checklist('devnet', 'confirming', false)[0].label).toBe('Practice SOL topped up')
   })
 
   it('Real starts with Quote ready', () => {
@@ -99,5 +105,13 @@ describe('checklist', () => {
     expect(states('mainnet', 'quote')).toEqual(['active', 'todo', 'todo'])
     expect(states('mainnet', 'awaiting_signature')).toEqual(['done', 'active', 'todo'])
     expect(states('mainnet', 'confirming')).toEqual(['done', 'done', 'active'])
+  })
+})
+
+describe('mode switch lock', () => {
+  it('is locked while a swipe commits or a transaction is tracked', () => {
+    expect(modeSwitchLocked(false, null)).toBe(false)
+    expect(modeSwitchLocked(true, null)).toBe(true)
+    expect(modeSwitchLocked(false, 'M1')).toBe(true)
   })
 })
