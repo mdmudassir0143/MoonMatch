@@ -198,6 +198,18 @@ describe('useSwap', () => {
     expect(useMatchOverlay.getState().match).toBeNull()
   })
 
+  it('a 429 on record toasts and shows no overlay', async () => {
+    m.api.recordSwipe.mockRejectedValue(new m.ApiError(429, 'allowance_exceeded'))
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('advance')
+    expect(m.toast).toHaveBeenCalledWith("You're out of right swipes today 💔", 'error')
+    expect(useMatchOverlay.getState().match).toBeNull()
+  })
+
   it('displays at most 6 decimals', async () => {
     m.api.swapBuild.mockResolvedValue(build(5, { outAmount: '1234567891', priceImpactPct: 1.23456 }))
     const r = await hook()

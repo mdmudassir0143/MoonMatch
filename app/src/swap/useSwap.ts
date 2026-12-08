@@ -184,7 +184,7 @@ export function useSwap() {
       if (outcome === 'allowance_exceeded') toast(MSG.outOfSwipes, 'error')
       else if (outcome === 'dropped') toast(MSG.notSaved, 'error')
       await refreshMe()
-      if (outcome !== 'dropped') {
+      if (outcome !== 'dropped' && outcome !== 'allowance_exceeded') {
         useMatchOverlay.getState().show({ symbol: card.symbol, imageUrl: card.imageUrl, signature, network: 'mainnet' })
       }
       return 'advance'
