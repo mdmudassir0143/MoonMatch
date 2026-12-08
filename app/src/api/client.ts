@@ -1,0 +1,179 @@
+import type {
+  ChatMessage,
+  Dealbreakers,
+  DeckId,
+  DeckPage,
+  LeaderRow,
+  MatchRow,
+  Me,
+  Network,
+  SpendSettings,
+  SwipeKind,
+  TokenCard,
+} from '@moonmatch/shared'
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+  ) {
+    super(`${status} ${code}`)
+    this.name = 'ApiError'
+  }
+}
+
+export type OhlcvTimeframe = string
+export interface ChartPoint { t: number; c: number }
+export interface Holder { address: string; pct: number | null; label: string | null }
+export interface Trade { t: string; side: string; usd: number | null; wallet: string }
+export interface SmartMoney {
+  verdict: 'in' | 'split' | 'exited' | 'unknown'
+  provenIn: number
+  provenTotal: number
+  label: string
+}
+export interface SwapBuild {
+  swapTransaction: string
+  outAmount: string
+  priceImpactPct: number
+  lastValidBlockHeight: number
+  usd: number
+}
+export type FaucetResult = { sent: true; signature: string } | { sent: false; reason: string }
+export interface WalletPnlRow {
+  mint: string
+  symbol: string
+  valueUsd: number | null
+  unrealizedPnlUsd: number | null
+  realizedPnlUsd: number | null
+}
+export interface SwipeBody {
+  signature: string
+  network: Network
+  mint: string
+  deck: DeckId
+  kind: SwipeKind
+  side?: 'buy' | 'sell'
+}
+
+export interface ApiOptions {
+  /** JSON requests (defaults to global fetch). */
+  fetch?: typeof fetch
+  /** Streaming chat request (defaults to `expo/fetch`, which supports response streaming). */
+  streamFetch?: typeof fetch
+}
+
+function b64url(s: string): string {
+  const bytes = new TextEncoder().encode(s)
+  let bin = ''
+  bytes.forEach((b) => (bin += String.fromCharCode(b)))
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+  return new ApiError(res.status, typeof body?.error === 'string' ? body.error : 'unknown')
+}
+
+export function createApi(baseUrl: string, getJwt: () => string | null, opts: ApiOptions = {}) {
+  const doFetch = (...a: Parameters<typeof fetch>) => (opts.fetch ?? fetch)(...a)
+
+  function headers(json: boolean): Record<string, string> {
+    const h: Record<string, string> = {}
+    if (json) h['content-type'] = 'application/json'
+    const jwt = getJwt()
+    if (jwt) h.authorization = `Bearer ${jwt}`
+    return h
+  }
+
+  async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await doFetch(`${baseUrl}${path}`, {
+      method,
+      headers: headers(body !== undefined),
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    if (!res.ok) throw await toError(res)
+    return (await res.json()) as T
+  }
+
+  const q = (params: Record<string, string | undefined>) => {
+    const e = Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][]
+    return e.length ? `?${new URLSearchParams(e).toString()}` : ''
+  }
+  const m = (mint: string) => encodeURIComponent(mint)
+
+  async function* chat(mint: string, messages: ChatMessage[]): AsyncGenerator<string> {
+    let streamFetch = opts.streamFetch
+    if (!streamFetch) streamFetch = (await import('expo/fetch')).fetch as unknown as typeof fetch
+    const res = await streamFetch(`${baseUrl}/token/${m(mint)}/chat`, {
+      method: 'POST',
+      headers: { ...headers(true), accept: 'text/event-stream' },
+      body: JSON.stringify({ messages }),
+    })
+    if (!res.ok) throw await toError(res)
+    if (!res.body) throw new ApiError(res.status, 'no_stream')
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (value) buf += decoder.decode(value, { stream: true })
+        let idx: number
+        while ((idx = buf.indexOf('\n\n')) >= 0) {
+          const event = buf.slice(0, idx)
+          buf = buf.slice(idx + 2)
+          for (const line of event.split('\n')) {
+            if (!line.startsWith('data:')) continue
+            const data = line.slice(5).trim()
+            if (data === '[DONE]') return
+            let parsed: { text?: string; error?: string }
+            try {
+              parsed = JSON.parse(data)
+            } catch {
+              continue
+            }
+            if (parsed.error) throw new ApiError(200, parsed.error)
+            if (parsed.text) yield parsed.text
+          }
+        }
+        if (done) return
+      }
+    } finally {
+      reader.cancel().catch(() => {})
+    }
+  }
+
+  return {
+    nonce: () => req<{ nonce: string }>('GET', '/auth/nonce'),
+    verify: (body: { address: string; signedMessage: string; signature: string }) =>
+      req<{ token: string; wallet: string }>('POST', '/auth/verify', body),
+    me: () => req<Me>('GET', '/me'),
+    deck: (deck: DeckId, cursor?: string | null, filters?: Dealbreakers) =>
+      req<DeckPage>(
+        'GET',
+        `/deck${q({ deck, cursor: cursor || undefined, filters: filters ? b64url(JSON.stringify(filters)) : undefined })}`,
+      ),
+    token: (mint: string) => req<TokenCard>('GET', `/token/${m(mint)}`),
+    chart: (mint: string, pool: string, tf: OhlcvTimeframe) =>
+      req<{ points: ChartPoint[] }>('GET', `/token/${m(mint)}/chart${q({ pool, tf })}`),
+    holders: (mint: string) => req<{ holders: Holder[] }>('GET', `/token/${m(mint)}/holders`),
+    trades: (mint: string) => req<{ trades: Trade[] }>('GET', `/token/${m(mint)}/trades`),
+    smartMoney: (mint: string) => req<SmartMoney>('GET', `/token/${m(mint)}/smart-money`),
+    chat,
+    faucet: () => req<FaucetResult>('POST', '/faucet'),
+    swapBuild: (body: { mint: string; side: 'buy'; usd: number } | { mint: string; side: 'sell'; percent: number }) =>
+      req<SwapBuild>('POST', '/swap/build', body),
+    tradable: (mint: string) => req<{ tradable: boolean }>('GET', `/swap/tradable/${m(mint)}`),
+    recordSwipe: (body: SwipeBody) => req<{ recorded: boolean; match: MatchRow }>('POST', '/swipes', body),
+    matches: (network: Network) => req<{ matches: MatchRow[] }>('GET', `/matches${q({ network })}`),
+    walletPnl: () => req<WalletPnlRow[]>('GET', '/matches/wallet-pnl'),
+    leaderboard: (network: Network, deck?: DeckId) =>
+      req<{ rows: LeaderRow[] }>('GET', `/leaderboard${q({ network, deck })}`),
+    registerPush: (token: string) => req<{ ok: boolean }>('POST', '/push/register', { token }),
+    putSettings: (body: { spend?: SpendSettings; alertsEnabled?: boolean }) =>
+      req<{ ok: boolean }>('PUT', '/settings', body),
+  }
+}
+
+export type Api = ReturnType<typeof createApi>
