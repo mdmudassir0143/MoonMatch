@@ -51,6 +51,8 @@ const StackCard = memo(function StackCard({ card, chart, position, progress, com
   const { width, height } = useWindowDimensions()
   const tx = useSharedValue(0)
   const ty = useSharedValue(0)
+  // Set the moment a swipe commits (before the fling) so exactly one onSwipe fires per card per commit.
+  const committed = useSharedValue(false)
   const active = position === 0
 
   const finish = useCallback(
@@ -60,13 +62,16 @@ const StackCard = memo(function StackCard({ card, chart, position, progress, com
         tx.value = withSpring(0, { damping: 14, stiffness: 160 })
         ty.value = withSpring(0, { damping: 14, stiffness: 160 })
         progress.value = withSpring(0)
+        committed.value = false
       }
     },
-    [card, commit, tx, ty, progress],
+    [card, commit, tx, ty, progress, committed],
   )
 
   const flingTo = (dir: SwipeDir) => {
     'worklet'
+    if (committed.value) return
+    committed.value = true
     const dur = { duration: 220 }
     if (dir === 'up') {
       ty.value = withTiming(-height, dur, (done) => {
@@ -89,15 +94,21 @@ const StackCard = memo(function StackCard({ card, chart, position, progress, com
     activeOffsetY: [-12, 12],
     onUpdate: (e) => {
       'worklet'
+      if (committed.value) return
       tx.value = e.translationX
       ty.value = e.translationY
       progress.value = Math.min(1, Math.hypot(e.translationX, e.translationY) / THRESH)
     },
     onDeactivate: (e) => {
       'worklet'
+      if (committed.value) return
       const dx = e.translationX
       const dy = e.translationY
-      if (dy < -THRESH && Math.abs(dy) >= Math.abs(dx)) flingTo('up')
+      if (e.canceled) {
+        tx.value = withSpring(0)
+        ty.value = withSpring(0)
+        progress.value = withSpring(0)
+      } else if (dy < -THRESH && Math.abs(dy) >= Math.abs(dx)) flingTo('up')
       else if (Math.abs(dx) > THRESH) flingTo(dx > 0 ? 'right' : 'left')
       else {
         tx.value = withSpring(0)

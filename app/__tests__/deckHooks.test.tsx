@@ -36,6 +36,17 @@ describe('useUndoStack', () => {
   })
 })
 
+describe('useUndoStack reset', () => {
+  it('clears when the reset key (deck/filters) changes', async () => {
+    const { result, rerender } = await renderHook(({ k }: { k: string }) => useUndoStack(k), {
+      initialProps: { k: 'fresh' },
+    })
+    await act(async () => result.current.pushLeft(card('a')))
+    await rerender({ k: 'ai' })
+    expect(result.current.popLeft()).toBeNull()
+  })
+})
+
 describe('useShakeUndo', () => {
   let t = 10_000
   const now = () => t
@@ -62,5 +73,11 @@ describe('useShakeUndo', () => {
     const { unmount } = await renderHook(() => (useShakeUndo(() => {}), 1))
     await unmount()
     expect(h.removed).toBe(1)
+  })
+
+  it('does not listen while disabled', async () => {
+    const onUndo = vi.fn()
+    await renderHook(() => (useShakeUndo(onUndo, { now, enabled: false }), 1))
+    expect(h.listener).toBeNull()
   })
 })

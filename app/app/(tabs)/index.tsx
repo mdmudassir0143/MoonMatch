@@ -1,7 +1,7 @@
 import type { TokenCard } from '@moonmatch/shared'
 import * as Haptics from 'expo-haptics'
-import { router } from 'expo-router'
-import { useCallback, useEffect, type ReactNode } from 'react'
+import { router, useIsFocused } from 'expo-router'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { NetworkToggle } from '../../src/components/NetworkToggle'
@@ -20,7 +20,9 @@ export default function DeckScreen() {
   const setDeck = useStore((s) => s.setDeck)
   const dealbreakers = useStore((s) => s.dealbreakers)
   const { cards, charts, status, done, loadMore, retry, removeTop, restore } = useDeck(activeDeck, dealbreakers)
-  const undo = useUndoStack()
+  const undo = useUndoStack(`${activeDeck}:${JSON.stringify(dealbreakers)}`)
+  const focused = useIsFocused()
+  const inFlight = useRef(false)
 
   useEffect(() => {
     if (status === 'error') toast("Couldn't load tokens. Check your connection.", 'error')
@@ -28,24 +30,30 @@ export default function DeckScreen() {
 
   const onSwipe = useCallback(
     async (card: TokenCard, dir: SwipeDir): Promise<SwipeOutcome> => {
-      const outcome = dir === 'left' ? 'advance' : await handleLikeSwipe(card, dir)
-      if (outcome === 'advance') {
-        if (dir === 'left') undo.pushLeft(card)
-        removeTop(card.mint)
+      inFlight.current = true
+      try {
+        const outcome = dir === 'left' ? 'advance' : await handleLikeSwipe(card, dir)
+        if (outcome === 'advance') {
+          if (dir === 'left') undo.pushLeft(card)
+          removeTop(card.mint)
+        }
+        return outcome
+      } finally {
+        inFlight.current = false
       }
-      return outcome
     },
     [undo, removeTop],
   )
 
   const onShake = useCallback(() => {
+    if (inFlight.current) return
     const card = undo.popLeft()
     if (!card) return
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
     restore(card)
     toast(`Brought back $${card.symbol}`, 'info')
   }, [undo, restore])
-  useShakeUndo(onShake)
+  useShakeUndo(onShake, { enabled: focused })
 
   const onTap = useCallback((card: TokenCard) => router.push(`/token/${card.mint}` as never), [])
 
@@ -64,6 +72,16 @@ export default function DeckScreen() {
       <Centered>
         <Text style={styles.emoji}>🌑</Text>
         <Text style={styles.title}>No more tokens match your dealbreakers</Text>
+        <ActionButton label="Open filters" onPress={() => router.push('/filters' as never)} />
+      </Centered>
+    )
+  } else if (status === 'ready') {
+    // Empty but the server still has pages: don't spin forever, let the user continue or adjust filters.
+    body = (
+      <Centered>
+        <Text style={styles.emoji}>🔭</Text>
+        <Text style={styles.title}>Nothing new here yet</Text>
+        <ActionButton label="Load more" onPress={loadMore} />
         <ActionButton label="Open filters" onPress={() => router.push('/filters' as never)} />
       </Centered>
     )

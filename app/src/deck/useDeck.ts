@@ -5,7 +5,7 @@ import { mergeCards } from './mergeCards'
 
 export type DeckStatus = 'loading' | 'ready' | 'error'
 const PREFETCH = 3
-const MAX_EMPTY_PAGES = 3
+const MAX_EMPTY_PAGES = 5
 
 export function useDeck(deck: DeckId, dealbreakers: Dealbreakers) {
   const [cards, setCards] = useState<TokenCard[]>([])
