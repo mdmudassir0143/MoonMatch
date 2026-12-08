@@ -3,6 +3,7 @@ import {
   compileTransaction,
   createTransactionMessage,
   getBase58Decoder,
+  getTransactionDecoder,
   getTransactionEncoder,
   pipe,
   setTransactionMessageFeePayer,
@@ -12,6 +13,7 @@ import {
 } from '@solana/kit'
 import type { Network } from '@moonmatch/shared'
 import type { SeekerClient } from '../wallet/sign'
+import { withWallet } from '../wallet/sign'
 import { connectionFor } from './rpc'
 
 /**
@@ -34,5 +36,20 @@ export async function sendOnNetwork(
   )
   const payload = new Uint8Array(getTransactionEncoder().encode(tx))
   const [signature] = await client.signAndSendTransactions([payload])
+  return getBase58Decoder().decode(signature)
+}
+
+/**
+ * Signs and sends a transaction built elsewhere (the Worker's Jupiter swap). The bytes are validated as a
+ * transaction but passed to the wallet untouched: Jupiter already set the fee payer and blockhash.
+ * Signing is on `network`'s chain explicitly via `withWallet`.
+ */
+export async function sendPrebuiltOnNetwork(
+  wallet: Parameters<typeof withWallet>[0],
+  network: Network,
+  txBytes: Uint8Array,
+): Promise<string> {
+  getTransactionDecoder().decode(txBytes) // throws if malformed
+  const [signature] = await withWallet(wallet, network, (client) => client.signAndSendTransactions([txBytes]))
   return getBase58Decoder().decode(signature)
 }

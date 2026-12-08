@@ -14,6 +14,7 @@ export interface PendingSwipe {
   mint: string
   deck: DeckId
   kind: SwipeKind
+  side?: 'buy' | 'sell'
   createdAt: number
   /** Session wallet that signed; entries are only sent while that wallet is signed in. */
   wallet?: string

@@ -8,6 +8,7 @@ vi.mock('expo-image', async () => {
   const { View } = await import('react-native')
   return { Image: View }
 })
+vi.mock('../src/swap/caches', () => ({ useNotTradable: () => false }))
 vi.mock('expo-linear-gradient', async () => {
   const { View } = await import('react-native')
   return { LinearGradient: View }

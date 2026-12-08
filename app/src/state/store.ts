@@ -13,6 +13,8 @@ export interface StoreState {
   dealbreakers: Dealbreakers
   activeDeck: DeckId
   presetUsd: number
+  /** User has seen the one-time "Real mode spends real SOL" warning. */
+  realAcknowledged: boolean
   me: Me | null
   /** True once persisted state has loaded (or failed to); not persisted. */
   hydrated: boolean
@@ -20,6 +22,7 @@ export interface StoreState {
   setDealbreakers: (d: Dealbreakers) => void
   setDeck: (d: DeckId) => void
   setPresetUsd: (n: number) => void
+  acknowledgeReal: () => void
   setMe: (me: Me | null) => void
   setSession: (jwt: string, wallet: string) => void
   logout: () => void
@@ -63,12 +66,14 @@ export const useStore = create<StoreState>()(
       dealbreakers: DEFAULT_DEALBREAKERS,
       activeDeck: 'fresh',
       presetUsd: 1,
+      realAcknowledged: false,
       me: null,
       hydrated: false,
       setNetwork: (network) => set({ network }),
       setDealbreakers: (dealbreakers) => set({ dealbreakers }),
       setDeck: (activeDeck) => set({ activeDeck }),
       setPresetUsd: (presetUsd) => set({ presetUsd }),
+      acknowledgeReal: () => set({ realAcknowledged: true }),
       setMe: (me) => set({ me }),
       setSession: (jwt, wallet) => set({ jwt, wallet }),
       logout: () => set({ jwt: null, wallet: null, me: null }),
@@ -87,6 +92,7 @@ export const useStore = create<StoreState>()(
         dealbreakers: s.dealbreakers,
         activeDeck: s.activeDeck,
         presetUsd: s.presetUsd,
+        realAcknowledged: s.realAcknowledged,
       }),
     },
   ),

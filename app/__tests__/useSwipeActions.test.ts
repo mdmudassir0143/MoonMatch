@@ -69,7 +69,7 @@ vi.mock('../src/solana/rpc', () => ({
   }),
 }))
 vi.mock('../src/solana/sleep', () => ({ sleep: async () => {} }))
-vi.mock('../src/swap/mainnetBuy', () => ({ mainnetBuy: m.mainnetBuy }))
+vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: m.mainnetBuy, sell: vi.fn() }) }))
 vi.mock('../src/deck/pendingSwipes', async (orig) => ({
   ...(await orig<typeof import('../src/deck/pendingSwipes')>()),
   enqueuePendingSwipe: m.enqueue,

@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
+import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
 import { ToastHost } from '../src/components/Toast'
 import { useStore } from '../src/state/store'
 import { colors } from '../src/theme'
@@ -21,6 +22,7 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="settings" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="onboarding" />
@@ -34,6 +36,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AppProviders>
         <RootNavigator />
+        <ConfirmSheetHost />
         <ToastHost />
         <StatusBar style="light" />
       </AppProviders>

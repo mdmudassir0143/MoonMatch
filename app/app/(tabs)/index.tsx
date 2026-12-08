@@ -105,7 +105,12 @@ export default function DeckScreen() {
     <SafeAreaView style={styles.root} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.brand}>moonmatch</Text>
-        <NetworkToggle />
+        <View style={styles.headerRight}>
+          <NetworkToggle />
+          <Pressable onPress={() => router.push('/settings' as never)} hitSlop={8} accessibilityLabel="Settings">
+            <Text style={styles.gear}>⚙️</Text>
+          </Pressable>
+        </View>
       </View>
       <View style={styles.passport}>
         <PassportTabs value={activeDeck} onChange={setDeck} />
@@ -150,6 +155,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
   },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  gear: { fontSize: 22 },
   brand: { color: colors.text, fontSize: fontSizes.lg, fontWeight: '900', letterSpacing: 1 },
   passport: { paddingHorizontal: spacing.md, paddingVertical: spacing.md },
   body: { flex: 1 },

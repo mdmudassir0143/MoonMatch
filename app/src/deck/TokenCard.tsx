@@ -5,6 +5,7 @@ import { memo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import type { ChartPoint } from '../api/client'
 import { Attribution } from '../components/Attribution'
+import { useNotTradable } from '../swap/caches'
 import { colors, deckAccent, deckGradients, fontSizes, radii, spacing } from '../theme'
 import { FlagChip } from './FlagChip'
 import { formatCompact, formatPct, formatPrice, relativeAge } from './format'
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export const TokenCard = memo(function TokenCard({ card, chart }: Props) {
+  const notTradable = useNotTradable(card.mint)
   const age = relativeAge(card.poolCreatedAt)
   const change = card.change24hPct
   const changeColor = change === null ? colors.textDim : change >= 0 ? colors.green : colors.red
@@ -47,6 +49,12 @@ export const TokenCard = memo(function TokenCard({ card, chart }: Props) {
         <Text style={styles.price}>{formatPrice(card.priceUsd)}</Text>
         <Text style={[styles.change, { color: changeColor }]}>{formatPct(change)}</Text>
       </View>
+
+      {notTradable ? (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>Not tradable yet</Text>
+        </View>
+      ) : null}
 
       <Sparkline points={chart} />
 
@@ -92,6 +100,16 @@ const styles = StyleSheet.create({
   change: { fontSize: fontSizes.lg, fontWeight: '800' },
   stats: { color: colors.text, fontSize: fontSizes.sm, fontWeight: '600' },
   rwa: { color: '#FFC857', fontSize: fontSizes.sm, fontWeight: '700' },
+  badge: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.surfaceAlt,
+    borderColor: colors.red,
+    borderWidth: 1,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+  },
+  badgeText: { color: colors.red, fontSize: fontSizes.xs, fontWeight: '800' },
   flags: { gap: spacing.sm },
   footer: { marginTop: 'auto', alignItems: 'center' },
 })

@@ -6,12 +6,14 @@ import { api, ApiError } from '../api'
 import { toast } from '../components/Toast'
 import { buildLikeTx, fetchLikeState } from '../solana/likeTx'
 import { connectionFor, type Connection } from '../solana/rpc'
+import { waitForConfirmation } from '../solana/confirmTx'
 import { sendOnNetwork } from '../solana/sendTx'
 import { sleep } from '../solana/sleep'
 import { useStore } from '../state/store'
-import { mainnetBuy } from '../swap/mainnetBuy'
+import { useSwap } from '../swap/useSwap'
 import { useMatchOverlay } from './matchOverlayStore'
-import { enqueuePendingSwipe, isAlreadyRecorded, isTransient, refreshMe, RETRY_DELAYS_MS } from './pendingSwipes'
+import { refreshMe } from './pendingSwipes'
+import { recordSwipeResilient } from './recordSwipe'
 import { WalletRejectedError, withWallet } from '../wallet/sign'
 
 const LAMPORTS_PER_SOL = 1_000_000_000
@@ -38,33 +40,18 @@ async function waitForBalanceIncrease(rpc: Connection, owner: ReturnType<typeof 
   return last
 }
 
-/** The Worker needs a confirmed tx with a blockTime. 'timeout' is not fatal: the record retries/queues. */
-async function waitForConfirmation(rpc: Connection, signature: string): Promise<'confirmed' | 'failed' | 'timeout'> {
-  for (let i = 0; i < 15; i++) {
-    try {
-      const { value } = await rpc.getSignatureStatuses([signature as never]).send()
-      const s = value[0]
-      if (s?.err) return 'failed'
-      if (s && (s.confirmationStatus === 'confirmed' || s.confirmationStatus === 'finalized')) return 'confirmed'
-    } catch {
-      // keep polling
-    }
-    await sleep(1000)
-  }
-  return 'timeout'
-}
-
 const ALREADY_MATCHED = /already in use|custom program error: 0x0\b/i
 
 export function useSwipeActions() {
   const wallet = useSeekerWallet()
+  const swap = useSwap()
 
   const onSwipe = useCallback(
     async (card: TokenCard, dir: 'left' | 'right' | 'up'): Promise<'advance' | 'return'> => {
       if (dir === 'left') return 'advance'
       const kind: SwipeKind = dir === 'up' ? 'super' : 'like'
       const { network, activeDeck } = useStore.getState()
-      if (network === 'mainnet') return mainnetBuy(card, kind)
+      if (network === 'mainnet') return swap.buy(card, kind)
 
       // 1. allowance
       let me = useStore.getState().me
@@ -154,24 +141,11 @@ export function useSwipeActions() {
           return 'return'
         }
         const body = { signature, network: 'devnet' as const, mint: card.mint, deck: card.deck ?? activeDeck, kind }
-        for (let attempt = 0; ; attempt++) {
-          try {
-            await api.recordSwipe(body)
-            break
-          } catch (e) {
-            if (isAlreadyRecorded(e)) break
-            if (e instanceof ApiError && e.status === 429) {
-              toast(MSG.outOfSwipes, 'error')
-              await refreshMe()
-              return 'advance'
-            }
-            if (!isTransient(e)) break
-            if (attempt >= RETRY_DELAYS_MS.length) {
-              await enqueuePendingSwipe({ ...body, createdAt: Date.now(), wallet: account })
-              break
-            }
-            await sleep(RETRY_DELAYS_MS[attempt])
-          }
+        const outcome = await recordSwipeResilient(body, account)
+        if (outcome === 'allowance_exceeded') {
+          toast(MSG.outOfSwipes, 'error')
+          await refreshMe()
+          return 'advance'
         }
         await refreshMe()
         useMatchOverlay.getState().show({ symbol: card.symbol, imageUrl: card.imageUrl, signature, network: 'devnet' })
@@ -186,7 +160,7 @@ export function useSwipeActions() {
         return 'return'
       }
     },
-    [wallet],
+    [wallet, swap],
   )
 
   return { onSwipe }

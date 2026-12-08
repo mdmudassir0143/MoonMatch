@@ -1,0 +1,350 @@
+import type { Me, TokenCard } from '@moonmatch/shared'
+import { act, renderHook } from '@testing-library/react-native'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const m = vi.hoisted(() => {
+  class ApiError extends Error {
+    constructor(
+      public status: number,
+      public code: string,
+      public detail?: string,
+    ) {
+      super(`${status} ${code}`)
+    }
+  }
+  class WalletRejectedError extends Error {}
+  class WalletUnavailableError extends Error {}
+  return {
+    ApiError,
+    WalletRejectedError,
+    WalletUnavailableError,
+    api: { swapBuild: vi.fn(), tradable: vi.fn(), recordSwipe: vi.fn(), me: vi.fn() },
+    toast: vi.fn(),
+    send: vi.fn(),
+    confirm: vi.fn(),
+    statuses: vi.fn(),
+    mintInfo: vi.fn(),
+    enqueue: vi.fn(),
+  }
+})
+
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
+  deleteItemAsync: async () => {},
+}))
+vi.mock('../src/api', () => ({ api: m.api, ApiError: m.ApiError }))
+vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
+vi.mock('../src/wallet/sign', () => ({ WalletRejectedError: m.WalletRejectedError }))
+vi.mock('../components/seeker-wallet-provider', () => ({
+  useSeekerWallet: () => ({ account: { address: '11111111111111111111111111111112' }, identity: {} }),
+}))
+vi.mock('../src/solana/sendTx', () => ({ sendPrebuiltOnNetwork: m.send }))
+vi.mock('../src/solana/rpc', () => ({
+  connectionFor: () => ({
+    getSignatureStatuses: () => ({ send: async () => ({ value: m.statuses() }) }),
+    getAccountInfo: () => ({ send: async () => m.mintInfo() }),
+  }),
+}))
+vi.mock('../src/solana/sleep', () => ({ sleep: async () => {} }))
+vi.mock('../src/swap/confirmStore', () => ({ requestConfirm: m.confirm }))
+vi.mock('../src/deck/pendingSwipes', async (orig) => ({
+  ...(await orig<typeof import('../src/deck/pendingSwipes')>()),
+  enqueuePendingSwipe: m.enqueue,
+}))
+
+import { useMatchOverlay } from '../src/deck/matchOverlayStore'
+import { useStore } from '../src/state/store'
+import { useSwap } from '../src/swap/useSwap'
+import { __resetSwapCaches } from '../src/swap/caches'
+
+const card = {
+  mint: 'So11111111111111111111111111111111111111112',
+  symbol: 'WIF',
+  imageUrl: null,
+  deck: 'fresh',
+} as TokenCard
+const me = {
+  dailyAllowance: 50,
+  rightSwipesUsedToday: 0,
+  spend: { presetsUsd: [1, 5, 10], superMultiplier: 3, dailyCapUsd: 100, slippageBps: 500 },
+} as Me
+const build = (usd = 1, extra = {}) => ({
+  swapTransaction: 'AQID',
+  outAmount: '1234567',
+  priceImpactPct: 0.4,
+  lastValidBlockHeight: 10,
+  usd,
+  ...extra,
+})
+
+async function hook() {
+  const { result } = await renderHook(() => useSwap())
+  return result
+}
+
+describe('useSwap', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    __resetSwapCaches()
+    useMatchOverlay.getState().hide()
+    useStore.setState({ ...useStore.getInitialState(), me, network: 'mainnet', presetUsd: 5, wallet: '1111' }, true)
+    m.api.tradable.mockResolvedValue({ tradable: true })
+    m.api.swapBuild.mockResolvedValue(build(5))
+    m.api.recordSwipe.mockResolvedValue({ recorded: true })
+    m.api.me.mockResolvedValue(me)
+    m.confirm.mockResolvedValue(true)
+    m.send.mockResolvedValue('SIG1')
+    m.statuses.mockReturnValue([{ confirmationStatus: 'confirmed', err: null }])
+    m.mintInfo.mockResolvedValue({ value: { data: { parsed: { info: { decimals: 6 } } } } })
+  })
+
+  it.each([
+    ['over_per_buy', 400, 'Over your $50 per-buy limit'],
+    ['over_daily_cap', 400, 'Daily limit reached, change it in Settings'],
+    ['no_route', 422, 'Not tradable yet'],
+  ])('maps %s to its toast and returns', async (code, status, text) => {
+    m.api.swapBuild.mockRejectedValue(new m.ApiError(status, code))
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('return')
+    expect(m.toast).toHaveBeenCalledWith(text, 'error')
+    expect(m.confirm).not.toHaveBeenCalled()
+    expect(m.send).not.toHaveBeenCalled()
+  })
+
+  it('uses preset x superMultiplier for the amount', async () => {
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'super')
+    })
+    expect(m.api.swapBuild).toHaveBeenCalledWith({
+      mint: 'So11111111111111111111111111111111111111112',
+      side: 'buy',
+      usd: 15,
+    })
+  })
+
+  it('not tradable returns with a toast and builds nothing; result is cached per mint', async () => {
+    m.api.tradable.mockResolvedValue({ tradable: false })
+    const r = await hook()
+    await act(async () => {
+      expect(await r.current.buy(card, 'like')).toBe('return')
+      expect(await r.current.buy(card, 'like')).toBe('return')
+    })
+    expect(m.toast).toHaveBeenCalledWith('Not tradable yet', 'info')
+    expect(m.api.swapBuild).not.toHaveBeenCalled()
+    expect(m.api.tradable).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelling the confirm sheet returns without signing', async () => {
+    m.confirm.mockResolvedValue(false)
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('return')
+    expect(m.send).not.toHaveBeenCalled()
+    expect(m.api.recordSwipe).not.toHaveBeenCalled()
+  })
+
+  it('confirm sheet gets UI-unit outAmount from mint decimals', async () => {
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'like')
+    })
+    expect(m.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        side: 'buy',
+        quote: expect.objectContaining({ usd: 5, outAmount: '1.234567', symbol: 'WIF', slippageBps: 500 }),
+      }),
+    )
+  })
+
+  it('omits the amount when decimals cannot be read', async () => {
+    m.mintInfo.mockRejectedValue(new Error('rpc down'))
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'like')
+    })
+    expect(m.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ quote: expect.objectContaining({ outAmount: null }) }),
+    )
+  })
+
+  it('success signs on mainnet, records buy and shows the mainnet match', async () => {
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('advance')
+    expect(m.send).toHaveBeenCalledWith(expect.anything(), 'mainnet', expect.any(Uint8Array))
+    expect(m.api.recordSwipe).toHaveBeenCalledWith({
+      signature: 'SIG1',
+      network: 'mainnet',
+      mint: 'So11111111111111111111111111111111111111112',
+      deck: 'fresh',
+      kind: 'like',
+      side: 'buy',
+    })
+    expect(useMatchOverlay.getState().match).toMatchObject({ signature: 'SIG1', network: 'mainnet', symbol: 'WIF' })
+  })
+
+  it('wallet rejection returns silently', async () => {
+    m.send.mockRejectedValue(new m.WalletRejectedError('no'))
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('return')
+    expect(m.toast).not.toHaveBeenCalled()
+    expect(m.api.recordSwipe).not.toHaveBeenCalled()
+  })
+
+  it('a first-attempt blockhash-expired error rebuilds once and re-prompts the wallet (price within 2%)', async () => {
+    m.send.mockRejectedValueOnce(new Error('Blockhash not found')).mockResolvedValueOnce('SIG2')
+    m.api.swapBuild.mockResolvedValueOnce(build(5)).mockResolvedValueOnce(build(5.05))
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('advance')
+    expect(m.api.swapBuild).toHaveBeenCalledTimes(2)
+    expect(m.send).toHaveBeenCalledTimes(2)
+    expect(m.confirm).toHaveBeenCalledTimes(1)
+    expect(m.api.recordSwipe).toHaveBeenCalledWith(expect.objectContaining({ signature: 'SIG2' }))
+  })
+
+  it('re-shows the confirm sheet when the rebuilt quote moved more than 2%', async () => {
+    m.send.mockRejectedValueOnce(new Error('block height exceeded')).mockResolvedValueOnce('SIG2')
+    m.api.swapBuild.mockResolvedValueOnce(build(5)).mockResolvedValueOnce(build(5.5))
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'like')
+    })
+    expect(m.confirm).toHaveBeenCalledTimes(2)
+    expect(m.send).toHaveBeenCalledTimes(2)
+  })
+
+  it('declining the re-shown sheet returns without a second send', async () => {
+    m.send.mockRejectedValueOnce(new Error('block height exceeded'))
+    m.api.swapBuild.mockResolvedValueOnce(build(5)).mockResolvedValueOnce(build(6))
+    m.confirm.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('return')
+    expect(m.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('a second blockhash failure toasts Price moved and does not rebuild again', async () => {
+    m.send.mockRejectedValue(new Error('Transaction expired'))
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('return')
+    expect(m.api.swapBuild).toHaveBeenCalledTimes(2)
+    expect(m.send).toHaveBeenCalledTimes(2)
+    expect(m.toast).toHaveBeenCalledWith('Price moved, try again', 'error')
+    expect(m.api.recordSwipe).not.toHaveBeenCalled()
+  })
+
+  it('a non-blockhash wallet error does not rebuild', async () => {
+    m.send.mockRejectedValue(new m.WalletUnavailableError('down'))
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'like')
+    })
+    expect(m.api.swapBuild).toHaveBeenCalledTimes(1)
+    expect(m.toast).toHaveBeenCalledWith('Wallet unavailable', 'error')
+  })
+
+  it('a failed tx toasts and records nothing', async () => {
+    m.statuses.mockReturnValue([{ confirmationStatus: 'confirmed', err: { InstructionError: [0, 'x'] } }])
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('return')
+    expect(m.toast).toHaveBeenCalledWith('Transaction failed, try again', 'error')
+    expect(m.api.recordSwipe).not.toHaveBeenCalled()
+  })
+
+  it('transient record failures are queued with the wallet and still advance', async () => {
+    m.api.recordSwipe.mockRejectedValue(new m.ApiError(503, 'verification_unavailable'))
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('advance')
+    expect(m.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ signature: 'SIG1', network: 'mainnet', side: 'buy', wallet: expect.any(String) }),
+    )
+  })
+
+  describe('sell', () => {
+    it('builds with percent, confirms as a sell, records side sell and toasts Sold', async () => {
+      m.api.swapBuild.mockResolvedValue(build(12.34))
+      const r = await hook()
+      let out
+      await act(async () => {
+        out = await r.current.sell('So11111111111111111111111111111111111111112', 50, 'WIF')
+      })
+      expect(out).toBe(true)
+      expect(m.api.tradable).not.toHaveBeenCalled()
+      expect(m.api.swapBuild).toHaveBeenCalledWith({
+        mint: 'So11111111111111111111111111111111111111112',
+        side: 'sell',
+        percent: 50,
+      })
+      expect(m.confirm).toHaveBeenCalledWith(expect.objectContaining({ side: 'sell', percent: 50 }))
+      expect(m.api.recordSwipe).toHaveBeenCalledWith(expect.objectContaining({ side: 'sell', network: 'mainnet' }))
+      expect(m.toast).toHaveBeenCalledWith('Sold ✅', 'success')
+    })
+
+    it('no_balance toasts Nothing to sell', async () => {
+      m.api.swapBuild.mockRejectedValue(new m.ApiError(400, 'no_balance'))
+      const r = await hook()
+      let out
+      await act(async () => {
+        out = await r.current.sell('So11111111111111111111111111111111111111112', 100, 'WIF')
+      })
+      expect(out).toBe(false)
+      expect(m.toast).toHaveBeenCalledWith('Nothing to sell', 'error')
+    })
+
+    it.each([0, -5, 101, NaN])('rejects percent %s without calling the API', async (p) => {
+      const r = await hook()
+      let out
+      await act(async () => {
+        out = await r.current.sell('So11111111111111111111111111111111111111112', p, 'WIF')
+      })
+      expect(out).toBe(false)
+      expect(m.api.swapBuild).not.toHaveBeenCalled()
+    })
+
+    it('cancel returns false', async () => {
+      m.confirm.mockResolvedValue(false)
+      const r = await hook()
+      let out
+      await act(async () => {
+        out = await r.current.sell('So11111111111111111111111111111111111111112', 100, 'WIF')
+      })
+      expect(out).toBe(false)
+      expect(m.send).not.toHaveBeenCalled()
+    })
+  })
+})
