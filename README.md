@@ -36,7 +36,7 @@ Swipe right to match, chat with the token, and build a provable on-chain track r
 | **Token profile** | **Matches** | **Top Picks** | **Hall of Flames** |
 | <img src="docs/screenshots/profile.jpg" width="190" alt="Token profile" /> | <img src="docs/screenshots/matches.jpg" width="190" alt="Matches" /> | <img src="docs/screenshots/top-picks.jpg" width="190" alt="Top Picks" /> | <img src="docs/screenshots/hall-of-flames.jpg" width="190" alt="Hall of Flames" /> |
 
-<sub>Real screenshots from a Practice (devnet) session. One third-party token image is blurred because it contained offensive text.</sub>
+<sub>Screenshots from a devnet session of v1.0.0; v1.1.0 renames Practice/Real to Flirt/Commit and adds the light theme. One third-party token image is blurred because it contained offensive text.</sub>
 
 </div>
 
@@ -60,38 +60,42 @@ with the Seeker's built-in wallet.
 | You do | What happens |
 |---|---|
 | **Swipe left** | Pass. Nothing is signed. |
-| **Swipe right** | Like. In **Practice** your like is written on Solana devnet by our own program (free, we top up practice SOL). In **Real** you buy a small amount of the token on mainnet through Jupiter, after a confirm sheet. |
-| **Swipe up** | **Crush**, a strong like. Counts double for your Taste Score (Real: buys 3×). |
+| **Swipe right** | Go on a **date**. Pick how serious you are: **Coffee**, **Dinner**, **Weekend away** or a custom amount, check the details, then sign. |
+| **Swipe up** | **Crush**, a strong like. Opens the same sheet with Weekend away pre-selected. |
 | **Shake** | Rewind your last pass. |
-| **Tap the card** | Flip through the token's "photos": logo, chart, flags, admirers. |
+| **Tap the card** | Flip through the token's four "photos": logo, price, safety check, admirers. |
 
-When a like lands, **It's a Match**: the token joins your Matches, you can **chat with it**, and Moonmatch
-tracks how it does from the moment you matched.
+When the date lands, **It's a date**: the token joins your Matches with a position (invested, holding, entry price),
+you can **chat with it**, and Moonmatch tracks how it does from the moment you matched.
 
-### Practice vs Real
+### Flirt vs Commit
 
-| | Practice (default) | Real |
+| | Flirt (default) | Commit |
 |---|---|---|
 | Network | Solana devnet | Solana mainnet |
-| Cost | Free, practice SOL is topped up automatically | Your SOL, with configurable limits |
-| A right swipe | Signs a `like` on the Moonmatch program | Buys the token via a Jupiter swap |
-| Break up | Unmatch (your on-chain like stays as history) | Sell 25 / 50 / 100% |
+| Money | A **$1,000 date fund** of play money per wallet | Your SOL, with limits you set |
+| Date sizes | Coffee $10 · Dinner $50 · Weekend away $250 | Coffee $1 · Dinner $5 · Weekend away $25 (max $50 a date) |
+| A date | Signs a free `like` on the Moonmatch program and opens a paper position at the live price | Buys the token through a Jupiter swap |
+| Another date | Adds to the paper position, averaging the entry | Buys more |
+| Break up | Closes the position at the live price and pays the date fund back | Sell 25 / 50 / 100% |
 
-Switching to Real always asks for confirmation, and every buy shows a confirm sheet with the amount,
-expected tokens, price impact and max slippage.
+Switching to Commit always asks first, and every Commit date shows what you pay, what you get, price impact,
+max slippage and how much you'd lose if it drops 30%.
 
 ## Features
 
-- **The deck.** Three Passport decks: **Solana Fresh** (new and trending pools), **AI Tokens** (AI agent category) and **Stocks & RWAs** (tokenized real world assets with premium vs the real asset).
-- **Honest flags.** Red and green flags from on-chain data: mint and freeze authority, honeypot, top 10 holder share (pool addresses excluded), dev holdings, liquidity, pool age, GT score. **Verified** seal when there are no red flags and GT score is 70+.
-- **Dealbreakers.** Filters that hide tokens you never want to see.
-- **It's a Match.** Stays on screen until you choose: message the token, keep swiping, open the Solscan receipt or share.
-- **Token profile.** Chart (1H / 1D / 7D), prompts written from live data (*My red flags*, *Smart money thinks I'm…*, *My top admirers*), recent trades. Matched tokens show **Still dating**, **Situationship** or **Ghosted** since you matched.
+- **The deck.** Four Passport decks: **Fresh** (new and trending Solana pools), **PQ** (quantum-resistant tokens on Solana), **AI** (AI agent category) and **RWAs** (tokenized real world assets, with premium vs the real asset). Tokens you're already dating don't come back.
+- **Four pages per card.** Photo, **Price** (24h chart with high, low, volume), **Safety check** (mint and freeze authority, honeypot, top 10 share, liquidity, GT score, exact values, never guessed) and **Admirers** (holders and who owns how much).
+- **Dating tiers.** Coffee, Dinner, Weekend away or custom, with a downside preview before you sign.
+- **It's a date.** Stays on screen until you choose: message the token, keep swiping or open the Solscan receipt.
+- **Token profile.** Your position (value, P&L, holding, entry), status since you matched (**Still dating**, **Situationship**, **Ghosted**), prompts from live data, last 24h buys vs sells, **Another date** and **Break up**.
 - **Talk to the token.** Matches only. An AI persona of the token answers in first person using only live CoinGecko numbers and always admits its red flags.
-- **Top Picks.** Six curated tokens a day plus **Trending crushes**, the tokens Moonmatch users liked most today.
-- **Hall of Flames.** Leaderboard of the best taste. Every pick is provable on-chain, so nobody can fake a track record.
+- **Matches.** New matches, **Dating** and **Exes** (what you made or lost on each).
+- **Top Picks.** Six curated tokens a day plus **Trending crushes**.
+- **Hall of Flames.** Leaderboard that follows your mode. Flirt ranks date fund growth since your last reset; every pick is provable on-chain.
+- **Me and Settings.** Mode, Taste score, **My dates** (date fund and who you're dating). Settings for theme (**System, Dark, Light**), Ghosted alerts, Commit limits, dealbreakers, date fund reset and account.
 - **Ghosted alerts.** Push notification when a match dumps 30% since you matched, 20% in an hour, or loses half its liquidity.
-- **Seeker perks.** Verified Seeker badge for Seeker Genesis Token holders and extra daily likes for SKR holders.
+- **Seeker perks.** 10 swipes a day to start, plus extra for Seeker Genesis Token holders (Verified Seeker badge) and SKR holders.
 
 ---
 
@@ -113,7 +117,7 @@ to stay fast and inside free-tier limits.
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` | Card sparkline and the profile chart |
 | `GET /onchain/networks/solana/tokens/{mint}/pools` | Finding a token's main pool for its profile |
 | `GET /onchain/simple/networks/solana/token_price/{mints}` | Entry price at swipe time, Matches, Taste Score, Ghosted alerts (with liquidity) |
-| `GET /onchain/wallets/{wallet}/pnl` | Real mode P&L header on Matches |
+| `GET /onchain/wallets/{wallet}/pnl` | Commit mode P&L header on Matches |
 
 The swipe-time price comes from the backend's own CoinGecko lookup, never from the app, so Taste Scores can't be gamed.
 
@@ -122,7 +126,7 @@ The swipe-time price comes from the backend's own CoinGecko lookup, never from t
 - **Seeker Connect.** On a Seeker, "Connect wallet" uses Seeker Connect to go straight to the device's own wallet (double press the side button to approve).
 - **Mobile Wallet Adapter.** On any other Android phone, the standard MWA wallet chooser opens, so Phantom, Solflare or the Solana Mobile Fake Wallet all work.
 - **Sign In With Solana.** Connect and sign in happen in one prompt. The backend verifies the SIWS signature and issues a session token.
-- **Signing on-chain.** `signAndSendTransactions` on an explicit chain: devnet for Practice likes on the Moonmatch program, mainnet for Jupiter swaps.
+- **Signing on-chain.** `signAndSendTransactions` on an explicit chain: devnet for Flirt dates on the Moonmatch program, mainnet for Jupiter swaps.
 - **Our Anchor program** (devnet `6d11ECzTs4nAueug1njiebh5AT17tao4DfDTekE1uuU9`): one `Like` account per wallet and token, so every pick is public, timestamped and impossible to fake. Supports `init_profile`, `like` and `upgrade_to_super`.
 - **Seeker Genesis Token** (Token-2022 group member check) for the Verified Seeker badge, and **SKR** holdings for extra daily likes.
 - **Phone-native UX.** Gestures and haptics, shake-to-rewind, push notifications with deep links.
@@ -174,10 +178,10 @@ flowchart LR
 1. On an Android phone or emulator, install the **[Moonmatch APK](https://github.com/mdmudassir0143/MoonMatch/releases/latest)**.
 2. Install the **Solana Mobile Fake Wallet**: [`fakewallet-v1-debug.apk`](https://github.com/solana-mobile/mobile-wallet-adapter/releases) (or use Phantom / Solflare).
 3. Open Moonmatch, tap **Connect wallet**, approve the sign-in in the wallet.
-4. Swipe right on any token. **You don't need any SOL**: Practice mode tops up free devnet SOL, then asks you to approve the like. You land on **It's a Match** with a Solscan link to your on-chain like.
-5. Open the match: chat with it, check Matches, Top Picks and the Hall of Flames.
+4. Swipe right on any token and pick a date size. **You don't need any SOL**: Flirt mode tops up free devnet SOL, then asks you to approve the date. You land on **It's a date** with a Solscan link to your on-chain record.
+5. Open the match: chat with it, try **Another date** and **Break up**, then check Matches, Top Picks, the Hall of Flames and **Me** (try Settings, Theme, Light).
 
-Real mode (mainnet) needs a wallet with a little SOL and always asks before spending.
+Commit mode (mainnet) needs a wallet with a little SOL and always asks before spending.
 
 ---
 
