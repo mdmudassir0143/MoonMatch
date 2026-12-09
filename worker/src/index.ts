@@ -10,6 +10,7 @@ import { matchRoutes } from './matches/routes';
 import { meRoutes } from './me/routes';
 import { runGhostCron } from './push/cron';
 import { picksRoutes } from './picks/routes';
+import { practiceRoutes } from './practice/routes';
 import { pushRoutes } from './push/routes';
 import { settingsRoutes, swapRoutes } from './swap/routes';
 import { swipeRoutes } from './swipes/routes';
@@ -52,7 +53,11 @@ app.route('/', picksRoutes);
 
 app.use('/faucet', requireAuth);
 app.use('/me', requireAuth);
+app.use('/me/*', requireAuth);
 app.route('/', meRoutes);
+
+app.use('/practice/*', requireAuth);
+app.route('/practice', practiceRoutes);
 
 app.use('/swap/*', requireAuth);
 app.route('/swap', swapRoutes);
