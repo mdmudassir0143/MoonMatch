@@ -7,7 +7,7 @@ import { mapMwaError } from './mwa'
 import { SignInUnsupportedError, WalletRejectedError, WalletUnavailableError } from './errors'
 
 // Must equal the Worker's SIWS_DOMAIN / SIWS_STATEMENT (worker/src/auth/siws.ts).
-export const SIWS_DOMAIN = 'moonmatch.app'
+export const SIWS_DOMAIN = 'moonmatch-worker.sid31791.workers.dev'
 export const SIWS_STATEMENT = 'Sign in to Moonmatch'
 
 export type WalletApi = Pick<SeekerWalletContextValue, 'connect' | 'signIn' | 'signMessages' | 'account'>
