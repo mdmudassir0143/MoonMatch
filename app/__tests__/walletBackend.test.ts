@@ -94,7 +94,7 @@ describe('withWallet routes to the active backend on the explicit chain', () => 
     expect(m.transact).not.toHaveBeenCalled()
   })
 
-  it('non-Seeker: opens an MWA session authorized for that chain', async () => {
+  it('non-Seeker: opens an MWA session authorized on the sign-in chain', async () => {
     m.availability.mockResolvedValue('other')
     const wallet = {
       authorize: vi.fn(async () => ({
@@ -106,7 +106,7 @@ describe('withWallet routes to the active backend on the explicit chain', () => 
     m.transact.mockImplementation(async (cb: (w: unknown) => unknown) => cb(wallet))
     const out = await withWallet({ identity }, 'devnet', async () => 'done')
     expect(out).toBe('done')
-    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:devnet' })
+    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:mainnet' })
     expect(m.connect).not.toHaveBeenCalled()
   })
 

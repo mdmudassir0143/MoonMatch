@@ -184,6 +184,9 @@ function hostOf(uri: string) {
  */
 export const AFTER_PROMPT_PAUSE_MS = 1200
 
+/** The chain the app signs in on (AppConfig.networks[0]); every MWA session authorizes here. */
+export const SIGN_IN_CHAIN = 'solana:mainnet'
+
 /**
  * Sends a wallet-signed transaction to the chain ourselves and returns its fee-payer signature. Used instead of the
  * wallet's sign_and_send: Phantom on Android received sign_and_send_transactions but never drew its approval sheet,
@@ -315,10 +318,15 @@ export function createMwaBackend({
   }
 
   async function session<T>(cfg: WalletConfig, fn: (session: WalletSession) => Promise<T>): Promise<T> {
+    // Every session authorizes on the sign-in chain and reuses its token, so the wallet keeps the signed-in account.
+    // A signature does not depend on the cluster; the transaction is broadcast to cfg.chain's network ourselves.
+    // (The Fake Wallet creates a new keypair on every fresh authorize, so a separate devnet authorization signed
+    // with a different account than the one the user signed in with.)
+    const authCfg = { ...cfg, chain: SIGN_IN_CHAIN }
     try {
-      const { baseUri, expected } = await pinned(cfg)
+      const { baseUri, expected } = await pinned(authCfg)
       return await run(async (wallet) => {
-        await authorize(wallet, cfg, expected)
+        await authorize(wallet, authCfg, expected)
         return fn(sessionFor(wallet, cfg))
       }, baseUri)
     } catch (err) {

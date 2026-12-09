@@ -228,13 +228,15 @@ describe('MWA explicit-chain signing', () => {
     expect(store.data.has('solana:mainnet')).toBe(true)
   })
 
-  it('session() authorizes on the given chain once, then runs every request in the same wallet launch', async () => {
+  it('session() authorizes once on the sign-in chain (same account), runs every request, broadcasts on the given chain', async () => {
+    submit.mockClear()
     await backend.session(devnet, async (s) => {
       await s.signMessages([ADDRESS], [new Uint8Array([1])])
       await s.signAndSendTransactions([txBytes])
     })
     expect(transact).toHaveBeenCalledTimes(1)
-    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:devnet' })
+    expect(wallet.authorize).toHaveBeenCalledWith({ identity, chain: 'solana:mainnet' })
+    expect(submit).toHaveBeenCalledWith('solana:devnet', expect.any(Uint8Array))
     expect(wallet.signMessages.mock.calls[0][0].addresses).toEqual([PUBKEY_B64])
   })
 
@@ -273,13 +275,13 @@ describe('MWA rejected tokens never wedge a session', () => {
   it.each([-2, -32602])(
     'reauthorize failing with protocol code %i drops the token and authorizes afresh',
     async (code) => {
-      await backend.connect(devnet)
+      await backend.connect(mainnet)
       wallet.authorize.mockClear()
       wallet.authorize.mockRejectedValueOnce(protocolError(code))
       await backend.signAndSendTransactions(devnet, [txBytes])
       expect(wallet.authorize.mock.calls.map((c) => c[0])).toEqual([
-        { identity, chain: 'solana:devnet', auth_token: TOKEN },
-        { identity, chain: 'solana:devnet' },
+        { identity, chain: 'solana:mainnet', auth_token: TOKEN },
+        { identity, chain: 'solana:mainnet' },
       ])
       expect(wallet.signAndSendTransactions).toHaveBeenCalled()
     },
@@ -435,5 +437,18 @@ describe('sign, then broadcast ourselves', () => {
   it('feePayerSignature reads the first 64-byte signature after the count', () => {
     const wire = new Uint8Array([1, ...new Uint8Array(64).fill(3), 9, 9])
     expect(feePayerSignature(wire)).toEqual(new Uint8Array(64).fill(3))
+  })
+})
+
+describe('Flirt (devnet) keeps the signed-in account', () => {
+  it('reuses the sign-in token for a devnet date instead of a fresh devnet authorize', async () => {
+    await backend.connect(mainnet) // sign-in chain token cached
+    wallet.authorize.mockClear()
+    submit.mockClear()
+    await backend.signAndSendTransactions({ ...devnet, expectedAddress: ADDRESS }, [txBytes])
+    expect(wallet.authorize.mock.calls.map((c) => c[0])).toEqual([
+      { identity, chain: 'solana:mainnet', auth_token: TOKEN },
+    ])
+    expect(submit).toHaveBeenCalledWith('solana:devnet', expect.any(Uint8Array))
   })
 })
