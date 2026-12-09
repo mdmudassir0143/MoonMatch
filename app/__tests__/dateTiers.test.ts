@@ -195,3 +195,40 @@ describe('date copy', () => {
     expect(copy.pending.gettingReady('dinner')).toBe('Getting ready for dinner…')
   })
 })
+
+describe('positions', () => {
+  const row = (o: Record<string, unknown>) =>
+    ({
+      mint: 'M',
+      symbol: 'S',
+      imageUrl: null,
+      network: 'mainnet',
+      deck: 'fresh',
+      kind: 'like',
+      signature: 'x',
+      swipedAt: '2026-12-01T00:00:00Z',
+      entryPriceUsd: 2,
+      currentPriceUsd: 3,
+      changePct: null,
+      usdAmount: 10,
+      ...o,
+    }) as never
+
+  it('Real: every buy of a mint adds dollars and tokens at its own entry', async () => {
+    const { groupByMint } = await import('../src/deck/matchRows')
+    const [item] = groupByMint([row({}), row({ swipedAt: '2026-12-02T00:00:00Z', entryPriceUsd: 4, usdAmount: 20 })])
+    expect(item.boughtUsd).toBe(30)
+    expect(item.boughtQty).toBe(10)
+    const { realPosition } = await import('../src/dates/position')
+    const p = realPosition({ ...item, entryPriceUsd: 2 } as never, 4.5)
+    expect(p).toMatchObject({ investedUsd: 30, qty: 10, entryPriceUsd: 3, valueUsd: 45, pnlUsd: 15, pnlPct: 50 })
+  })
+
+  it('Practice: no open position is "No date yet" (null)', async () => {
+    const { practicePosition } = await import('../src/dates/position')
+    expect(practicePosition(row({ network: 'devnet', qty: null, investedUsd: null }), undefined, 1)).toBeNull()
+    expect(
+      practicePosition(row({ network: 'devnet', qty: 25, investedUsd: 50, tier: 'dinner' }), undefined, 2.5),
+    ).toMatchObject({ valueUsd: 62.5, pnlUsd: 12.5, pnlPct: 25, paper: true, tier: 'dinner' })
+  })
+})

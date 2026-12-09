@@ -1,7 +1,11 @@
 import { api, ApiError } from '../api'
+import { toast } from '../components/Toast'
 import { copy } from '../copy'
 import { RETRY_DELAYS_MS } from '../deck/pendingSwipes'
+import { useMatches } from '../matches/matchesStore'
 import { sleep } from '../solana/sleep'
+import { refreshBankroll } from './bankrollStore'
+import { requestDate } from './dateSheetStore'
 import type { DateChoice } from './tiers'
 
 /** 32 hex characters (the Worker accepts 8-64 of [A-Za-z0-9_-]). */
@@ -44,4 +48,34 @@ export function practiceDateError(e: unknown): string {
     if (e.code === 'not_matched') return copy.dating.notMatched
   }
   return copy.dating.anotherDateFailed
+}
+
+/**
+ * Profile "Another date" (Practice): tier sheet, then POST add with a fresh request id for this tap. Matches and the
+ * bankroll are refreshed afterwards either way. Resolves true when the date was added.
+ */
+export async function anotherPracticeDate(target: { mint: string; symbol: string; imageUrl: string | null }) {
+  const choice = await requestDate({ ...target, network: 'devnet', kind: 'like' })
+  if (!choice) return false
+  try {
+    await addPracticeDate(target.mint, choice, newRequestId())
+    toast(copy.dating.anotherDateDone(target.symbol), 'success')
+    return true
+  } catch (e) {
+    toast(practiceDateError(e), 'error')
+    return false
+  } finally {
+    await useMatches.getState().load('devnet')
+    refreshBankroll()
+  }
+}
+
+/** Practice break up: closes the paper position at the live price; returns the credited dollars. Throws on failure. */
+export async function practiceBreakUp(mint: string, symbol: string): Promise<number> {
+  const res = await api.unmatch(mint, 'devnet')
+  const credited = typeof res.creditedUsd === 'number' ? res.creditedUsd : 0
+  useMatches.getState().remove(mint)
+  refreshBankroll()
+  toast(credited > 0 ? copy.dating.brokeUpCredited(symbol, credited) : copy.brokeUp(symbol), 'success')
+  return credited
 }

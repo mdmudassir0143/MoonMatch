@@ -12,7 +12,11 @@ const m = vi.hoisted(() => ({
     smartMoney: vi.fn(),
     matches: vi.fn(),
     unmatch: vi.fn(),
+    bankroll: vi.fn(),
+    addPracticeDate: vi.fn(),
   },
+  anotherDate: vi.fn(),
+  date: vi.fn(),
   router: { back: vi.fn(), push: vi.fn(), replace: vi.fn(), navigate: vi.fn() },
   params: { mint: 'MINT1' } as Record<string, string>,
   onSwipe: vi.fn(),
@@ -32,13 +36,15 @@ vi.mock('expo-image', async () => {
 })
 vi.mock('expo-router', () => ({ router: m.router, useLocalSearchParams: () => m.params }))
 vi.mock('../src/deck/useSwipeActions', () => ({ useSwipeActions: () => ({ onSwipe: m.onSwipe }) }))
-vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: m.sell }) }))
+vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: vi.fn(), sell: m.sell, anotherDate: m.anotherDate }) }))
+vi.mock('../src/dates/dateSheetStore', () => ({ requestDate: m.date }))
 vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
 
 import Profile from '../app/token/[mint]'
 import { cacheCard, useDismissed } from '../src/deck/cardCache'
 import { resetMatches, useMatches, type MatchEntry } from '../src/matches/matchesStore'
 import { useStore } from '../src/state/store'
+import { resetBankroll } from '../src/dates/bankrollStore'
 
 const card: TokenCard = {
   mint: 'MINT1',
@@ -107,6 +113,8 @@ describe('token profile', () => {
     m.api.trades.mockResolvedValue({ trades: [] })
     m.api.smartMoney.mockResolvedValue({ verdict: 'in', label: 'Smart money still in', provenIn: 3, provenTotal: 3 })
     m.api.matches.mockResolvedValue({ matches: [] })
+    m.api.bankroll.mockResolvedValue({ cashUsd: 900, open: [] })
+    resetBankroll()
   })
 
   describe('not matched', () => {
@@ -272,6 +280,105 @@ describe('token profile', () => {
       await waitFor(() => expect(m.toast).toHaveBeenCalledWith("Couldn't break up right now, try again", 'error'))
       expect(useMatches.getState().isMatched('MINT1')).toBe(true)
       expect(m.router.back).not.toHaveBeenCalled()
+    })
+
+    describe('dates', () => {
+      const open = {
+        mint: 'MINT1',
+        symbol: 'WIF',
+        imageUrl: null,
+        tier: 'dinner' as const,
+        investedUsd: 50,
+        qty: 25,
+        entryPriceUsd: 2,
+        currentPriceUsd: 2.084,
+        valueUsd: 52.1,
+        pnlUsd: 2.1,
+        pnlPct: 4.2,
+        openedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      }
+
+      it('Practice: Paper position from the bankroll with value, P&L, holding, entry and the tier line', async () => {
+        useMatches.setState({
+          byMint: { MINT1: entry({ tier: 'dinner', qty: 25, investedUsd: 50, usdAmount: 50, entryPriceUsd: 2 }) },
+          network: 'devnet',
+        })
+        m.api.bankroll.mockResolvedValue({ cashUsd: 900, open: [open] })
+        await render()
+        await waitFor(() => expect(screen.getByText('$52.10')).toBeTruthy())
+        expect(screen.getByText('Practice position')).toBeTruthy()
+        expect(screen.getByText('Paper')).toBeTruthy()
+        expect(screen.getByText('invested $50.00')).toBeTruthy()
+        expect(screen.getByText('+$2.10')).toBeTruthy()
+        expect(screen.getByText('+4.2%')).toBeTruthy()
+        expect(screen.getByText('25 WIF')).toBeTruthy()
+        expect(screen.getByText('$2.00')).toBeTruthy()
+        expect(screen.getByText('Practice dinner · 2 days ago')).toBeTruthy()
+        expect(screen.getByLabelText('Another date')).toBeTruthy()
+      })
+
+      it('a match with no position shows No date yet and Another date', async () => {
+        await render()
+        await waitFor(() => expect(screen.getByText('No date yet')).toBeTruthy())
+        expect(screen.getByLabelText('Another date')).toBeTruthy()
+        expect(screen.getByTestId('prompt-red')).toBeTruthy()
+      })
+
+      it('Practice Another date: tier sheet, then POST add with a request id, then refresh', async () => {
+        m.date.mockResolvedValue({ tier: 'coffee', usd: 10 })
+        m.api.addPracticeDate.mockResolvedValue({ ok: true, match: {}, position: null, cashUsd: 890, replayed: false })
+        await render()
+        await waitFor(() => expect(screen.getByLabelText('Another date')).toBeTruthy())
+        m.api.matches.mockClear()
+        await fireEvent.press(screen.getByLabelText('Another date'))
+        await waitFor(() => expect(m.toast).toHaveBeenCalledWith('Another date with WIF', 'success'))
+        expect(m.date).toHaveBeenCalledWith(expect.objectContaining({ network: 'devnet', mint: 'MINT1' }))
+        const [mint, body] = m.api.addPracticeDate.mock.calls[0]
+        expect(mint).toBe('MINT1')
+        expect(body).toMatchObject({ usdAmount: 10, tier: 'coffee' })
+        expect(body.requestId).toMatch(/^[0-9a-f]{32}$/)
+        expect(m.api.matches).toHaveBeenCalledWith('devnet')
+      })
+
+      it('Practice Another date passed on the tier sheet sends nothing', async () => {
+        m.date.mockResolvedValue(null)
+        await render()
+        await waitFor(() => expect(screen.getByLabelText('Another date')).toBeTruthy())
+        await fireEvent.press(screen.getByLabelText('Another date'))
+        await waitFor(() => expect(m.date).toHaveBeenCalled())
+        expect(m.api.addPracticeDate).not.toHaveBeenCalled()
+      })
+
+      it('Practice Break up shows the credited amount', async () => {
+        m.api.unmatch.mockResolvedValue({ ok: true, creditedUsd: 52.1, cashUsd: 952.1 })
+        await render()
+        await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
+        await fireEvent.press(screen.getByLabelText('Break up'))
+        await fireEvent.press(screen.getByTestId('confirm-break-up'))
+        await waitFor(() =>
+          expect(m.toast).toHaveBeenCalledWith('You broke up with WIF. $52.10 back in your bankroll', 'success'),
+        )
+      })
+
+      it('Real: position from every buy, Another date goes through the swap flow', async () => {
+        useStore.setState({ network: 'mainnet' })
+        useMatches.setState({
+          byMint: {
+            MINT1: entry({ network: 'mainnet', tier: 'dinner', boughtUsd: 5, boughtQty: 5, entryPriceUsd: 1 }),
+          },
+          network: 'mainnet',
+        })
+        m.anotherDate.mockResolvedValue(true)
+        await render()
+        await waitFor(() => expect(screen.getByText('Your position')).toBeTruthy())
+        expect(screen.getByText('$7.50')).toBeTruthy()
+        expect(screen.getByText('+$2.50')).toBeTruthy()
+        expect(screen.getByText('+50.0%')).toBeTruthy()
+        expect(screen.getByText('Dinner date · 2 days ago')).toBeTruthy()
+        expect(screen.queryByText('Paper')).toBeNull()
+        await fireEvent.press(screen.getByLabelText('Another date'))
+        await waitFor(() => expect(m.anotherDate).toHaveBeenCalledWith(expect.objectContaining({ mint: 'MINT1' })))
+      })
     })
 
     describe('Real', () => {

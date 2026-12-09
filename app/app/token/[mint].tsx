@@ -14,6 +14,17 @@ import { Icon, type IconName } from '../../src/components/Icon'
 import { Segmented } from '../../src/components/Segmented'
 import { toast } from '../../src/components/Toast'
 import { copy, relationshipStatus } from '../../src/copy'
+import { useBankroll } from '../../src/dates/bankrollStore'
+import {
+  formatEntryPrice,
+  formatQty,
+  formatSignedPct,
+  formatSignedUsd,
+  formatUsd,
+  longAge,
+} from '../../src/dates/money'
+import { practicePosition, realPosition, type PositionView } from '../../src/dates/position'
+import { anotherPracticeDate, practiceBreakUp } from '../../src/dates/practice'
 import { cacheCard, getCachedCard, useDismissed } from '../../src/deck/cardCache'
 import { compactAge, isVerified } from '../../src/deck/cardFacts'
 import { trades24h } from '../../src/deck/cardPages'
@@ -146,6 +157,58 @@ function PromptBlock({ prompt, loading }: { prompt: Prompt; loading?: boolean })
       <Text style={[styles.promptBody, prompt.id === 'admirers' && styles.monoBody]}>
         {loading ? '…' : prompt.body}
       </Text>
+    </View>
+  )
+}
+
+/** "Your position" (mockup step 7 / Practice 6): value now, invested, P&L, holding and entry; or "No date yet". */
+function PositionBlock({
+  position,
+  symbol,
+  practice,
+}: {
+  position: PositionView | null
+  symbol: string
+  practice: boolean
+}) {
+  const head = (
+    <View style={styles.eyebrowRow}>
+      <Text style={styles.eyebrow}>{practice ? copy.dating.practicePosition : copy.dating.yourPosition}</Text>
+      {practice ? <Text style={styles.paper}>{copy.dating.paper}</Text> : null}
+    </View>
+  )
+  if (!position) {
+    return (
+      <View style={styles.block} testID="position-block">
+        {head}
+        <Text style={styles.status}>{copy.dating.noDateYet}</Text>
+        <Text style={styles.dim}>{copy.dating.noDateBody}</Text>
+      </View>
+    )
+  }
+  const up = (position.pnlUsd ?? 0) >= 0
+  const pnlColor = position.pnlUsd === null ? colors.muted : up ? colors.up : colors.down
+  return (
+    <View style={styles.block} testID="position-block">
+      {head}
+      <View style={styles.posTop}>
+        <View>
+          <Text style={styles.posValue}>{formatUsd(position.valueUsd ?? position.investedUsd)}</Text>
+          <Text style={styles.dim}>{copy.dating.investedLine(position.investedUsd)}</Text>
+        </View>
+        <View style={styles.posPnl}>
+          <Text style={[styles.pnl, { color: pnlColor }]}>{formatSignedUsd(position.pnlUsd)}</Text>
+          <Text style={[styles.pnlPct, { color: pnlColor }]}>{formatSignedPct(position.pnlPct)}</Text>
+        </View>
+      </View>
+      <View style={styles.posRow}>
+        <Text style={styles.dim}>{copy.dating.holding}</Text>
+        <Text style={styles.posStrong}>{`${formatQty(position.qty)} ${symbol}`}</Text>
+      </View>
+      <View style={styles.posRow}>
+        <Text style={styles.dim}>{copy.dating.entry}</Text>
+        <Text style={styles.posStrong}>{formatEntryPrice(position.entryPriceUsd)}</Text>
+      </View>
     </View>
   )
 }
@@ -291,7 +354,7 @@ export default function TokenProfile() {
   const [busy, setBusy] = useState(false)
   const [picking, setPicking] = useState(false)
   const { onSwipe } = useSwipeActions()
-  const { sell } = useSwap()
+  const { sell, anotherDate } = useSwap()
   const { mode, entry, retry, readOnly } = useProfileMode(mint, viewNetwork)
 
   const loadCard = useCallback(() => {
@@ -317,6 +380,18 @@ export default function TokenProfile() {
 
   const symbol = card?.symbol ?? entry?.symbol ?? '…'
   const matched = mode === 'matched'
+  const practiceMatch = matched && entry?.network === 'devnet'
+  const openPosition = useBankroll((s) => s.bankroll?.open.find((p) => p.mint === mint))
+  useEffect(() => {
+    if (practiceMatch && !readOnly) void useBankroll.getState().load()
+  }, [practiceMatch, readOnly])
+  const livePrice = card?.priceUsd ?? null
+  const position =
+    matched && entry
+      ? entry.network === 'devnet'
+        ? practicePosition(entry, readOnly ? undefined : openPosition, livePrice)
+        : realPosition(entry, livePrice)
+      : null
 
   const act = useCallback(
     async (dir: 'left' | 'right' | 'up') => {
@@ -343,6 +418,18 @@ export default function TokenProfile() {
     else void confirmPracticeBreakUp()
   }
 
+  const goOnAnotherDate = async () => {
+    if (!entry || readOnly || busy) return
+    setBusy(true)
+    try {
+      const target = { mint, symbol, imageUrl: card?.imageUrl ?? entry.imageUrl, priceUsd: livePrice, deck: entry.deck }
+      if (entry.network === 'mainnet') await anotherDate(target)
+      else await anotherPracticeDate(target)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const confirmPracticeBreakUp = async () => {
     if (busy) return
     const ok = await confirm({
@@ -357,9 +444,7 @@ export default function TokenProfile() {
     if (!ok) return
     setBusy(true)
     try {
-      await api.unmatch(mint, 'devnet')
-      useMatches.getState().remove(mint)
-      toast(copy.brokeUp(symbol), 'success')
+      await practiceBreakUp(mint, symbol)
       router.back()
     } catch {
       toast(copy.breakUpFailed, 'error')
@@ -389,13 +474,15 @@ export default function TokenProfile() {
   const matchedAtSec = entry ? Date.parse(entry.swipedAt) / 1000 : null
   const age = card ? compactAge(card.poolCreatedAt) : null
   const subtitle =
-    matched && entry
-      ? copy.matchedAgo(relativeAge(entry.swipedAt) ?? 'n/a', entry.network === 'devnet' ? copy.practice : copy.real)
-      : card
-        ? age
-          ? copy.bornAgo(card.name, age)
-          : card.name
-        : ''
+    matched && entry && position?.tier
+      ? copy.dating.dateLine(entry.network, position.tier, longAge(position.since) ?? 'n/a')
+      : matched && entry
+        ? copy.matchedAgo(relativeAge(entry.swipedAt) ?? 'n/a', entry.network === 'devnet' ? copy.practice : copy.real)
+        : card
+          ? age
+            ? copy.bornAgo(card.name, age)
+            : card.name
+          : ''
 
   return (
     <SafeAreaView style={styles.root}>
@@ -421,6 +508,10 @@ export default function TokenProfile() {
 
       <ScrollView contentContainerStyle={styles.scroll}>
         {!card && cardError ? <SectionError what="token" onRetry={loadCard} /> : null}
+
+        {matched && entry ? (
+          <PositionBlock position={position} symbol={symbol} practice={entry.network === 'devnet'} />
+        ) : null}
 
         {matched && entry ? (
           <View style={[styles.block, styles.sinceCard]} testID="since-card">
@@ -518,6 +609,24 @@ export default function TokenProfile() {
         <CrossModeBanner network={viewNetwork} />
       ) : mode === 'matched' ? (
         <View style={styles.matchedBar}>
+          <View style={styles.dateRow}>
+            <Button
+              label={copy.dating.anotherDate}
+              icon="plus"
+              variant="secondary"
+              onPress={() => void goOnAnotherDate()}
+              disabled={busy}
+              style={styles.grow}
+            />
+            <Button
+              label={copy.breakUp}
+              icon="heart-break"
+              variant="danger"
+              onPress={breakUp}
+              disabled={busy}
+              style={styles.grow}
+            />
+          </View>
           <Button
             label={copy.messageToken(symbol)}
             icon="chat-circle-dots"
@@ -526,7 +635,6 @@ export default function TokenProfile() {
               params.from === 'chat' ? router.back() : router.navigate(chatHref(mint, viewNetwork, 'profile') as never)
             }
           />
-          <Button label={copy.breakUp} icon="heart-break" variant="danger" onPress={breakUp} disabled={busy} />
         </View>
       ) : mode === 'unmatched' ? (
         <View style={styles.swipeBar}>
@@ -646,6 +754,26 @@ const styles = StyleSheet.create({
     minHeight: 92,
   },
   matchedBar: { gap: 10, padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
+  dateRow: { flexDirection: 'row', gap: 10 },
+  paper: {
+    fontFamily: fonts.uiBold,
+    fontSize: 11,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: colors.crush,
+    backgroundColor: '#7C8CFF22',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  posTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 4 },
+  posValue: { ...typography.display, fontSize: 30 },
+  posPnl: { alignItems: 'flex-end' },
+  pnl: { fontFamily: fonts.uiBold, fontSize: 17 },
+  pnlPct: { fontFamily: fonts.uiBold, fontSize: 14 },
+  posRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  posStrong: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
   round: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   roundFill: { backgroundColor: colors.brand },
   pressed: { transform: [{ scale: 0.94 }] },
