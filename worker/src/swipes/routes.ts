@@ -15,11 +15,15 @@ import {
   addToPosition,
   cashOf,
   insertFirstDate,
+  insertLikeOnly,
   isOpen,
   livePrice,
   parseUsd,
   positionFields,
+  positionOf,
+  practiceTier,
   reopenPosition,
+  upgradeWithoutDate,
   type PositionRow,
   type SpendResult,
 } from "../practice/positions";
@@ -118,6 +122,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
     const usdAmount = network === "devnet" ? parseUsd(body?.usdAmount) : null;
     if (network === "devnet" && usdAmount === null)
       return c.json({ error: "invalid_amount" }, 400);
+    if (network === "devnet") tier = practiceTier(tier, usdAmount as number);
 
     const db = c.env.DB;
     const select = "SELECT * FROM swipes WHERE signature = ?";
@@ -128,11 +133,18 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         )
         .bind(wallet, mint)
         .first<Row>();
-    const recorded = async (row: Row) =>
+    /**
+     * Devnet answers carry the open paper position (null = a match with no date yet) and the free cash.
+     * `bankrollShort`: the like is recorded but the bankroll could not pay for the date; "Another date"
+     * opens the position later.
+     */
+    const recorded = async (row: Row, bankrollShort = false) =>
       c.json({
         recorded: true,
         match: toMatch(row),
-        ...(row.network === "devnet" ? { cashUsd: await cashOf(db, wallet) } : {}),
+        ...(row.network === "devnet"
+          ? { position: positionOf(row), bankrollShort, cashUsd: await cashOf(db, wallet) }
+          : {}),
       });
     const spendFailed = (res: Exclude<SpendResult, { ok: true }>) =>
       res.error === "insufficient_bankroll"
@@ -140,41 +152,26 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         : c.json({ error: "conflict" }, 409);
     const price = () =>
       livePrice(c.env, deps.prices ?? tokenPrices, mint);
-
-    /**
-     * A re-date of a devnet row (no new transaction needed: the first like stays the proof): an open
-     * position is returned as is (idempotent retry) unless this is a Crush upgrade, which adds to it;
-     * a broken-up, reset, hidden or older row is reopened as a new position. Both debit the bankroll.
-     */
-    const redate = async (row: Row, upgradeSignature?: string) => {
-      if (isOpen(row) && upgradeSignature === undefined) return recorded(row);
-      const p = await price();
-      if (p === null) return c.json({ error: "price_unavailable" }, 502);
-      const o = { usd: usdAmount as number, price: p, tier, upgradeSignature };
-      const res = isOpen(row)
-        ? await addToPosition(db, row, o)
-        : await reopenPosition(db, row, o);
-      if (!res.ok) return spendFailed(res);
-      const fresh = await devRow();
-      return fresh ? recorded(fresh) : bad("already_recorded");
-    };
+    /** A replayed signature never re-dates (that is the rematch route): a broken-up row stays broken up. */
+    const replay = (row: Row) =>
+      row.hidden === 1 ? bad("already_recorded") : recorded(row);
 
     const existing = await db.prepare(select).bind(signature).first<Row>();
     if (existing) {
       if (existing.wallet !== wallet) return bad("already_recorded");
-      if (existing.network === "devnet") return redate(existing);
+      if (existing.network === "devnet") return replay(existing);
       return c.json({ recorded: true, match: toMatch(existing) });
     }
     if (network === "devnet") {
       const dup = await devRow();
       if (dup) {
-        // A repeat of an upgrade we already applied is an idempotent success (or a re-date if broken up).
+        // A repeat of an upgrade we already applied is an idempotent success.
         if (
           kind === "super" &&
           dup.kind === "super" &&
           dup.upgrade_signature === signature
         ) {
-          return redate(dup);
+          return replay(dup);
         }
         if (kind !== "super" || dup.kind !== "like")
           return bad("already_recorded");
@@ -193,7 +190,23 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         } catch {
           return c.json({ error: "verification_unavailable" }, 503);
         }
-        return redate(dup, signature);
+        // A Crush is a date: it adds to an open position, or opens a new one on a broken-up / older row.
+        const p = await price();
+        if (p === null) return c.json({ error: "price_unavailable" }, 502);
+        const o = { usd: usdAmount as number, price: p, tier, upgradeSignature: signature };
+        const res = isOpen(dup)
+          ? await addToPosition(db, dup, o)
+          : await reopenPosition(db, dup, o);
+        let short = false;
+        if (!res.ok) {
+          if (res.error !== "insufficient_bankroll") return spendFailed(res);
+          // The Crush is on-chain: keep it as a Crush match even though the bankroll cannot pay for the date.
+          if (!(await upgradeWithoutDate(db, dup, signature)))
+            return c.json({ error: "conflict" }, 409);
+          short = true;
+        }
+        const fresh = await devRow();
+        return fresh ? recorded(fresh, short) : bad("already_recorded");
       }
     }
 
@@ -286,7 +299,11 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
       const row = await db.prepare(select).bind(signature).first<Row>();
       if (row && row.wallet === wallet) return recorded(row); // ours (or a concurrent duplicate of it)
       if (row || (await devRow())) return bad("already_recorded");
-      if (!res.ok) return spendFailed(res);
+      if (res.ok || res.error !== "insufficient_bankroll") return res.ok ? bad("already_recorded") : spendFailed(res);
+      // The like is on-chain (its PDA exists): never leave it without a row. Record the match with no date yet.
+      await insertLikeOnly(db, { wallet, mint, deck, kind: storedKind, signature, blockTime: bt, price: entry, symbol: info.symbol, imageUrl: info.imageUrl });
+      const liked = await db.prepare(select).bind(signature).first<Row>();
+      if (liked && liked.wallet === wallet) return recorded(liked, true);
       return bad("already_recorded");
     }
 

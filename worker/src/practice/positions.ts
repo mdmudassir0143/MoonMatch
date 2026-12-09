@@ -1,4 +1,4 @@
-import { PRACTICE, type Bankroll, type DeckId, type Network, type PracticePosition, type SwipeKind, type Tier } from '@moonmatch/shared';
+import { PRACTICE, TIERS, type Bankroll, type DeckId, type Network, type PracticePosition, type SwipeKind, type Tier } from '@moonmatch/shared';
 import type { Env } from '../env';
 
 /**
@@ -56,9 +56,39 @@ export function positionFields(r: PositionRow): { tier: Tier | null; qty?: numbe
   return { tier: r.tier ?? null, qty: open ? r.qty : null, investedUsd: open ? r.usd_amount : null };
 }
 
-/** A positive, finite dollar amount (validation of client input). */
+/** The open paper position of a row for API responses (null = a match with no date yet). */
+export function positionOf(r: PositionRow): { investedUsd: number; qty: number; entryPriceUsd: number; tier: Tier | null } | null {
+  if (r.network !== 'devnet' || !isOpen(r)) return null;
+  return { investedUsd: r.usd_amount ?? 0, qty: r.qty as number, entryPriceUsd: r.entry_price_usd ?? 0, tier: r.tier ?? null };
+}
+
+/** A finite dollar amount of at least one cent, rounded to cents (validation of client input). */
 export function parseUsd(v: unknown): number | null {
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  const cents = Math.round(v * 100) / 100;
+  return cents >= 0.01 ? cents : null;
+}
+
+/** A Practice tier label must match its amount; otherwise the date is stored as `custom`. */
+export function practiceTier(tier: Tier | null, usd: number): Tier | null {
+  if (tier === null || tier === 'custom') return tier;
+  return PRACTICE.tiersUsd[TIERS.indexOf(tier)] === usd ? tier : 'custom';
+}
+
+/** Client idempotency key for a Practice write (a uuid or similar). */
+export const isRequestId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v);
+
+/** The swipe id a request id was already applied to, if any. */
+export async function appliedRequest(db: D1Database, wallet: string, requestId: string): Promise<string | null> {
+  const row = await db
+    .prepare('SELECT swipe_id FROM practice_requests WHERE wallet = ? AND request_id = ?')
+    .bind(wallet, requestId)
+    .first<{ swipe_id: string }>();
+  return row?.swipe_id ?? null;
+}
+
+export async function purgePracticeRequests(db: D1Database, olderThanMs = 7 * 86400_000): Promise<void> {
+  await db.prepare('DELETE FROM practice_requests WHERE created_at < ?').bind(Date.now() - olderThanMs).run();
 }
 
 /** Live price of one mint, or null when unavailable / not positive. */
@@ -95,14 +125,38 @@ export async function cashOf(db: D1Database, wallet: string): Promise<number> {
   return row?.practice_cash ?? START;
 }
 
-export type SpendResult = { ok: true } | { ok: false; error: 'insufficient_bankroll' | 'conflict' | 'not_applied' };
+export type SpendResult = { ok: true } | { ok: false; error: 'insufficient_bankroll' | 'conflict' | 'not_applied' | 'replayed' };
+
+const isReplay = (err: unknown) => /UNIQUE constraint failed: practice_requests/i.test(String(err instanceof Error ? err.message : err));
 
 /**
  * Runs `mutation` (which must set pos_rev = `rev` on row `id` and be guarded by CASH >= usd) and the debit as
  * one batch. `not_applied` = the mutation matched nothing for a reason other than cash (caller decides).
  */
-async function spend(db: D1Database, wallet: string, usd: number, id: string, rev: string, mutation: D1PreparedStatement): Promise<SpendResult> {
-  const res = await db.batch([
+async function spend(
+  db: D1Database,
+  wallet: string,
+  usd: number,
+  id: string,
+  rev: string,
+  mutation: D1PreparedStatement,
+  requestId?: string,
+): Promise<SpendResult> {
+  // With a requestId, the request is recorded only if this write landed; a repeat of the id fails the
+  // unique key, which rolls the whole batch (position write and debit) back: `replayed`.
+  const record = requestId
+    ? [
+        db
+          .prepare(
+            `INSERT INTO practice_requests (wallet, request_id, swipe_id, created_at)
+             SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM swipes WHERE id = ? AND pos_rev = ?)`,
+          )
+          .bind(wallet, requestId, id, Date.now(), id, rev),
+      ]
+    : [];
+  let res: D1Result[];
+  try {
+    res = await db.batch([
     ensureUser(db, wallet),
     mutation,
     db
@@ -112,7 +166,12 @@ async function spend(db: D1Database, wallet: string, usd: number, id: string, re
            AND EXISTS (SELECT 1 FROM swipes WHERE id = ? AND pos_rev = ?)`,
       )
       .bind(usd, wallet, usd, id, rev),
+    ...record,
   ]);
+  } catch (err) {
+    if (isReplay(err)) return { ok: false, error: 'replayed' };
+    throw err;
+  }
   const moved = res[1].meta.changes ?? 0;
   const debited = res[2].meta.changes ?? 0;
   if (moved > 0 && debited > 0) return { ok: true };
@@ -145,7 +204,7 @@ export async function insertFirstDate(db: D1Database, d: FirstDate): Promise<Spe
        SELECT ?, ?, 'devnet', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${CASH} >= ?
        ON CONFLICT DO NOTHING`,
     )
-    .bind(id, d.wallet, d.mint, d.deck, d.kind, d.signature, d.blockTime, d.price, d.usd, d.symbol, d.imageUrl, d.tier, d.usd / d.price, d.blockTime, rev, d.wallet, d.usd);
+    .bind(id, d.wallet, d.mint, d.deck, d.kind, d.signature, d.blockTime, d.price, d.usd, d.symbol, d.imageUrl, d.tier, d.usd / d.price, nowSec(), rev, d.wallet, d.usd);
   return spend(db, d.wallet, d.usd, id, rev, stmt);
 }
 
@@ -156,7 +215,7 @@ export async function insertFirstDate(db: D1Database, d: FirstDate): Promise<Spe
 export async function reopenPosition(
   db: D1Database,
   row: PositionRow,
-  o: { usd: number; price: number; tier: Tier | null; upgradeSignature?: string },
+  o: { usd: number; price: number; tier: Tier | null; upgradeSignature?: string; requestId?: string },
 ): Promise<SpendResult> {
   const rev = newRev();
   const crush = o.upgradeSignature !== undefined;
@@ -180,15 +239,41 @@ export async function reopenPosition(
       row.wallet,
       o.usd,
     );
-  const r = await spend(db, row.wallet, o.usd, row.id, rev, stmt);
+  const r = await spend(db, row.wallet, o.usd, row.id, rev, stmt, o.requestId);
   return r.ok || r.error !== 'not_applied' ? r : { ok: false, error: 'conflict' };
+}
+
+/**
+ * A verified Crush upgrade the bankroll cannot pay for: the row still becomes a Crush (the chain says so) and
+ * is visible again, but its position is left as is (an open one stays, a closed one stays closed).
+ */
+export async function upgradeWithoutDate(db: D1Database, row: PositionRow, upgradeSignature: string): Promise<boolean> {
+  const res = await db
+    .prepare(
+      `UPDATE swipes SET kind = 'super', upgrade_signature = ?, hidden = 0, pos_rev = ?
+       WHERE id = ? AND wallet = ? AND pos_rev IS ?`,
+    )
+    .bind(upgradeSignature, newRev(), row.id, row.wallet, row.pos_rev)
+    .run();
+  return (res.meta.changes ?? 0) > 0;
+}
+
+/** Records a verified first like the bankroll cannot pay for: a match with no paper position ("no date yet"). */
+export async function insertLikeOnly(db: D1Database, d: Omit<FirstDate, 'usd' | 'tier'>): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, symbol, image_url, pos_rev)
+       VALUES (?, ?, 'devnet', ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    )
+    .bind(crypto.randomUUID(), d.wallet, d.mint, d.deck, d.kind, d.signature, d.blockTime, d.price, d.symbol, d.imageUrl, newRev())
+    .run();
 }
 
 /** Another date: adds to an open position at the current price; entry becomes the weighted average. */
 export async function addToPosition(
   db: D1Database,
   row: PositionRow,
-  o: { usd: number; price: number; tier: Tier | null; upgradeSignature?: string },
+  o: { usd: number; price: number; tier: Tier | null; upgradeSignature?: string; requestId?: string },
 ): Promise<SpendResult> {
   const rev = newRev();
   const addQty = o.usd / o.price;
@@ -201,7 +286,7 @@ export async function addToPosition(
        WHERE id = ? AND wallet = ? AND pos_rev IS ? AND hidden = 0 AND closed_at IS NULL AND qty > 0 AND ${CASH} >= ?`,
     )
     .bind(o.usd, addQty, o.usd, addQty, o.tier, rev, ...(crush ? [o.upgradeSignature] : []), row.id, row.wallet, row.pos_rev, row.wallet, o.usd);
-  const r = await spend(db, row.wallet, o.usd, row.id, rev, stmt);
+  const r = await spend(db, row.wallet, o.usd, row.id, rev, stmt, o.requestId);
   return r.ok || r.error !== 'not_applied' ? r : { ok: false, error: 'conflict' };
 }
 
@@ -212,7 +297,7 @@ export async function addToPosition(
 export async function closePosition(db: D1Database, row: PositionRow, exitPrice: number | null): Promise<number | null> {
   const rev = newRev();
   const open = isOpen(row);
-  const credit = open && exitPrice !== null ? (row.qty as number) * exitPrice : 0;
+  const credit = open && exitPrice !== null ? r2((row.qty as number) * exitPrice) : 0;
   const res = await db.batch([
     ensureUser(db, row.wallet),
     db

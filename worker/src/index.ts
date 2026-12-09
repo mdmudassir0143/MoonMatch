@@ -11,6 +11,7 @@ import { meRoutes } from './me/routes';
 import { runGhostCron } from './push/cron';
 import { picksRoutes } from './picks/routes';
 import { practiceRoutes } from './practice/routes';
+import { purgePracticeRequests } from './practice/positions';
 import { pushRoutes } from './push/routes';
 import { settingsRoutes, swapRoutes } from './swap/routes';
 import { swipeRoutes } from './swipes/routes';
@@ -78,6 +79,7 @@ export default {
     );
     ctx.waitUntil(purgeExpiredNonces(env).catch((err) => console.error('nonce purge failed', err)));
     ctx.waitUntil(cachePurgeExpired(env));
+    ctx.waitUntil(purgePracticeRequests(env.DB).catch((err) => console.error('practice request purge failed', err)));
   },
 };
 export { app };

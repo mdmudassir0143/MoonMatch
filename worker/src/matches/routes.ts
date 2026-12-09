@@ -7,7 +7,7 @@ import { getCachedPerks } from '../solana/perks';
 import { cacheGet, cachePrefetch, cachePut } from '../cache';
 import { defaultSwipeChain, type SwipeChain } from '../solana/verifySwipe';
 import { NOT_SELL, notSoldOut, soldOutCte } from '../swipes/soldOut';
-import { cashOf, closePosition, isOpen, parseUsd, positionFields, reopenPosition, type PositionRow } from '../practice/positions';
+import { cashOf, closePosition, isOpen, parseUsd, positionFields, positionOf, practiceTier, reopenPosition, type PositionRow } from '../practice/positions';
 
 export interface MatchDeps {
   prices?: (env: Env, mints: string[]) => Promise<Record<string, string>>;
@@ -121,7 +121,11 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     const current = await priceMap(env, mints, MAX_LEADER_MINTS);
 
     const byWallet = new Map<string, typeof results>();
-    for (const x of results) byWallet.set(x.wallet, [...(byWallet.get(x.wallet) ?? []), x]);
+    for (const x of results) {
+      const list = byWallet.get(x.wallet);
+      if (list) list.push(x);
+      else byWallet.set(x.wallet, [x]);
+    }
     const out: Omit<LeaderRow, 'verifiedSeeker' | 'skrHolder'>[] = [];
     for (const [wallet, rows] of byWallet) {
       if (rows.length < TASTE.minPicks) continue;
@@ -212,6 +216,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     }
     const usd = parseUsd(body.usdAmount);
     if (usd === null) return c.json({ error: 'invalid_amount' }, 400);
+    tier = practiceTier(tier, usd);
     const wallet = c.get('wallet');
     const db = c.env.DB;
     try {
@@ -238,7 +243,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     }
     const fresh = await select();
     if (!fresh) return c.json({ error: 'conflict' }, 409);
-    return c.json({ ok: true, match: toMatchRow(fresh as DbRow, cur), cashUsd: await cashOf(db, wallet) });
+    return c.json({ ok: true, match: toMatchRow(fresh as DbRow, cur), position: positionOf(fresh), cashUsd: await cashOf(db, wallet) });
   });
 
   r.get('/matches', async (c) => {
@@ -303,7 +308,11 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     const current = await priceMap(c.env, mints, 100);
 
     const byWallet = new Map<string, DbRow[]>();
-    for (const x of results) byWallet.set(x.wallet, [...(byWallet.get(x.wallet) ?? []), x]);
+    for (const x of results) {
+      const list = byWallet.get(x.wallet);
+      if (list) list.push(x);
+      else byWallet.set(x.wallet, [x]);
+    }
 
     const scored: Omit<LeaderRow, 'verifiedSeeker' | 'skrHolder'>[] = [];
     for (const [wallet, rows] of byWallet) {

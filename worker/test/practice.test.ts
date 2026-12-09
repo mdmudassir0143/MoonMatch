@@ -68,6 +68,8 @@ function build(likeKind = 0) {
 }
 
 async function call(a: Hono<AppEnv>, path: string, method = 'GET', body?: unknown, wallet = KW) {
+  // Another date requires a client requestId; tests that do not care get a fresh one per call.
+  if (path.endsWith('/add') && body && typeof body === 'object' && !('requestId' in body)) body = { ...body, requestId: crypto.randomUUID() };
   const token = await signJwt(e, wallet);
   const res = await a.request(
     path,
@@ -116,20 +118,21 @@ describe('first Practice date (POST /swipes devnet)', () => {
     expect(await rowOf(M1)).toBeNull();
     expect(await cash()).toBeNull();
   });
-  it('insufficient_bankroll when the amount exceeds free cash; nothing recorded, cash untouched', async () => {
+  it('more than free cash: the like is kept as a match with no date, cash untouched', async () => {
     const a = build();
     const r = await date(a, M1, 1000.01);
-    expect(r).toEqual({ status: 400, json: { error: 'insufficient_bankroll' } });
-    expect(await rowOf(M1)).toBeNull();
-    expect((await date(a, M1, 1000)).status).toBe(200); // exactly all-in is fine
+    expect(r.json).toMatchObject({ recorded: true, bankrollShort: true, position: null, cashUsd: 1000 });
+    expect(await rowOf(M1)).toMatchObject({ qty: null, usd_amount: null });
+    expect((await date(a, M2, 1000)).json.bankrollShort).toBe(false); // exactly all-in is fine
     expect(await cash()).toBe(0);
-    expect((await date(a, M2, 0.01)).json).toEqual({ error: 'insufficient_bankroll' });
+    expect((await date(a, M3, 0.01)).json).toMatchObject({ bankrollShort: true, position: null });
+    expect(await cash()).toBe(0);
   });
-  it('concurrent double spend: only one of two dates that together exceed the cash lands', async () => {
+  it('concurrent double spend: only one of two dates that together exceed the cash gets a position', async () => {
     const a = build();
     const [r1, r2] = await Promise.all([date(a, M1, 600), date(a, M2, 600)]);
-    expect([r1.status, r2.status].sort()).toEqual([200, 400]);
-    expect([r1.json.error, r2.json.error]).toContain('insufficient_bankroll');
+    expect([r1.status, r2.status]).toEqual([200, 200]);
+    expect([r1.json.bankrollShort, r2.json.bankrollShort].sort()).toEqual([false, true]);
     expect(await cash()).toBe(400);
     const n = await e.DB.prepare("SELECT COUNT(*) AS n FROM swipes WHERE qty IS NOT NULL").first<{ n: number }>();
     expect(n!.n).toBe(1);
@@ -151,7 +154,7 @@ describe('Another date (POST /practice/positions/:mint/add)', () => {
     prices[M1] = '4';
     const r = await call(a, `/practice/positions/${M1}/add`, 'POST', { usdAmount: 100, tier: 'coffee' }); // +25 @ 4
     expect(r.status).toBe(200);
-    expect(r.json.match).toMatchObject({ qty: 75, investedUsd: 200, tier: 'dinner', currentPriceUsd: 4 });
+    expect(r.json.match).toMatchObject({ qty: 75, investedUsd: 200, tier: 'custom', currentPriceUsd: 4 }); // $100 is not the Dinner tier
     expect(r.json.match.entryPriceUsd).toBeCloseTo(200 / 75, 10);
     expect(r.json.cashUsd).toBe(800);
     expect(await cash()).toBe(800);
@@ -249,14 +252,14 @@ describe('re-date after a break up (POST /matches/:mint/rematch)', () => {
     expect((await call(a, `/matches/${M1}/rematch`, 'POST', { network: 'devnet', usdAmount: 5000 })).json).toEqual({ error: 'insufficient_bankroll' });
     expect((await rowOf(M1)).hidden).toBe(1);
   });
-  it('a repeat of the original like signature on a broken-up row also reopens it', async () => {
+  it('a replay of the original like signature never re-dates a broken-up row (no debit)', async () => {
     const a = build();
     await date(a, M1, 100);
     await call(a, `/matches/${M1}/unmatch`, 'POST', { network: 'devnet' }); // +100 -> 1000
     const r = await date(a, M1, 40);
-    expect(r.status).toBe(200);
-    expect(r.json.match).toMatchObject({ investedUsd: 40, qty: 20 });
-    expect(await cash()).toBe(960);
+    expect(r).toMatchObject({ status: 400, json: { detail: 'already_recorded' } });
+    expect(await cash()).toBe(1000);
+    expect((await rowOf(M1)).hidden).toBe(1);
   });
   it('a Crush upgrade on a broken-up like reopens it as a Crush with the new amount', async () => {
     await date(build(), M1, 100);
@@ -290,7 +293,7 @@ describe('bankroll (GET /me/bankroll, POST /me/bankroll/reset)', () => {
     expect(priceCalls).toHaveLength(1);
     expect(r.json).toMatchObject({ cashUsd: 850, onDatesUsd: 200, valueUsd: 1050, changePct: 5 });
     const p1 = r.json.open.find((p: any) => p.mint === M1);
-    expect(p1).toMatchObject({ investedUsd: 100, qty: 50, entryPriceUsd: 2, currentPriceUsd: 3, valueUsd: 150, pnlUsd: 50, pnlPct: 50, tier: 'dinner' });
+    expect(p1).toMatchObject({ investedUsd: 100, qty: 50, entryPriceUsd: 2, currentPriceUsd: 3, valueUsd: 150, pnlUsd: 50, pnlPct: 50, tier: 'custom' });
     delete prices[M2];
     const noPrice = await call(a, '/me/bankroll');
     expect(noPrice.json.open.find((p: any) => p.mint === M2)).toMatchObject({ currentPriceUsd: null, valueUsd: null, pnlUsd: null });
@@ -445,5 +448,81 @@ describe('Practice leaderboard budget', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('review fixes', () => {
+  it('I1: a first date the bankroll cannot pay is still recorded as a match with no date yet', async () => {
+    const a = build();
+    await date(a, M2, 990); // cash 10
+    const r = await date(a, M1, 50);
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ recorded: true, position: null, bankrollShort: true, cashUsd: 10 });
+    expect(r.json.match).toMatchObject({ mint: M1, qty: null, investedUsd: null, usdAmount: null });
+    expect(await rowOf(M1)).toMatchObject({ usd_amount: null, qty: null, hidden: 0, entry_price_usd: 2 });
+    expect(await cash()).toBe(10);
+    // it is a match (in /matches), and Another date opens the position once cash allows
+    expect((await call(a, '/matches?network=devnet')).json.matches.map((m: any) => m.mint).sort()).toEqual([M1, M2].sort());
+    expect((await call(a, `/practice/positions/${M1}/add`, 'POST', { usdAmount: 50 })).json).toEqual({ error: 'insufficient_bankroll' });
+    const add = await call(a, `/practice/positions/${M1}/add`, 'POST', { usdAmount: 10, tier: 'coffee' });
+    expect(add.status).toBe(200);
+    expect(add.json.position).toEqual({ investedUsd: 10, qty: 5, entryPriceUsd: 2, tier: 'coffee' });
+    expect(await cash()).toBe(0);
+  });
+  it('I1: a paid first date reports its position and bankrollShort false', async () => {
+    const r = await date(build(), M1, 50);
+    expect(r.json).toMatchObject({ bankrollShort: false, position: { investedUsd: 50, qty: 25, entryPriceUsd: 2, tier: 'dinner' } });
+  });
+  it('I1: a verified Crush upgrade the bankroll cannot pay still becomes a Crush, position untouched', async () => {
+    await date(build(), M1, 100);
+    await date(build(), M2, 900); // cash 0
+    const r = await call(build(1), '/swipes', 'POST', { signature: sig(9), network: 'devnet', mint: M1, deck: 'fresh', kind: 'super', usdAmount: 250, tier: 'weekend' });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ bankrollShort: true, match: { kind: 'super', investedUsd: 100 } });
+    expect(await cash()).toBe(0);
+  });
+  it('I2: a retried Another date with the same requestId never debits twice', async () => {
+    const a = build();
+    await date(a, M1, 100);
+    const body = { usdAmount: 50, tier: 'dinner', requestId: 'req-0001-abcd' };
+    const r1 = await call(a, `/practice/positions/${M1}/add`, 'POST', body);
+    const r2 = await call(a, `/practice/positions/${M1}/add`, 'POST', body);
+    expect(r1.json).toMatchObject({ ok: true, replayed: false, cashUsd: 850 });
+    expect(r2.status).toBe(200);
+    expect(r2.json).toMatchObject({ ok: true, replayed: true, cashUsd: 850, position: { investedUsd: 150 } });
+    const [c1, c2] = await Promise.all([
+      call(a, `/practice/positions/${M1}/add`, 'POST', { ...body, requestId: 'req-0002-abcd' }),
+      call(a, `/practice/positions/${M1}/add`, 'POST', { ...body, requestId: 'req-0002-abcd' }),
+    ]);
+    expect([c1.status, c2.status].filter((s) => s === 200).length).toBeGreaterThanOrEqual(1);
+    expect(await cash()).toBe(800);
+    expect((await rowOf(M1)).usd_amount).toBe(200);
+    // a different id is a new date; a missing or malformed id is rejected
+    expect((await call(a, `/practice/positions/${M1}/add`, 'POST', { usdAmount: 10, requestId: 'req-0003-abcd' })).status).toBe(200);
+    expect((await call(a, `/practice/positions/${M1}/add`, 'POST', { usdAmount: 10, requestId: 'x' })).json).toEqual({ error: 'invalid_request' });
+    expect(await cash()).toBe(790);
+  });
+  it('I2: a request id whose write failed (insufficient bankroll) is not burnt', async () => {
+    const a = build();
+    await date(a, M1, 950);
+    const body = { usdAmount: 60, requestId: 'req-fail-0001' };
+    expect((await call(a, `/practice/positions/${M1}/add`, 'POST', body)).json).toEqual({ error: 'insufficient_bankroll' });
+    await call(a, `/matches/${M2}/unmatch`, 'POST', { network: 'devnet' });
+    await e.DB.prepare('UPDATE users SET practice_cash = 100 WHERE wallet = ?').bind(KW).run();
+    expect((await call(a, `/practice/positions/${M1}/add`, 'POST', body)).json).toMatchObject({ replayed: false, cashUsd: 40 });
+  });
+  it('M2/M3: amounts round to cents (min $0.01) and a tier label must match its amount', async () => {
+    const a = build();
+    expect((await date(a, M1, 0.004)).json).toEqual({ error: 'invalid_amount' });
+    const r = await date(a, M1, 33.333, { tier: 'coffee' });
+    expect(r.json.position).toMatchObject({ investedUsd: 33.33, tier: 'custom' });
+    expect(await cash()).toBe(966.67);
+    expect((await date(a, M2, 250, { tier: 'weekend' })).json.position.tier).toBe('weekend');
+  });
+  it('M4: a first date opens in the run it was recorded in (server time)', async () => {
+    const a = build();
+    await e.DB.prepare('INSERT INTO users (wallet, created_at, practice_run_at) VALUES (?, 0, ?)').bind(KW, nowSec() + 5).run();
+    await date(a, M1, 10);
+    expect((await rowOf(M1)).opened_at).toBeGreaterThanOrEqual(nowSec() - 2);
   });
 });
