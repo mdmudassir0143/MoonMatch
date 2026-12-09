@@ -2,7 +2,7 @@
   "expo": {
     "name": "Moonmatch",
     "slug": "moonmatch",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "moonmatch",
@@ -20,7 +20,7 @@
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false,
       "package": "app.moonmatch",
-      "versionCode": 2,
+      "versionCode": 3,
       "runtimeVersion": {
         "policy": "appVersion"
       }
