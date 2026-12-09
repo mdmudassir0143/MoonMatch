@@ -211,7 +211,7 @@ const makeStyles = ({ colors, typography }: Theme) =>
     backdrop: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' },
     dismissArea: { flex: 1 },
     sheet: {
-      backgroundColor: colors.surface,
+      backgroundColor: colors.sheet,
       borderTopLeftRadius: radii.lg,
       borderTopRightRadius: radii.lg,
       paddingHorizontal: 20,

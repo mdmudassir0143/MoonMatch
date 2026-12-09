@@ -28,6 +28,8 @@ export interface Palette {
   warn: string
   /** Text and icons on a brand fill. Always white. */
   onBrand: string
+  /** The user's chat bubble: a deeper brand so its regular body text in `onBrand` passes AA (4.5:1). */
+  bubble: string
   /** Selected segment of a toggle (Flirt | Commit, Theme) and the text on it. */
   knob: string
   onKnob: string
@@ -71,6 +73,7 @@ const dark: Palette = {
   crush: '#7C8CFF',
   warn: '#FFC145',
   onBrand: '#FFFFFF',
+  bubble: '#D42146',
   knob: '#3A3A44',
   onKnob: '#F5F5F7',
   sheet: '#1C1C22',
@@ -111,6 +114,7 @@ const light: Palette = {
   crush: '#4A59E0',
   warn: '#8F6200',
   onBrand: '#FFFFFF',
+  bubble: '#D42146',
   knob: '#FFFFFF',
   onKnob: '#121216',
   sheet: '#FFFFFF',

@@ -50,7 +50,7 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
 
 const accent = (colors: Palette): Record<DialogTone, string> => ({ default: colors.brand, danger: colors.down })
 
-/** The themed card itself: surface card on an ink scrim, Bricolage title, Inter body, stacked buttons. */
+/** The themed card itself: sheet-coloured card on the strong scrim, Bricolage title, Inter body, stacked buttons. */
 export function Dialog({
   options,
   onConfirm,
@@ -68,7 +68,7 @@ export function Dialog({
     <Modal transparent animationType="fade" visible statusBarTranslucent onRequestClose={onCancel}>
       <View style={styles.root}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel="Close" testID="dialog-scrim">
-          <View style={styles.scrim} />
+          <View style={styles.scrim} testID="dialog-scrim-fill" />
         </Pressable>
         <View style={styles.card} accessibilityViewIsModal testID="dialog">
           {options.icon ? (
@@ -106,11 +106,12 @@ export function DialogHost() {
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-    scrim: { flex: 1, backgroundColor: colors.ink, opacity: 0.78 },
+    // A blocking question: the strong scrim darkens the page in both themes (never a light wash).
+    scrim: { flex: 1, backgroundColor: colors.scrimStrong },
     card: {
       width: '100%',
       maxWidth: 400,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.sheet,
       borderRadius: radii.card,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.line,

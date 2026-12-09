@@ -49,7 +49,7 @@ export function SellPicker({
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: colors.scrimStrong, justifyContent: 'center', padding: spacing.lg },
-    sheet: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.md },
+    sheet: { backgroundColor: colors.sheet, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.md },
     title: { color: colors.text, fontFamily: fonts.display, fontSize: 22, textAlign: 'center' },
     row: { flexDirection: 'row', gap: spacing.sm },
     pct: { flex: 1, paddingHorizontal: 0 },

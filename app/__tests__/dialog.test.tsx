@@ -5,7 +5,8 @@ import { confirm, useDialog } from '../src/components/Dialog'
 import { REAL_MODE_DIALOG, requestNetwork } from '../src/components/NetworkToggle'
 import { useStore } from '../src/state/store'
 import { renderWithProviders } from '../test/test-utils'
-import { Text } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
+import { palettes } from '../src/theme'
 
 // Hoisted above the imports by vitest.
 vi.mock('expo-secure-store', () => ({
@@ -69,6 +70,17 @@ describe('confirm dialog', () => {
     await fireEvent(screen.getByTestId('dialog'), 'requestClose')
     await expect(result).resolves.toBe(false)
     expect(useDialog.getState().current).toBeNull()
+  })
+
+  it('darkens the page behind it with the strong scrim and sits on the sheet colour', async () => {
+    await open()
+    const fill = StyleSheet.flatten(
+      screen.getByTestId('dialog-scrim-fill', { includeHiddenElements: true }).props.style,
+    )
+    // The test phone is light: never the old near-white ink wash.
+    expect(fill.backgroundColor).toBe(palettes.light.scrimStrong)
+    expect(fill.opacity).toBeUndefined()
+    expect(StyleSheet.flatten(screen.getByTestId('dialog').props.style).backgroundColor).toBe(palettes.light.sheet)
   })
 
   it('tapping the scrim cancels', async () => {

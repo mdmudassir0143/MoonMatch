@@ -184,7 +184,7 @@ const makeStyles = ({ colors, typography }: Theme) =>
     dismissArea: { flex: 1 },
     sheet: {
       maxHeight: '80%',
-      backgroundColor: colors.surface,
+      backgroundColor: colors.sheet,
       borderTopLeftRadius: radii.lg,
       borderTopRightRadius: radii.lg,
       paddingHorizontal: 20,

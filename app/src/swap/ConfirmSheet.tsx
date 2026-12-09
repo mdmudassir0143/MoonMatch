@@ -214,7 +214,7 @@ const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
     sheet: {
-      backgroundColor: colors.surface,
+      backgroundColor: colors.sheet,
       borderTopLeftRadius: radii.card,
       borderTopRightRadius: radii.card,
       paddingHorizontal: 20,

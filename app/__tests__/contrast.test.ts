@@ -42,6 +42,14 @@ const PAIRS: Pair[] = [
   ['bg / text (inverse pill)', (p) => p.bg, (p) => p.text, BODY],
   // Button labels on brand are 16px bold, icons on brand are glyphs: the large-text threshold.
   ['white / brand', (p) => p.onBrand, (p) => p.brand, LARGE],
+  // The user's chat bubble carries 15px regular body text: its own deeper fill, held to body AA.
+  ['white / bubble (chat body text)', (p) => p.onBrand, (p) => p.bubble, BODY],
+  // Sheets and dialogs sit on `sheet`.
+  ['muted / sheet', (p) => p.muted, (p) => p.sheet, BODY],
+  ['up / sheet', (p) => p.up, (p) => p.sheet, BODY],
+  ['down / sheet', (p) => p.down, (p) => p.sheet, BODY],
+  ['crush / sheet', (p) => p.crush, (p) => p.sheet, BODY],
+  ['warn / sheet', (p) => p.warn, (p) => p.sheet, BODY],
   ['up / surface', (p) => p.up, (p) => p.surface, BODY],
   ['down / surface', (p) => p.down, (p) => p.surface, BODY],
   ['crush / surface', (p) => p.crush, (p) => p.surface, BODY],
@@ -98,6 +106,18 @@ describe.each(['dark', 'light'] as ThemeMode[])('%s veil', (mode) => {
   ] as [string, [number, number, number]][])('text on the veil over %s', (_name, under) => {
     expect(contrast(rgb(p.text), rgba(p.veil, under))).toBeGreaterThanOrEqual(BODY)
     expect(contrast(rgb(p.muted), rgba(p.veil, under))).toBeGreaterThanOrEqual(LARGE)
+  })
+})
+
+describe.each(['dark', 'light'] as ThemeMode[])('%s scrims', (mode) => {
+  const p = palettes[mode]
+  it.each(['scrim', 'scrimStrong'] as const)('%s darkens what is behind it', (key) => {
+    const over = rgba(p[key], rgb(p.bg))
+    // Never a light wash: in light it darkens the page, in dark it is the page colour or darker.
+    if (mode === 'light') expect(luminance(over)).toBeLessThan(luminance(rgb(p.bg)))
+    else expect(luminance(over)).toBeLessThanOrEqual(luminance(rgb(p.bg)))
+    // A sheet or dialog card on it stands apart from the page under it.
+    expect(contrast(rgb(p.sheet), over)).toBeGreaterThan(mode === 'light' ? 1.5 : 1.05)
   })
 })
 

@@ -405,7 +405,7 @@ const makeStyles = ({ colors }: Theme) =>
     chip: { backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
     chipText: { color: colors.text, fontFamily: fonts.uiSemiBold, fontSize: 13 },
     bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-    userBubble: { alignSelf: 'flex-end', backgroundColor: colors.brand, borderBottomRightRadius: 5 },
+    userBubble: { alignSelf: 'flex-end', backgroundColor: colors.bubble, borderBottomRightRadius: 5 },
     userText: { color: colors.onBrand, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21 },
     botWrap: { alignSelf: 'flex-start', maxWidth: '100%' },
     botBubble: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderBottomLeftRadius: 5 },
