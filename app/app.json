@@ -55,6 +55,12 @@
       "expo-secure-store",
       "expo-sharing",
       [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ],
+      [
         "expo-notifications",
         {
           "defaultChannel": "ghosted"

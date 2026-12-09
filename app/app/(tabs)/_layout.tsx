@@ -1,14 +1,15 @@
 import { Tabs } from 'expo-router'
-import { StyleSheet } from 'react-native'
+import { StyleSheet, type ColorValue } from 'react-native'
 import { Icon, type IconName } from '../../src/components/Icon'
 import { copy } from '../../src/copy'
 import { useTheme } from '../../src/useTheme'
 
-const icon = (name: IconName) =>
-  function TabIcon({ focused }: { focused: boolean }) {
-    const { colors } = useTheme()
-    return <Icon name={name} size={26} color={focused ? colors.brand : colors.muted} />
-  }
+/** Tab icon in the colour the tab bar picks (brand when focused, muted otherwise). Not a component: no hooks. */
+const icon =
+  (name: IconName) =>
+  ({ color }: { color: ColorValue }) => (
+    <Icon name={name} size={26} color={typeof color === 'string' ? color : undefined} />
+  )
 
 /** Icon-only bottom nav (mockups): Deck · Top Picks · Matches · Hall of Flames · Me. */
 export default function TabsLayout() {
