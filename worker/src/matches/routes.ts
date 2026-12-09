@@ -72,14 +72,15 @@ function toMatchRow(x: DbRow, cur: number | null): MatchRow {
  * Flirt exes: devnet paper positions that closed, newest first. One row per wallet + mint, so a re-dated token
  * (open again) has no closed period left to show, and each closed one shows once. A break up closes at the live
  * price (realized = qty x exit - cost, credited); a reset closes without an exit price and without credit
- * (realized null, reason `reset`, also when the reset-closed row was broken up afterwards). Likes that never
- * held a position are not exes.
+ * (realized null, reason `reset`). A reset-closed row that is still visible is still a match (no date yet), so it
+ * only becomes a `reset` ex once it is broken up. Likes that never held a position are not exes.
  */
 async function practiceExes(db: D1Database, wallet: string): Promise<ExRow[]> {
   const { results } = await db
     .prepare(
       `SELECT mint, symbol, image_url, tier, qty, usd_amount, exit_price_usd, closed_at FROM swipes
        WHERE wallet = ? AND network = 'devnet' AND closed_at IS NOT NULL AND qty > 0 AND usd_amount > 0
+         AND NOT (hidden = 0 AND exit_price_usd IS NULL)
        ORDER BY closed_at DESC, rowid DESC LIMIT ?`,
     )
     .bind(wallet, MAX_EXES)

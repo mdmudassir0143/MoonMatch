@@ -9,7 +9,7 @@ const m = vi.hoisted(() => {
       super(`${status} ${code}`)
     }
   }
-  return { ApiError, api: { addPracticeDate: vi.fn(), bankroll: vi.fn() } }
+  return { ApiError, api: { addPracticeDate: vi.fn(), bankroll: vi.fn(), unmatch: vi.fn(), matches: vi.fn() } }
 })
 
 vi.mock('expo-secure-store', () => ({
@@ -20,7 +20,8 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('../src/api', () => ({ api: m.api, ApiError: m.ApiError }))
 vi.mock('../src/solana/sleep', () => ({ sleep: async () => {} }))
 
-import { addPracticeDate, isRetryable, newRequestId, practiceDateError } from '../src/dates/practice'
+import { addPracticeDate, isRetryable, newRequestId, practiceBreakUp, practiceDateError } from '../src/dates/practice'
+import { resetMatches, useMatches } from '../src/matches/matchesStore'
 import { resetBankroll, useBankroll } from '../src/dates/bankrollStore'
 import { addSpent, dailyRemainingUsd, spentTodayUsd } from '../src/dates/dailySpend'
 import { copy } from '../src/copy'
@@ -136,5 +137,32 @@ describe('daily spend', () => {
     const me = (spent: number) => ({ spend: { dailyCapUsd: 100 }, spentTodayUsd: spent }) as never
     expect(dailyRemainingUsd(me(42.5), s, 'W', now)).toBe(57.5)
     expect(dailyRemainingUsd(me(10), s, 'W', now)).toBe(70)
+  })
+})
+
+describe('practiceBreakUp', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetMatches()
+    m.api.bankroll.mockResolvedValue(null)
+  })
+
+  it('removes the match and reloads the matches, so the new ex shows under Exes', async () => {
+    const ex = {
+      mint: 'M1',
+      symbol: 'WIF',
+      imageUrl: null,
+      tier: null,
+      investedUsd: 50,
+      realizedPnlUsd: 10,
+      realizedPnlPct: 20,
+      closedAt: '2026-12-09T00:00:00Z',
+      reason: 'breakup' as const,
+    }
+    m.api.unmatch.mockResolvedValue({ ok: true, creditedUsd: 60, cashUsd: 1010 })
+    m.api.matches.mockResolvedValue({ matches: [], exes: [ex] })
+    expect(await practiceBreakUp('M1', 'WIF')).toBe(60)
+    expect(m.api.matches).toHaveBeenCalledWith('devnet')
+    await vi.waitFor(() => expect(useMatches.getState().exes).toEqual([ex]))
   })
 })

@@ -67,12 +67,11 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * The closed (fully sold) periods of one mint's rows in chronological order, newest first. A period is every row
  * after the previous 100% sell up to and including the next one (the same rule as `soldOutCte`). Realized P&L =
  * the proceeds of every sell in the period minus the dollars chosen for its buys (older buys: the SOL spent).
- * It is null when a counted buy recorded no amount. A period without any buy row is skipped.
+ * Rows without a positive amount are not buys (as in realPositionOf). A period without any buy is skipped.
  */
 export function realExesOf(rows: RealHistoryRow[]): ExRow[] {
   const out: ExRow[] = [];
   let invested = 0;
-  let investedKnown = true;
   let proceeds = 0;
   let buys = 0;
   let tier: Tier | null = null;
@@ -85,8 +84,8 @@ export function realExesOf(rows: RealHistoryRow[]): ExRow[] {
       proceeds += -r.usd_amount;
       if (r.sell_percent === null || r.sell_percent < 100) continue;
       if (buys > 0) {
-        const inv = investedKnown && invested > 0 ? r2(invested) : null;
-        const pnl = inv === null ? null : r2(proceeds - inv);
+        const inv = r2(invested);
+        const pnl = r2(proceeds - inv);
         out.push({
           mint: r.mint,
           symbol: symbol ?? r.mint.slice(0, 4),
@@ -94,23 +93,23 @@ export function realExesOf(rows: RealHistoryRow[]): ExRow[] {
           tier,
           investedUsd: inv,
           realizedPnlUsd: pnl,
-          realizedPnlPct: inv === null || pnl === null ? null : r2((pnl / inv) * 100),
+          realizedPnlPct: r2((pnl / inv) * 100),
           closedAt: new Date((r.block_time ?? 0) * 1000).toISOString(),
           reason: 'sold',
         });
       }
       invested = 0;
-      investedKnown = true;
       proceeds = 0;
       buys = 0;
       tier = null;
       continue;
     }
+    // Like realPositionOf: a row without a positive amount is not a buy.
+    const usd = r.date_usd ?? r.usd_amount ?? 0;
+    if (!(usd > 0)) continue;
     buys++;
     if (r.tier) tier = r.tier;
-    const usd = r.date_usd ?? r.usd_amount;
-    if (usd !== null && usd > 0) invested += usd;
-    else investedKnown = false;
+    invested += usd;
   }
   return out.reverse();
 }

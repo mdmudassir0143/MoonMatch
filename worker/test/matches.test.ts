@@ -221,7 +221,7 @@ describe('GET /matches exes (Flirt)', () => {
 
   it('lists broken-up and reset-closed dates newest first with realized P&L; open dates and like-only break ups are not exes', async () => {
     await dated('BROKE', { usd: 50, qty: 10, closedAt: 2000, exit: 6, hidden: 1, tier: 'dinner' });
-    await dated('RESET', { usd: 25, qty: 5, closedAt: 3000, exit: null, hidden: 0, tier: 'coffee' });
+    await dated('RESET', { usd: 25, qty: 5, closedAt: 3000, exit: null, hidden: 1, tier: 'coffee' });
     await dated('OPEN', { usd: 10, qty: 1 });
     await dated('LIKEONLY', { usd: undefined, qty: null, closedAt: 2500, hidden: 1 });
     await e.DB.prepare("UPDATE swipes SET usd_amount = NULL WHERE mint = 'LIKEONLY'").run();
@@ -252,7 +252,7 @@ describe('GET /matches exes (Flirt)', () => {
         reason: 'breakup',
       },
     ]);
-    expect(body.matches.map((m) => m.mint).sort()).toEqual(['OPEN', 'RESET']);
+    expect(body.matches.map((m) => m.mint).sort()).toEqual(['OPEN']);
   });
 
   it('a reset-closed date broken up later stays a reset ex (no credit); a losing break up is negative', async () => {
@@ -263,6 +263,13 @@ describe('GET /matches exes (Flirt)', () => {
       ['RB', 'reset', null, null],
       ['LOSS', 'breakup', -10, -25],
     ]);
+  });
+
+  it('a reset-closed date that is still a visible match is not also an ex', async () => {
+    await dated('STILL', { usd: 25, qty: 5, closedAt: 3000, exit: null, hidden: 0 });
+    const body = await exes();
+    expect(body.matches.map((m) => m.mint)).toEqual(['STILL']);
+    expect(body.exes).toEqual([]);
   });
 
   it('a re-dated token (open again) is a match, not an ex', async () => {
@@ -344,11 +351,16 @@ describe('GET /matches exes (Commit)', () => {
     expect((await body()).exes).toEqual([]);
   });
 
-  it('P&L is null when the buy recorded no amount (never guessed)', async () => {
+  it('rows without an amount are not buys, as for the open position: they neither void the P&L nor make an ex', async () => {
+    await insert(W, 'MIXED', { usd: 10, t: 1000 });
+    await insert(W, 'MIXED', { usd: null, t: 1500 });
+    await insert(W, 'MIXED', { usd: -12, t: 2000, pct: 100 });
     await insert(W, 'NULLBUY', { usd: null, t: 1000 });
     await insert(W, 'NULLBUY', { usd: -6, t: 2000, pct: 100 });
-    const [x] = (await body()).exes;
-    expect([x.mint, x.investedUsd, x.realizedPnlUsd, x.realizedPnlPct, x.reason]).toEqual(['NULLBUY', null, null, null, 'sold']);
+    const list = (await body()).exes;
+    expect(list.map((x: any) => [x.mint, x.investedUsd, x.realizedPnlUsd, x.realizedPnlPct, x.reason])).toEqual([
+      ['MIXED', 10, 2, 20, 'sold'],
+    ]);
   });
 });
 

@@ -75,6 +75,8 @@ export async function practiceBreakUp(mint: string, symbol: string): Promise<num
   const res = await api.unmatch(mint, 'devnet')
   const credited = typeof res.creditedUsd === 'number' ? res.creditedUsd : 0
   useMatches.getState().remove(mint)
+  // Reload the matches so the new ex shows under Exes at once (the store keeps them).
+  void useMatches.getState().load('devnet')
   refreshBankroll()
   toast(credited > 0 ? copy.dating.brokeUpCredited(symbol, credited) : copy.brokeUp(symbol), 'success')
   return credited
