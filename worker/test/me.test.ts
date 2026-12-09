@@ -133,11 +133,11 @@ describe('parseFaucetSecretKey', () => {
 });
 
 describe('dailyAllowance', () => {
-  it('50 / 75 / 60 / 85', () => {
-    expect(dailyAllowance({ verifiedSeeker: false, skrHolder: false })).toBe(50);
-    expect(dailyAllowance({ verifiedSeeker: false, skrHolder: true })).toBe(75);
-    expect(dailyAllowance({ verifiedSeeker: true, skrHolder: false })).toBe(60);
-    expect(dailyAllowance({ verifiedSeeker: true, skrHolder: true })).toBe(85);
+  it('10 / 35 / 20 / 45', () => {
+    expect(dailyAllowance({ verifiedSeeker: false, skrHolder: false })).toBe(10);
+    expect(dailyAllowance({ verifiedSeeker: false, skrHolder: true })).toBe(35);
+    expect(dailyAllowance({ verifiedSeeker: true, skrHolder: false })).toBe(20);
+    expect(dailyAllowance({ verifiedSeeker: true, skrHolder: true })).toBe(45);
   });
 });
 
@@ -198,7 +198,7 @@ describe('GET /me', () => {
       wallet: WALLET,
       verifiedSeeker: true,
       skrHolder: false,
-      dailyAllowance: 60,
+      dailyAllowance: 20,
       rightSwipesUsedToday: 2,
       spentTodayUsd: 1,
       spend: DEFAULT_SPEND,

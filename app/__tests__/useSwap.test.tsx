@@ -69,7 +69,7 @@ const card = {
   deck: 'fresh',
 } as TokenCard
 const me = {
-  dailyAllowance: 50,
+  dailyAllowance: 10,
   rightSwipesUsedToday: 0,
   spend: { presetsUsd: [1, 5, 10], superMultiplier: 3, dailyCapUsd: 100, slippageBps: 500 },
 } as Me

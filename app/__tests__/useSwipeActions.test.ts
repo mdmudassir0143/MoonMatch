@@ -102,7 +102,7 @@ const matchEntry = {
   usdAmount: null,
   isSuper: false,
 }
-const me = { dailyAllowance: 50, rightSwipesUsedToday: 0 } as Me
+const me = { dailyAllowance: 10, rightSwipesUsedToday: 0 } as Me
 const SOL = 1_000_000_000n
 const SIG = getBase58Decoder().decode(new Uint8Array(64).fill(1))
 

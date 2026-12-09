@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test';
+import { ALLOWANCE } from '@moonmatch/shared';
 import bs58 from 'bs58';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -125,7 +126,7 @@ describe('POST /swipes devnet', () => {
   });
   it('429 when the daily allowance is used up', async () => {
     const now = Math.floor(Date.now() / 1000);
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < ALLOWANCE.base; i++) {
       await e.DB.prepare(
         "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time) VALUES (?, ?, 'devnet', ?, 'fresh', 'like', ?, ?)",
       ).bind(`id${i}`, KW, `m${i}`, `s${i}`, now).run();
@@ -207,7 +208,7 @@ describe('POST /swipes devnet super upgrade', () => {
   it('an upgrade is not counted against the daily allowance', async () => {
     await post(build(), devBody());
     const now = Math.floor(Date.now() / 1000);
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < ALLOWANCE.base; i++) {
       await e.DB.prepare(
         "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time) VALUES (?, ?, 'devnet', ?, 'fresh', 'like', ?, ?)",
       ).bind(`up${i}`, KW, `um${i}`, `us${i}`, now).run();
@@ -259,7 +260,7 @@ describe('POST /swipes mainnet', () => {
     sell.meta.preTokenBalances[0].uiTokenAmount.amount = '900000';
     sell.meta.postBalances[0] = 5100000000;
     const now = Math.floor(Date.now() / 1000);
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < ALLOWANCE.base; i++) {
       await e.DB.prepare(
         "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time) VALUES (?, ?, 'devnet', ?, 'fresh', 'like', ?, ?)",
       ).bind(`id${i}`, SW, `m${i}`, `s${i}`, now).run();
@@ -333,7 +334,7 @@ describe('Real allowance: first dates only', () => {
   const mBody = (over: object = {}) => ({ signature: SIG, network: 'mainnet', mint: BUY_MINT, deck: 'ai', kind: 'like', ...over });
   const useUp = async () => {
     const now = nowSec();
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < ALLOWANCE.base; i++) {
       await e.DB.prepare(
         "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time) VALUES (?, ?, 'devnet', ?, 'fresh', 'like', ?, ?)",
       ).bind(`id${i}`, SW, `m${i}`, `s${i}`, now).run();
@@ -351,7 +352,7 @@ describe('Real allowance: first dates only', () => {
     expect(res.status).toBe(200);
     expect((await e.DB.prepare('SELECT another_date FROM swipes WHERE signature = ?').bind(SIG).first<any>()).another_date).toBe(1);
     const { rightSwipesUsedToday } = await import('../src/swipes/usage');
-    expect(await rightSwipesUsedToday(e, SW)).toBe(50);
+    expect(await rightSwipesUsedToday(e, SW)).toBe(ALLOWANCE.base);
   });
   it('a first date (no position held) is still blocked when the allowance is used up', async () => {
     await useUp();

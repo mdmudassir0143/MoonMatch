@@ -22,7 +22,7 @@ import { resetBankroll } from '../src/dates/bankrollStore'
 import { useStore } from '../src/state/store'
 
 const me = {
-  dailyAllowance: 50,
+  dailyAllowance: 10,
   rightSwipesUsedToday: 0,
   spend: { presetsUsd: [1, 5, 25], superMultiplier: 3, dailyCapUsd: 100, slippageBps: 500 },
 } as Me

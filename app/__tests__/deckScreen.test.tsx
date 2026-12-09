@@ -92,7 +92,7 @@ import { MATCHES_TIMEOUT_MS, resetMatches, useMatches } from '../src/matches/mat
 import { useStore } from '../src/state/store'
 import { resetBankroll } from '../src/dates/bankrollStore'
 
-const me = { dailyAllowance: 50, rightSwipesUsedToday: 4 } as Me
+const me = { dailyAllowance: 10, rightSwipesUsedToday: 4 } as Me
 
 beforeEach(() => {
   m.cards = [card]
@@ -108,8 +108,8 @@ beforeEach(() => {
 describe('Deck screen chrome', () => {
   it('a Practice | Real switch with the likes count beside it; Real asks first, Practice is instant', async () => {
     await renderWithProviders(<DeckScreen />)
-    expect(screen.getByText('46 left')).toBeTruthy()
-    expect(screen.queryByText('Practice · 46')).toBeNull()
+    expect(screen.getByText('6 left')).toBeTruthy()
+    expect(screen.queryByText('Practice · 6')).toBeNull()
     const practice = screen.getByLabelText('Practice mode')
     const real = screen.getByLabelText('Real mode')
     expect(practice.props.accessibilityRole).toBe('switch')

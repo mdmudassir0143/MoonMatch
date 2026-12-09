@@ -15,3 +15,10 @@ describe('dating tiers', () => {
     for (const t of ['lunch', '', null, undefined, 3]) expect(isTier(t)).toBe(false);
   });
 });
+
+describe('daily swipe allowance', () => {
+  it('base 10, Seeker +10, SKR +25', async () => {
+    const { ALLOWANCE } = await import('../src');
+    expect(ALLOWANCE).toEqual({ base: 10, skr: 25, seeker: 10, skrThreshold: 100 });
+  });
+});
