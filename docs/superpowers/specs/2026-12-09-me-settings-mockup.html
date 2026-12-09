@@ -1,0 +1,150 @@
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap');
+.dark{--knobtxt:#F5F5F7;--bg:#0F0F11;--s1:#18181C;--s2:#232329;--line:#ffffff10;--txt:#F5F5F7;--mut:#8E8E98;--brand:#FF3B5C;--up:#3DDC97;--down:#FF3B5C;--crush:#7C8CFF;--warn:#FFC145;--knob:#3A3A44}
+.light{--knobtxt:#121216;--bg:#F6F5F2;--s1:#FFFFFF;--s2:#EFEEEA;--line:#0000000F;--txt:#121216;--mut:#6B6B76;--brand:#E5284A;--up:#109A62;--down:#E5284A;--crush:#4F5FE8;--warn:#C98A00;--knob:#FFFFFF}
+.grid{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;margin:10px 0 26px}
+.v{width:250px}
+.ph{width:250px;height:540px;border-radius:38px;background:#050507;padding:8px;box-shadow:0 22px 55px rgba(0,0,0,.4)}
+.light .ph,.ph.light{background:#D9D8D3}
+.sc{width:100%;height:100%;border-radius:31px;background:var(--bg);color:var(--txt);font-family:Inter;overflow:hidden;display:flex;flex-direction:column;font-size:11px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 6px}
+.ttl{font:800 20px 'Bricolage Grotesque'}
+.ib{width:30px;height:30px;border-radius:50%;background:var(--s1);display:flex;align-items:center;justify-content:center;font-size:15px}
+.who{display:flex;align-items:center;gap:9px;padding:4px 14px 8px}
+.av{width:40px;height:40px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font:800 15px 'Bricolage Grotesque'}
+.mono{font-family:'JetBrains Mono';font-size:10.5px}.m{color:var(--mut)}.g{color:var(--up)}.r{color:var(--down)}.cr{color:var(--crush)}
+.badge{font-size:9px;font-weight:700;padding:2px 6px;border-radius:6px;background:color-mix(in srgb,var(--crush) 18%,transparent);color:var(--crush)}
+.blk{margin:6px 11px;padding:11px;border-radius:15px;background:var(--s1)}
+.k{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.mode{display:flex;background:var(--s2);border-radius:12px;padding:3px;margin-top:8px}
+.mode span{flex:1;text-align:center;padding:7px 0;border-radius:9px;font-weight:700;font-size:11.5px;color:var(--mut);display:flex;gap:5px;justify-content:center;align-items:center}
+.mode .on{background:var(--knob);color:var(--knobtxt);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.mode .on.real{background:var(--brand);color:#fff}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
+.st{background:var(--s2);border-radius:10px;padding:7px 8px}.st b{display:block;font:800 15px 'Bricolage Grotesque';margin-top:2px}
+.big{font:800 26px 'Bricolage Grotesque';margin-top:3px}
+.bar{display:flex;height:7px;border-radius:4px;overflow:hidden;margin:9px 0 4px;background:var(--s2)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.dot{width:22px;height:22px;border-radius:50%;margin-right:7px}
+.lnk{display:flex;align-items:center;justify-content:space-between;padding:11px 12px;margin:6px 11px;border-radius:14px;background:var(--s1);font-weight:600}
+.cap{margin-top:9px;font-size:11.5px;line-height:1.45}.cap b{display:block;font-size:13.5px}
+.sec{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);padding:10px 16px 3px}
+.grp{margin:0 11px;border-radius:14px;background:var(--s1);padding:0 12px}
+.it{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid var(--line)}
+.it:last-child{border:0}
+.it i.lead{font-size:15px;color:var(--mut);width:18px}
+.it .t{flex:1}
+.sw{width:32px;height:19px;border-radius:10px;background:var(--up);position:relative}.sw::after{content:'';position:absolute;right:2px;top:2px;width:15px;height:15px;border-radius:50%;background:#fff}
+.sw.off{background:var(--s2)}.sw.off::after{left:2px;right:auto}
+.seg3{display:flex;background:var(--s2);border-radius:9px;padding:2px}.seg3 span{padding:4px 7px;border-radius:7px;font-size:9.5px;font-weight:700;color:var(--mut)}.seg3 .on{background:var(--knob);color:var(--knobtxt)}
+table.nm{border-collapse:collapse;margin:8px auto 4px;font-size:12.5px;max-width:860px;width:100%}
+table.nm th,table.nm td{border-bottom:1px solid #8883;padding:7px 8px;text-align:left;vertical-align:top}
+table.nm th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.7}
+tr.pick td{font-weight:700}
+</style>
+
+<h2>Set A, with "My dates" and fixed contrast</h2>
+<p class="subtitle">Flirt / Commit, Date fund, Dating now, Exes. "Roster" becomes "My dates". The selected toggle is now readable in both themes.</p>
+<table class="nm">
+<tr><th></th><th>Practice</th><th>Real</th><th>Portfolio</th><th>Bankroll</th><th>Open dates</th><th>Closed dates</th></tr>
+<tr class="pick"><td>A ★</td><td>Flirt</td><td>Commit</td><td>My dates</td><td>Date fund</td><td>Seeing</td><td>Exes</td></tr>
+<tr><td>B</td><td>Speed dating</td><td>Going steady</td><td>Love life</td><td>Dating budget</td><td>Dating</td><td>Past flames</td></tr>
+<tr><td>C</td><td>Play</td><td>For real</td><td>Little black book</td><td>Play money</td><td>Current dates</td><td>Breakups</td></tr>
+<tr><td>D</td><td>Window shop</td><td>Wifed up</td><td>Your hearts</td><td>Heart fund</td><td>Crushes</td><td>Ghosts</td></tr>
+</table>
+<p class="subtitle" style="text-align:center">★ A: short enough for a toggle, "Commit" says real money without the word money, "Roster" is real dating slang for who you're seeing.</p>
+
+<div class="grid">
+  <!-- Me dark -->
+  <div class="v"><div class="ph dark"><div class="sc">
+    <div class="top"><span class="ttl">Me</span><span class="ib"><i class="ph-bold ph-gear-six"></i></span></div>
+    <div class="who"><div class="av">7X</div><div><div style="font-weight:700;font-size:12.5px">7xKX…9fQa <i class="ph-bold ph-copy m"></i></div><div style="margin-top:3px;display:flex;gap:4px"><span class="badge">Verified Seeker</span></div></div></div>
+    <div class="blk"><div class="k">Mode</div>
+      <div class="mode"><span class="on"><i class="ph-bold ph-heart"></i>Flirt</span><span><i class="ph-bold ph-diamond"></i>Commit</span></div>
+      <div class="m" style="font-size:10px;margin-top:6px">Flirt uses play money. Nothing real moves.</div></div>
+    <div class="blk"><div class="k">Taste</div>
+      <div class="stats"><div class="st"><span class="m" style="font-size:9px">Score</span><b>72</b></div><div class="st"><span class="m" style="font-size:9px">Dates</span><b>14</b></div><div class="st"><span class="m" style="font-size:9px">Hit rate</span><b class="g">64%</b></div></div></div>
+    <div class="blk"><div style="display:flex;justify-content:space-between;align-items:center"><span class="k">My dates</span><span class="cr" style="font-size:10px;font-weight:600">See all</span></div>
+      <div class="m" style="font-size:10px;margin-top:6px">Date fund</div>
+      <div style="display:flex;align-items:baseline;gap:7px"><span class="big">$1,038.40</span><span class="g" style="font-weight:700;font-size:11px">+3.8%</span></div>
+      <div class="bar"><div style="width:29%;background:var(--crush)"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:9.5px" class="m"><span>$300 on dates</span><span>$738 free</span></div>
+      <div style="margin-top:6px">
+        <div class="row"><span style="display:flex;align-items:center"><span class="dot" style="background:#C9A43B"></span>PAXG <span class="m" style="margin-left:5px">Dinner</span></span><b class="g">+4.2%</b></div>
+        <div class="row"><span style="display:flex;align-items:center"><span class="dot" style="background:#E8742E"></span>arc <span class="m" style="margin-left:5px">Weekend</span></span><b class="g">+12.0%</b></div>
+        <div class="row"><span style="display:flex;align-items:center"><span class="dot" style="background:#444"></span>GRIFFAIN <span class="m" style="margin-left:5px">Coffee</span></span><b class="r">-8.1%</b></div>
+      </div></div>
+  </div></div><div class="cap"><b>Me · dark</b>Mode on top. Taste stats. "My dates" holds the date fund and who you're seeing. Gear icon opens Settings.</div></div>
+
+  <!-- Me light -->
+  <div class="v"><div class="ph light"><div class="sc light">
+    <div class="top"><span class="ttl">Me</span><span class="ib"><i class="ph-bold ph-gear-six"></i></span></div>
+    <div class="who"><div class="av">7X</div><div><div style="font-weight:700;font-size:12.5px">7xKX…9fQa <i class="ph-bold ph-copy m"></i></div><div style="margin-top:3px;display:flex;gap:4px"><span class="badge">Verified Seeker</span></div></div></div>
+    <div class="blk"><div class="k">Mode</div>
+      <div class="mode"><span><i class="ph-bold ph-heart"></i>Flirt</span><span class="on real"><i class="ph-bold ph-diamond"></i>Commit</span></div>
+      <div class="m" style="font-size:10px;margin-top:6px">Commit uses your real SOL. You confirm every buy.</div></div>
+    <div class="blk"><div class="k">Taste</div>
+      <div class="stats"><div class="st"><span class="m" style="font-size:9px">Score</span><b>58</b></div><div class="st"><span class="m" style="font-size:9px">Dates</span><b>3</b></div><div class="st"><span class="m" style="font-size:9px">Hit rate</span><b class="g">67%</b></div></div></div>
+    <div class="blk"><div style="display:flex;justify-content:space-between;align-items:center"><span class="k">My dates</span><span class="cr" style="font-size:10px;font-weight:600">See all</span></div>
+      <div class="m" style="font-size:10px;margin-top:6px">Value of who you're seeing</div>
+      <div style="display:flex;align-items:baseline;gap:7px"><span class="big">$31.20</span><span class="g" style="font-weight:700;font-size:11px">+$0.20</span></div>
+      <div style="margin-top:6px">
+        <div class="row"><span style="display:flex;align-items:center"><span class="dot" style="background:#C9A43B"></span>PAXG <span class="m" style="margin-left:5px">Weekend</span></span><b class="g">+1.1%</b></div>
+        <div class="row"><span style="display:flex;align-items:center"><span class="dot" style="background:#E8742E"></span>arc <span class="m" style="margin-left:5px">Dinner</span></span><b class="r">-2.0%</b></div>
+        <div class="row"><span style="display:flex;align-items:center"><span class="dot" style="background:#7a9"></span>JUP <span class="m" style="margin-left:5px">Coffee</span></span><b class="g">+0.4%</b></div>
+      </div></div>
+  </div></div><div class="cap"><b>Me · light, Commit mode</b>Same layout in the light theme. In Commit the roster shows real positions (no date fund).</div></div>
+
+  <!-- Settings dark -->
+  <div class="v"><div class="ph dark"><div class="sc">
+    <div class="top"><span style="display:flex;align-items:center;gap:8px"><i class="ph-bold ph-caret-left" style="font-size:16px"></i><span class="ttl" style="font-size:18px">Settings</span></span></div>
+    <div class="sec">Appearance</div>
+    <div class="grp"><div class="it"><i class="ph-bold ph-moon lead"></i><span class="t">Theme</span><span class="seg3"><span>System</span><span class="on">Dark</span><span>Light</span></span></div></div>
+    <div class="sec">Notifications</div>
+    <div class="grp">
+      <div class="it"><i class="ph-bold ph-ghost lead"></i><span class="t">Ghosted alerts<div class="m" style="font-size:9.5px">When a date drops 30%</div></span><span class="sw"></span></div>
+      <div class="it"><i class="ph-bold ph-bell lead"></i><span class="t">Daily Top Picks</span><span class="sw off"></span></div></div>
+    <div class="sec">Commit (real money)</div>
+    <div class="grp">
+      <div class="it"><i class="ph-bold ph-coins lead"></i><span class="t">Date sizes</span><span class="m">$1 · $5 · $25</span><i class="ph-bold ph-caret-right m"></i></div>
+      <div class="it"><i class="ph-bold ph-gauge lead"></i><span class="t">Daily limit</span><span class="m">$100</span><i class="ph-bold ph-caret-right m"></i></div>
+      <div class="it"><i class="ph-bold ph-sliders-horizontal lead"></i><span class="t">Max slippage</span><span class="m">5%</span><i class="ph-bold ph-caret-right m"></i></div></div>
+    <div class="sec">Swiping</div>
+    <div class="grp">
+      <div class="it"><i class="ph-bold ph-funnel lead"></i><span class="t">Dealbreakers</span><i class="ph-bold ph-caret-right m"></i></div>
+      <div class="it"><i class="ph-bold ph-arrow-counter-clockwise lead"></i><span class="t">Reset date fund to $1,000</span></div></div>
+    <div class="sec">Account</div>
+    <div class="grp">
+      <div class="it"><i class="ph-bold ph-copy lead"></i><span class="t">Copy wallet address</span></div>
+      <div class="it"><i class="ph-bold ph-sign-out lead r"></i><span class="t r">Disconnect</span></div></div>
+    <div style="text-align:center;font-size:9px;margin:10px 0" class="m">Data by CoinGecko · v1.0.0</div>
+  </div></div><div class="cap"><b>Settings · dark</b>One place for theme, notifications, real-money limits, dealbreakers, date fund reset and account.</div></div>
+
+  <!-- Settings light -->
+  <div class="v"><div class="ph light"><div class="sc light">
+    <div class="top"><span style="display:flex;align-items:center;gap:8px"><i class="ph-bold ph-caret-left" style="font-size:16px"></i><span class="ttl" style="font-size:18px">Settings</span></span></div>
+    <div class="sec">Appearance</div>
+    <div class="grp"><div class="it"><i class="ph-bold ph-sun lead"></i><span class="t">Theme</span><span class="seg3"><span>System</span><span>Dark</span><span class="on">Light</span></span></div></div>
+    <div class="sec">Notifications</div>
+    <div class="grp">
+      <div class="it"><i class="ph-bold ph-ghost lead"></i><span class="t">Ghosted alerts<div class="m" style="font-size:9.5px">When a date drops 30%</div></span><span class="sw"></span></div>
+      <div class="it"><i class="ph-bold ph-bell lead"></i><span class="t">Daily Top Picks</span><span class="sw off"></span></div></div>
+    <div class="sec">Commit (real money)</div>
+    <div class="grp">
+      <div class="it"><i class="ph-bold ph-coins lead"></i><span class="t">Date sizes</span><span class="m">$1 · $5 · $25</span><i class="ph-bold ph-caret-right m"></i></div>
+      <div class="it"><i class="ph-bold ph-gauge lead"></i><span class="t">Daily limit</span><span class="m">$100</span><i class="ph-bold ph-caret-right m"></i></div>
+      <div class="it"><i class="ph-bold ph-sliders-horizontal lead"></i><span class="t">Max slippage</span><span class="m">5%</span><i class="ph-bold ph-caret-right m"></i></div></div>
+    <div class="sec">Swiping</div>
+    <div class="grp">
+      <div class="it"><i class="ph-bold ph-funnel lead"></i><span class="t">Dealbreakers</span><i class="ph-bold ph-caret-right m"></i></div>
+      <div class="it"><i class="ph-bold ph-arrow-counter-clockwise lead"></i><span class="t">Reset date fund to $1,000</span></div></div>
+    <div class="sec">Account</div>
+    <div class="grp">
+      <div class="it"><i class="ph-bold ph-copy lead"></i><span class="t">Copy wallet address</span></div>
+      <div class="it"><i class="ph-bold ph-sign-out lead r"></i><span class="t r">Disconnect</span></div></div>
+    <div style="text-align:center;font-size:9px;margin:10px 0" class="m">Data by CoinGecko · v1.0.0</div>
+  </div></div><div class="cap"><b>Settings · light</b>The light theme: warm off-white, same Cherry accents, slightly deeper so text stays readable.</div></div>
+</div>
