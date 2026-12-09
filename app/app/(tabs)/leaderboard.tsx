@@ -35,6 +35,15 @@ const VIEWABILITY = { itemVisiblePercentThreshold: 60 }
 
 const scoreText = (n: number) => `${n > 0 ? '+' : ''}${n}%`
 
+/**
+ * What the score column means. Practice ranks bankroll growth of the current run for all decks, and return on
+ * that deck's dates for a single deck (the Worker's per-deck score); the Real board stays unlabelled.
+ */
+export function scoreLabel(network: Network, deck: DeckId | undefined): string | null {
+  if (network !== 'devnet') return null
+  return deck === undefined ? copy.flames.bankrollPct : copy.flames.returnLabel
+}
+
 interface RowView {
   rank: string
   /** 0-based position on the board, for the top-3 colour; null when not ranked. */
@@ -182,6 +191,11 @@ export default function LeaderboardScreen() {
         <Segmented options={NETWORKS} value={network} onChange={setNetwork} style={styles.segment} />
         <Segmented options={DECKS} value={deck} onChange={setDeck} style={styles.segment} />
       </View>
+      {scoreLabel(network, deck) ? (
+        <Text style={styles.scoreLabel} testID="score-label">
+          {scoreLabel(network, deck)}
+        </Text>
+      ) : null}
       <FlatList
         data={rows}
         keyExtractor={(r) => r.wallet}
@@ -252,5 +266,6 @@ const styles = StyleSheet.create({
   skr: { fontFamily: fonts.uiBold, color: colors.muted, fontSize: 11, letterSpacing: 0.6 },
   line: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
   score: { fontFamily: fonts.display, fontSize: 17 },
+  scoreLabel: { ...typography.eyebrow, textAlign: 'right', paddingHorizontal: 22, paddingBottom: 4 },
   pinned: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 6 },
 })

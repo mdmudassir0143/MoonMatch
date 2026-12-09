@@ -31,7 +31,11 @@ const card: TokenCard = {
 }
 
 const m = vi.hoisted(() => ({
-  api: { matches: vi.fn(async () => ({ matches: [] })), holders: vi.fn(async () => ({ holders: [] })) },
+  api: {
+    matches: vi.fn(async () => ({ matches: [] })),
+    holders: vi.fn(async () => ({ holders: [] })),
+    bankroll: vi.fn(async () => ({ cashUsd: 950, valueUsd: 1012.5, open: [] })),
+  },
   push: vi.fn(),
 }))
 
@@ -81,6 +85,7 @@ vi.mock('../src/deck/useDeck', () => ({
 import DeckScreen from '../app/(tabs)/index'
 import { useSwipeProgress } from '../src/deck/swipeProgress'
 import { useStore } from '../src/state/store'
+import { resetBankroll } from '../src/dates/bankrollStore'
 
 const me = { dailyAllowance: 50, rightSwipesUsedToday: 4 } as Me
 
@@ -116,6 +121,16 @@ describe('Deck screen chrome', () => {
     expect(pill.props.accessibilityState).toMatchObject({ disabled: true })
     await fireEvent.press(pill)
     expect(screen.queryByText('Switch to Real mode?')).toBeNull()
+  })
+
+  it('Practice shows the slim bankroll bar under the header; Real does not', async () => {
+    resetBankroll()
+    await renderWithProviders(<DeckScreen />)
+    await waitFor(() => expect(screen.getByTestId('deck-bankroll')).toBeTruthy())
+    expect(screen.getByText('Practice bankroll')).toBeTruthy()
+    expect(screen.getByText('$1,012.50')).toBeTruthy()
+    await act(async () => useStore.setState({ network: 'mainnet' }))
+    expect(screen.queryByTestId('deck-bankroll')).toBeNull()
   })
 
   it('shows "Practice" alone before the profile loads', async () => {

@@ -1,4 +1,4 @@
-import { DEFAULT_SPEND, SPEND_LIMITS, validateSpendSettings, type SpendSettings } from '@moonmatch/shared'
+import { DEFAULT_SPEND, SPEND_LIMITS, TIERS, validateSpendSettings, type SpendSettings } from '@moonmatch/shared'
 import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
@@ -9,6 +9,7 @@ import { Icon } from '../src/components/Icon'
 import { MainnetOnly } from '../src/components/MainnetOnly'
 import { toast } from '../src/components/Toast'
 import { copy } from '../src/copy'
+import { tierAmounts } from '../src/dates/tiers'
 import { useStore } from '../src/state/store'
 import { colors, fonts, radii, spacing, typography } from '../src/theme'
 
@@ -45,15 +46,14 @@ function Num({ value, onChange, testID }: { value: string; onChange: (v: string)
   )
 }
 
-/** Spending limits (Real mode): buy presets, Crush multiplier, daily cap, slippage. Opened from the You tab. */
+/** Spending limits (Real mode): the dating tier amounts, daily cap, slippage. Opened from the You tab. */
 export default function SettingsScreen() {
   const me = useStore((s) => s.me)
-  const presetUsd = useStore((s) => s.presetUsd)
   const spend0 = me?.spend ?? DEFAULT_SPEND
   const spendLoaded = me !== null
 
-  const [presets, setPresets] = useState(() => spend0.presetsUsd.map(String))
-  const [activeIdx, setActiveIdx] = useState(() => Math.max(0, spend0.presetsUsd.indexOf(presetUsd)))
+  // The three presets are the Real dating tiers (Coffee, Dinner, Weekend away).
+  const [presets, setPresets] = useState(() => tierAmounts('mainnet', spend0.presetsUsd).map(String))
   const [dailyCap, setDailyCap] = useState(String(spend0.dailyCapUsd))
   const [slippagePct, setSlippagePct] = useState(String(spend0.slippageBps / 100))
   const [error, setError] = useState<string | null>(null)
@@ -99,7 +99,6 @@ export default function SettingsScreen() {
     }
     const s = useStore.getState()
     if (s.me) s.setMe({ ...s.me, spend })
-    s.setPresetUsd(spend.presetsUsd[Math.min(activeIdx, spend.presetsUsd.length - 1)])
     toast('Spending limits saved', 'success')
   }
 
@@ -114,19 +113,15 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <Text style={styles.intro}>Real mode only. Every buy still shows a confirm sheet first.</Text>
 
-        <Section title="Buy amount">
+        <Section title="Dating tiers">
           <MainnetOnly>
-            <Text style={styles.hint}>{`Each preset max $${SPEND_LIMITS.maxPerBuyUsd}. Tap a preset to use it.`}</Text>
+            <Text style={styles.hint}>
+              {`Your Coffee, Dinner and Weekend away dates. Each max $${SPEND_LIMITS.maxPerBuyUsd}; Custom picks any amount up to that.`}
+            </Text>
             <View style={styles.row}>
               {presets.map((p, i) => (
                 <View key={i} style={styles.presetCell}>
-                  <Pressable
-                    testID={`use-preset-${i}`}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: i === activeIdx }}
-                    onPress={() => setActiveIdx(i)}
-                    style={[styles.radio, i === activeIdx && styles.radioOn]}
-                  />
+                  <Text style={styles.tierLabel}>{copy.dating.tierNames[TIERS[i]]}</Text>
                   <Num
                     testID={`preset-${i}`}
                     value={p}
@@ -135,12 +130,6 @@ export default function SettingsScreen() {
                 </View>
               ))}
             </View>
-          </MainnetOnly>
-        </Section>
-
-        <Section title={copy.crush}>
-          <MainnetOnly>
-            <Text style={styles.value}>{`${spend0.superMultiplier}× your preset (fixed)`}</Text>
           </MainnetOnly>
         </Section>
 
@@ -179,8 +168,7 @@ const styles = StyleSheet.create({
   value: { ...typography.body, fontSize: 15 },
   row: { flexDirection: 'row', gap: spacing.sm },
   presetCell: { flex: 1, gap: spacing.xs, alignItems: 'center' },
-  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.muted },
-  radioOn: { borderColor: colors.brand, backgroundColor: colors.brand },
+  tierLabel: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 12 },
   field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   label: { ...typography.body, flex: 1 },
   input: {

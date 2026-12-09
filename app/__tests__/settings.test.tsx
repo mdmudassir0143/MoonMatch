@@ -50,12 +50,16 @@ describe('settings', () => {
     expect(m.api.putSettings).not.toHaveBeenCalled()
   })
 
-  it('a super buy over the limit is rejected', async () => {
+  it('labels the presets as the dating tiers; the Crush multiplier no longer applies', async () => {
     await renderWithProviders(<Settings />)
+    expect(screen.getByText('Dating tiers')).toBeTruthy()
+    for (const t of ['Coffee', 'Dinner', 'Weekend away']) expect(screen.getByText(t)).toBeTruthy()
+    expect(screen.queryByText(/fixed/)).toBeNull()
     await fireEvent.changeText(screen.getByTestId('preset-2'), '20')
     await fireEvent.press(screen.getByText('Save'))
-    expect(screen.getByText(/Super buy for preset \$20/)).toBeTruthy()
-    expect(m.api.putSettings).not.toHaveBeenCalled()
+    expect(m.api.putSettings).toHaveBeenCalledWith({
+      spend: { presetsUsd: [1, 5, 20], superMultiplier: 3, dailyCapUsd: 100, slippageBps: 500 },
+    })
   })
 
   it('saves valid spend limits (slippage % -> bps) and updates the store', async () => {

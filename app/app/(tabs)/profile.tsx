@@ -1,5 +1,5 @@
 import { TASTE, tasteScore } from '@moonmatch/shared'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useIsFocused } from 'expo-router'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
@@ -13,6 +13,8 @@ import { Icon, type IconName } from '../../src/components/Icon'
 import { NetworkToggle } from '../../src/components/NetworkToggle'
 import { toast } from '../../src/components/Toast'
 import { copy } from '../../src/copy'
+import { BankrollCard } from '../../src/dates/BankrollCard'
+import { useBankroll } from '../../src/dates/bankrollStore'
 import { FiltersSheet } from '../../src/deck/FiltersSheet'
 import { shortWallet } from '../../src/deck/format'
 import { useSwipeProgress } from '../../src/deck/swipeProgress'
@@ -93,6 +95,11 @@ export default function ProfileScreen() {
     queryFn: () => api.leaderboard(network, undefined),
   })
   useRefetchOnFocus(focused, board.refetch)
+  const queryClient = useQueryClient()
+  // Practice bankroll: reloaded whenever the tab shows (no stale numbers after a date elsewhere).
+  useEffect(() => {
+    if (focused && network === 'devnet') void useBankroll.getState().load()
+  }, [focused, network])
   const ownRow = board.data?.rows.find((r) => r.wallet === address)
   const local = useMemo(
     () =>
@@ -186,6 +193,10 @@ export default function ProfileScreen() {
             <Icon name="fire" size={16} color={colors.warn} />
             <Text style={styles.hintText}>{copy.you.joinHint(TASTE.minPicks)}</Text>
           </View>
+        ) : null}
+
+        {network === 'devnet' ? (
+          <BankrollCard onReset={() => void queryClient.invalidateQueries({ queryKey: ['leaderboard'] })} />
         ) : null}
 
         <View style={styles.card}>

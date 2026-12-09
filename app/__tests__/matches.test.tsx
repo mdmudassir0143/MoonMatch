@@ -310,6 +310,17 @@ describe('Hall of Flames', () => {
     await waitFor(() => expect(m.api.leaderboard).toHaveBeenCalledWith('mainnet', 'ai'))
   })
 
+  it('labels the Practice score Bankroll % for all decks, Return for one deck; Real has no label', async () => {
+    m.api.leaderboard.mockResolvedValue({ rows: [leader({})] })
+    await renderWithProviders(<Leaderboard />)
+    await waitFor(() => expect(screen.getByTestId('score-label')).toBeTruthy())
+    expect(screen.getByText('Bankroll %')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('AI'))
+    await waitFor(() => expect(screen.getByText('Return')).toBeTruthy())
+    await fireEvent.press(screen.getByLabelText('Real'))
+    await waitFor(() => expect(screen.queryByTestId('score-label')).toBeNull())
+  })
+
   it('highlights the own row in place when it is visible (no pin)', async () => {
     m.api.leaderboard.mockResolvedValue({ rows: [leader({}), leader({ wallet: 'W', score: 1 })] })
     await renderWithProviders(<Leaderboard />)

@@ -394,6 +394,9 @@ export const copy = {
   flames: {
     allDecks: 'All',
     you: 'You',
+    /** Practice score labels: bankroll growth of the run (all decks), return on dates (one deck). */
+    bankrollPct: 'Bankroll %',
+    returnLabel: 'Return',
     hitLine: (hit: number, picks: number) => `${hit}% hit · ${picks} date${picks === 1 ? '' : 's'}`,
     error: "Couldn't load the Hall of Flames",
     joinHint: (n: number) => `Make ${n} picks to get on the board`,
