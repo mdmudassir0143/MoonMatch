@@ -22,6 +22,8 @@ import {
 } from '../src/wallet/errors'
 import { createMwaBackend, mapMwaError, type MwaTokenStore, type StoredMwaAuth } from '../src/wallet/mwa'
 
+const pause = vi.fn(async (_ms: number) => {})
+
 const identity = { name: 'Moonmatch', uri: 'https://moonmatch.app' }
 const devnet = { chain: 'solana:devnet', identity }
 const mainnet = { chain: 'solana:mainnet', identity }
@@ -75,7 +77,7 @@ beforeEach(() => {
   wallet = fakeWallet()
   store = memoryStore()
   transact = vi.fn(async (cb: (w: unknown) => Promise<unknown>) => cb(wallet))
-  backend = createMwaBackend({ transact: transact as never, store })
+  backend = createMwaBackend({ transact: transact as never, store, pause })
 })
 
 const tx = pipe(
@@ -399,5 +401,41 @@ describe('auth_token stays out of logs', () => {
     await backend.connect(devnet)
     await backend.disconnect(devnet)
     for (const s of spies) expect(JSON.stringify(s.mock.calls)).not.toContain(TOKEN)
+  })
+})
+
+describe('pause after an approved authorize', () => {
+  it('waits before the next request only when the user had to approve a fresh authorize', async () => {
+    pause.mockClear()
+    const wallet = {
+      authorize: vi.fn(async () => ({
+        auth_token: 't',
+        accounts: [{ address: 'AQID' }],
+        wallet_uri_base: undefined,
+      })),
+      signAndSendTransactions: vi.fn(async () => ['sig']),
+    }
+    const s2: MwaTokenStore = { get: vi.fn(async () => null), set: vi.fn(async () => {}), clear: vi.fn(async () => {}) }
+    const b = createMwaBackend({
+      transact: (async (cb: (w: unknown) => unknown) => cb(wallet)) as never,
+      store: s2,
+      pause,
+    })
+    await b.session({ chain: 'solana:mainnet', identity: { name: 'x', uri: 'https://x' } } as never, async () => 1)
+    expect(pause).toHaveBeenCalledTimes(1)
+    pause.mockClear()
+    const cached = { authToken: 'old', accounts: [{ address: 'Ldp' }], chain: 'solana:mainnet' }
+    const s3: MwaTokenStore = {
+      get: vi.fn(async () => cached as never),
+      set: vi.fn(async () => {}),
+      clear: vi.fn(async () => {}),
+    }
+    const b3 = createMwaBackend({
+      transact: (async (cb: (w: unknown) => unknown) => cb(wallet)) as never,
+      store: s3,
+      pause,
+    })
+    await b3.session({ chain: 'solana:mainnet', identity: { name: 'x', uri: 'https://x' } } as never, async () => 1)
+    expect(pause).not.toHaveBeenCalled()
   })
 })

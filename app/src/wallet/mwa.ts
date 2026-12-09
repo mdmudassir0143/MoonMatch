@@ -169,7 +169,22 @@ function hostOf(uri: string) {
   return uri.replace(/^[a-z]+:\/\//i, '').split('/')[0]
 }
 
-export function createMwaBackend({ transact, store }: { transact: MwaTransact; store: MwaTokenStore }): WalletBackend {
+/**
+ * Pause after an authorize the user had to approve, before the next request in the same session. Phantom on Android
+ * loses its approval sheet when a sign request lands while its Connect sheet is still closing (seen on device: the
+ * request arrives, the sheet never draws). A silent reauthorize (cached token) needs no pause.
+ */
+export const AFTER_PROMPT_PAUSE_MS = 1200
+
+export function createMwaBackend({
+  transact,
+  store,
+  pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+}: {
+  transact: MwaTransact
+  store: MwaTokenStore
+  pause?: (ms: number) => Promise<void>
+}): WalletBackend {
   /** The signing wallet: the chain's cached authorization, else any other chain's (the wallet signed in with). */
   async function pinned(cfg: WalletConfig): Promise<{ baseUri?: string; expected?: string }> {
     for (const chain of [cfg.chain, ...KNOWN_CHAINS]) {
@@ -235,7 +250,9 @@ export function createMwaBackend({ transact, store }: { transact: MwaTransact; s
       }
     }
     const result = await wallet.authorize({ identity: cfg.identity, chain: chainId(cfg) })
-    return keep(result, cfg, expected)
+    const kept = await keep(result, cfg, expected)
+    await pause(AFTER_PROMPT_PAUSE_MS)
+    return kept
   }
 
   async function keep(result: AuthorizationResult, cfg: WalletConfig, expected?: string) {
