@@ -18,7 +18,9 @@ const m = vi.hoisted(() => {
     ApiError,
     WalletRejectedError,
     WalletUnavailableError,
-    api: { faucet: vi.fn(), recordSwipe: vi.fn(), me: vi.fn(), matches: vi.fn(), rematch: vi.fn() },
+    api: { faucet: vi.fn(), recordSwipe: vi.fn(), me: vi.fn(), matches: vi.fn(), rematch: vi.fn(), bankroll: vi.fn() },
+    date: vi.fn(),
+    practiceConfirm: vi.fn(),
     toast: vi.fn(),
     sendTransactions: vi.fn(),
     withWalletNetwork: vi.fn(),
@@ -69,6 +71,8 @@ vi.mock('../src/solana/rpc', () => ({
   }),
 }))
 vi.mock('../src/solana/sleep', () => ({ sleep: async () => {} }))
+vi.mock('../src/dates/dateSheetStore', () => ({ requestDate: m.date }))
+vi.mock('../src/swap/confirmStore', () => ({ requestPracticeConfirm: m.practiceConfirm }))
 vi.mock('../src/swap/useSwap', () => ({ useSwap: () => ({ buy: m.mainnetBuy, sell: vi.fn() }) }))
 vi.mock('../src/deck/pendingSwipes', async (orig) => ({
   ...(await orig<typeof import('../src/deck/pendingSwipes')>()),
@@ -80,6 +84,7 @@ import { useSwipeActions } from '../src/deck/useSwipeActions'
 import { useMatchOverlay } from '../src/deck/matchOverlayStore'
 import { useSwipeProgress, type SwipeStep } from '../src/deck/swipeProgress'
 import { resetMatches, useMatches } from '../src/matches/matchesStore'
+import { resetBankroll } from '../src/dates/bankrollStore'
 
 const card = { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL', imageUrl: null } as TokenCard
 const matchEntry = {
@@ -129,6 +134,10 @@ describe('useSwipeActions', () => {
     m.api.me.mockResolvedValue({ ...me, rightSwipesUsedToday: 1 })
     m.mainnetBuy.mockResolvedValue('return')
     m.api.matches.mockResolvedValue({ matches: [] })
+    m.api.bankroll.mockResolvedValue({ cashUsd: 1000 })
+    m.date.mockResolvedValue({ tier: 'dinner', usd: 50 })
+    m.practiceConfirm.mockResolvedValue(true)
+    resetBankroll()
     useMatchOverlay.setState({ match: null })
     resetMatches()
   })
@@ -174,9 +183,12 @@ describe('useSwipeActions', () => {
     })
 
     it('an existing like PDA for an unmatched token re-matches instead of Already matched', async () => {
+      m.api.matches.mockReturnValue(new Promise(() => {}))
       m.api.rematch.mockResolvedValue({ ok: true, match: rematchRow })
       expect(await swipe('right')).toBe('advance')
-      expect(m.api.rematch).toHaveBeenCalledWith(card.mint, 'devnet')
+      expect(m.api.rematch).toHaveBeenCalledWith(card.mint, 'devnet', { usdAmount: 50, tier: 'dinner' })
+      // Nothing to sign on a re-date: no Practice confirm sheet.
+      expect(m.practiceConfirm).not.toHaveBeenCalled()
       expect(m.sendTransactions).not.toHaveBeenCalled()
       expect(m.toast).not.toHaveBeenCalledWith('Already matched', 'info')
       expect(useMatches.getState().byMint[card.mint]).toMatchObject({ signature: 'OLDSIG', entryPriceUsd: 2 })
@@ -270,6 +282,8 @@ describe('useSwipeActions', () => {
       mint: card.mint,
       deck: 'fresh',
       kind: 'like',
+      usdAmount: 50,
+      tier: 'dinner',
     })
     expect(useStore.getState().me?.rightSwipesUsedToday).toBe(1)
   })
@@ -403,7 +417,8 @@ describe('useSwipeActions', () => {
       useMatches.setState(useMatches.getInitialState(), true)
       steps = []
       unsub = useSwipeProgress.subscribe((s, prev) => {
-        if (s.step !== prev.step && s.step !== null) steps.push(s.step)
+        // 'choosing' (tier / confirm sheets open) is covered by its own tests.
+        if (s.step !== prev.step && s.step !== null && s.step !== 'choosing') steps.push(s.step)
       })
     })
     afterEach(() => unsub())
@@ -460,7 +475,7 @@ describe('useSwipeActions', () => {
       let p: Promise<unknown> = Promise.resolve()
       await act(async () => {
         p = result.current.onSwipe(card, 'right')
-        for (let i = 0; i < 50 && useSwipeProgress.getState().step === null; i++) {
+        for (let i = 0; i < 50 && useSwipeProgress.getState().step !== 'awaiting_signature'; i++) {
           await new Promise((r) => setTimeout(r, 0))
         }
       })
@@ -475,6 +490,7 @@ describe('useSwipeActions', () => {
     })
 
     it('a recorded match lands in the matches store with the entry price from the record response', async () => {
+      m.api.matches.mockReturnValue(new Promise(() => {}))
       m.api.recordSwipe.mockResolvedValue({
         recorded: true,
         match: { mint: card.mint, entryPriceUsd: 0.0412, signature: SIG, network: 'devnet' },
@@ -485,6 +501,7 @@ describe('useSwipeActions', () => {
     })
 
     it('without a match row in the response the card price is used', async () => {
+      m.api.matches.mockReturnValue(new Promise(() => {}))
       await swipe('right')
       expect(useMatches.getState().isMatched(card.mint)).toBe(true)
       expect(useMatchOverlay.getState().match).toMatchObject({ mint: card.mint, priceUsd: null })
@@ -502,6 +519,7 @@ describe('useSwipeActions', () => {
     })
 
     it('a Crush on a matched Practice plain like upgrades it and marks the match super', async () => {
+      m.api.matches.mockReturnValue(new Promise(() => {}))
       useMatches.getState().add({
         mint: card.mint,
         symbol: 'SOL',
@@ -520,6 +538,78 @@ describe('useSwipeActions', () => {
       expect(await swipe('up')).toBe('advance')
       expect(m.sendTransactions).toHaveBeenCalledTimes(1)
       expect(useMatches.getState().byMint[card.mint]).toMatchObject({ isSuper: true, entryPriceUsd: 1 })
+    })
+  })
+
+  describe('dates (Practice)', () => {
+    it('passing on the tier sheet returns the card: nothing signed or recorded', async () => {
+      m.date.mockResolvedValue(null)
+      expect(await swipe('right')).toBe('return')
+      expect(m.sendTransactions).not.toHaveBeenCalled()
+      expect(m.api.recordSwipe).not.toHaveBeenCalled()
+      expect(m.api.faucet).not.toHaveBeenCalled()
+    })
+
+    it('a Crush asks the tier sheet as a Crush', async () => {
+      await swipe('up')
+      expect(m.date).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'super', network: 'devnet', mint: card.mint }),
+      )
+    })
+
+    it('Change amount on the confirm sheet goes back to the tiers with the last choice', async () => {
+      m.practiceConfirm.mockResolvedValueOnce('change').mockResolvedValueOnce(true)
+      m.date.mockResolvedValueOnce({ tier: 'dinner', usd: 50 }).mockResolvedValueOnce({ tier: 'coffee', usd: 10 })
+      expect(await swipe('right')).toBe('advance')
+      expect(m.date).toHaveBeenCalledTimes(2)
+      expect(m.date.mock.calls[1][0].initial).toEqual({ tier: 'dinner', usd: 50 })
+      expect(m.api.recordSwipe).toHaveBeenCalledWith(expect.objectContaining({ usdAmount: 10, tier: 'coffee' }))
+    })
+
+    it('pre-checks the bankroll before signing: short cash goes back to the tiers', async () => {
+      m.api.bankroll.mockResolvedValue({ cashUsd: 20 })
+      m.date.mockResolvedValueOnce({ tier: 'dinner', usd: 50 }).mockResolvedValueOnce(null)
+      expect(await swipe('right')).toBe('return')
+      expect(m.toast).toHaveBeenCalledWith('Not enough practice money for this date', 'error')
+      expect(m.sendTransactions).not.toHaveBeenCalled()
+    })
+
+    it("shows the paper position and bankroll left on the It's a date screen", async () => {
+      m.api.matches.mockReturnValue(new Promise(() => {}))
+      m.api.recordSwipe.mockResolvedValue({
+        recorded: true,
+        match: { mint: card.mint, entryPriceUsd: 2, signature: SIG, network: 'devnet' },
+        position: { investedUsd: 50, qty: 25, entryPriceUsd: 2, tier: 'dinner' },
+        bankrollShort: false,
+        cashUsd: 950,
+      })
+      await swipe('right')
+      expect(useMatchOverlay.getState().match).toMatchObject({
+        tier: 'dinner',
+        bankrollShort: false,
+        position: { investedUsd: 50, holding: '25', entryPriceUsd: 2, bankrollLeftUsd: 950 },
+      })
+    })
+
+    it('bankrollShort: saved as a like, no position, the match still shows', async () => {
+      m.api.matches.mockReturnValue(new Promise(() => {}))
+      m.api.recordSwipe.mockResolvedValue({
+        recorded: true,
+        match: { mint: card.mint, entryPriceUsd: 2, signature: SIG, network: 'devnet' },
+        position: null,
+        bankrollShort: true,
+        cashUsd: 5,
+      })
+      expect(await swipe('right')).toBe('advance')
+      expect(useMatchOverlay.getState().match).toMatchObject({ tier: 'dinner', position: null, bankrollShort: true })
+      expect(m.toast).toHaveBeenCalledWith('Saved as a like. Not enough practice money for this date', 'info')
+      expect(useMatches.getState().isMatched(card.mint)).toBe(true)
+    })
+
+    it('a queued date keeps its amount for the pending queue', async () => {
+      m.api.recordSwipe.mockRejectedValue(new m.ApiError(503, 'verification_unavailable'))
+      await swipe('right')
+      expect(m.enqueue).toHaveBeenCalledWith(expect.objectContaining({ usdAmount: 50, tier: 'dinner' }))
     })
   })
 })

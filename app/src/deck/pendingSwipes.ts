@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import type { DeckId, Network, SwipeKind } from '@moonmatch/shared'
+import type { DeckId, Network, SwipeKind, Tier } from '@moonmatch/shared'
 import { api, ApiError } from '../api'
 import { useStore } from '../state/store'
 
@@ -17,6 +17,9 @@ export interface PendingSwipe {
   side?: 'buy' | 'sell'
   /** Real sells: share of the position sold, kept so a queued 100% sell still clears the match. */
   percent?: number
+  /** Practice: dollars on this date (the Worker requires it on devnet). */
+  usdAmount?: number
+  tier?: Tier
   createdAt: number
   /** Session wallet that signed; entries are only sent while that wallet is signed in. */
   wallet?: string

@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { checklist, modeSwitchLocked, setSwipeStep, trackSwipe, useSwipeProgress } from '../src/deck/swipeProgress'
+import {
+  checklist,
+  modeSwitchLocked,
+  setSwipeStep,
+  setSwipeTier,
+  trackSwipe,
+  useSwipeProgress,
+} from '../src/deck/swipeProgress'
 
 const state = () => {
   const { mint, step, toppedUp } = useSwipeProgress.getState()
@@ -82,13 +89,16 @@ describe('checklist', () => {
     checklist(n, step, topped).map((i) => i.state)
 
   it('row 1 reads Checking… (neutral) until a real step arrives', () => {
-    for (const n of ['devnet', 'mainnet'] as const) {
-      expect(checklist(n, null, false)).toEqual([
-        { label: 'Checking…', state: 'checking' },
-        { label: 'Confirm in your wallet', state: 'todo' },
-        { label: 'Making it official on-chain', state: 'todo' },
-      ])
-    }
+    expect(checklist('devnet', null, false)).toEqual([
+      { label: 'Checking…', state: 'checking' },
+      { label: 'Signed in wallet', state: 'todo' },
+      { label: 'Saving your date on devnet', state: 'todo' },
+    ])
+    expect(checklist('mainnet', 'choosing', false)).toEqual([
+      { label: 'Checking…', state: 'checking' },
+      { label: 'Approved in wallet', state: 'todo' },
+      { label: 'Opening your position', state: 'todo' },
+    ])
   })
 
   it('Practice: topped up is done only if the faucet ran, otherwise skipped once the wallet prompt starts', () => {
@@ -105,6 +115,20 @@ describe('checklist', () => {
     expect(states('mainnet', 'quote')).toEqual(['active', 'todo', 'todo'])
     expect(states('mainnet', 'awaiting_signature')).toEqual(['done', 'active', 'todo'])
     expect(states('mainnet', 'confirming')).toEqual(['done', 'done', 'active'])
+  })
+})
+
+describe('tier', () => {
+  it('is kept only for the tracked swipe and cleared with it', () => {
+    useSwipeProgress.getState().clear()
+    setSwipeTier('M', 'dinner')
+    expect(useSwipeProgress.getState().tier).toBeNull()
+    useSwipeProgress.getState().start('M')
+    setSwipeTier('OTHER', 'coffee')
+    setSwipeTier('M', 'dinner')
+    expect(useSwipeProgress.getState().tier).toBe('dinner')
+    useSwipeProgress.getState().clear('M')
+    expect(useSwipeProgress.getState().tier).toBeNull()
   })
 })
 

@@ -21,12 +21,14 @@ export function PendingOverlay({ mint, symbol }: { mint: string; symbol: string 
   const tracked = useSwipeProgress((s) => s.mint)
   const step = useSwipeProgress((s) => s.step)
   const toppedUp = useSwipeProgress((s) => s.toppedUp)
+  const tier = useSwipeProgress((s) => s.tier)
   const network = useStore((s) => s.network)
-  if (tracked !== mint) return null
+  // Hidden while the tier / confirm sheets are open: the held card shows behind them.
+  if (tracked !== mint || step === 'choosing') return null
   return (
     <View style={styles.overlay} accessibilityLiveRegion="polite">
       <ActivityIndicator size="large" color={colors.brand} />
-      <Text style={styles.title}>{copy.pending.title(symbol)}</Text>
+      <Text style={styles.title}>{tier ? copy.pending.gettingReady(tier) : copy.pending.title(symbol)}</Text>
       <View style={styles.steps}>
         {checklist(network, step, toppedUp).map((item) => {
           const l = look[item.state]

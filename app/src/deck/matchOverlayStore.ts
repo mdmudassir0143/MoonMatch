@@ -1,4 +1,4 @@
-import type { DeckId, MatchRow, SwipeKind, TokenCard } from '@moonmatch/shared'
+import type { DeckId, MatchRow, SwipeKind, Tier, TokenCard } from '@moonmatch/shared'
 import { create } from 'zustand'
 import { useMatches } from '../matches/matchesStore'
 
@@ -15,6 +15,27 @@ export interface MatchInfo {
    * so Message stays disabled.
    */
   syncing?: boolean
+  /** The date's tier ("You're having dinner with PAXG"); absent outside the date flow. */
+  tier?: Tier | null
+  /** The position this date opened; null / absent when there is none (queued, or the bankroll was short). */
+  position?: DatePosition | null
+  /** Practice: saved as a like, but the bankroll could not pay for the date. */
+  bankrollShort?: boolean
+}
+
+export interface DatePosition {
+  investedUsd: number
+  /** Display amount of tokens held ("0.00121"); null when unknown. */
+  holding: string | null
+  entryPriceUsd: number | null
+  /** Practice: free cash after this date. */
+  bankrollLeftUsd?: number | null
+}
+
+export interface DateOutcome {
+  tier: Tier
+  position: DatePosition | null
+  bankrollShort?: boolean
 }
 
 interface MatchOverlayState {
@@ -46,9 +67,10 @@ export function celebrateMatch(
     deck: DeckId
     row: MatchRow | null
     queued?: boolean
+    date?: DateOutcome
   },
 ) {
-  const { signature, network, kind, deck, row, queued = false } = opts
+  const { signature, network, kind, deck, row, queued = false, date } = opts
   const priceUsd =
     row && typeof row.entryPriceUsd === 'number' && Number.isFinite(row.entryPriceUsd)
       ? row.entryPriceUsd
@@ -76,5 +98,6 @@ export function celebrateMatch(
     network,
     priceUsd,
     syncing: queued,
+    ...(date ? { tier: date.tier, position: date.position, bankrollShort: date.bankrollShort ?? false } : {}),
   })
 }

@@ -2,9 +2,15 @@ import { FAUCET, type SwipeKind, type TokenCard } from '@moonmatch/shared'
 import { address } from '@solana/kit'
 import { useCallback, useEffect, useRef } from 'react'
 import { useSeekerWallet } from '../../components/seeker-wallet-provider'
-import { api, ApiError } from '../api'
+import { api, ApiError, type PositionSummary } from '../api'
 import { toast } from '../components/Toast'
 import { copy } from '../copy'
+import { refreshBankroll, useBankroll } from '../dates/bankrollStore'
+import { requestDate } from '../dates/dateSheetStore'
+import { formatQty } from '../dates/money'
+import { practiceDateError } from '../dates/practice'
+import type { DateChoice } from '../dates/tiers'
+import { requestPracticeConfirm } from '../swap/confirmStore'
 import { useMatches } from '../matches/matchesStore'
 import { buildLikeTx, fetchLikeState } from '../solana/likeTx'
 import { connectionFor, type Connection } from '../solana/rpc'
@@ -13,11 +19,11 @@ import { sendOnNetwork } from '../solana/sendTx'
 import { sleep } from '../solana/sleep'
 import { useStore } from '../state/store'
 import { useSwap } from '../swap/useSwap'
-import { celebrateMatch } from './matchOverlayStore'
+import { celebrateMatch, type DatePosition } from './matchOverlayStore'
 import { checkAllowance } from './allowance'
 import { refreshMe } from './pendingSwipes'
 import { recordSwipeDetailed } from './recordSwipe'
-import { setSwipeStep, trackSwipe, useSwipeProgress } from './swipeProgress'
+import { setSwipeStep, setSwipeTier, trackSwipe, useSwipeProgress } from './swipeProgress'
 import { WalletRejectedError, withWallet } from '../wallet/sign'
 
 const LAMPORTS_PER_SOL = 1_000_000_000
@@ -48,6 +54,55 @@ async function waitForBalanceIncrease(rpc: Connection, owner: ReturnType<typeof 
 
 const ALREADY_MATCHED = /already in use|custom program error: 0x0\b/i
 
+/** The It's a date position block from a Worker position (Practice). */
+export function toDatePosition(p: PositionSummary | null | undefined, cashUsd?: number): DatePosition | null {
+  if (!p) return null
+  return {
+    investedUsd: p.investedUsd,
+    holding: formatQty(p.qty),
+    entryPriceUsd: p.entryPriceUsd,
+    bankrollLeftUsd: typeof cashUsd === 'number' ? cashUsd : null,
+  }
+}
+
+/**
+ * Practice "How serious are you?" loop. With `confirm`, the Practice confirm sheet follows (Change amount / back
+ * returns to the tiers). Before anything is signed the free cash is re-checked with GET /me/bankroll.
+ */
+async function choosePracticeDate(card: TokenCard, kind: SwipeKind, confirm: boolean): Promise<DateChoice | null> {
+  let initial: DateChoice | null = null
+  for (;;) {
+    setSwipeStep(card.mint, 'choosing')
+    const choice = await requestDate({
+      mint: card.mint,
+      symbol: card.symbol,
+      imageUrl: card.imageUrl,
+      network: 'devnet',
+      kind,
+      initial,
+    })
+    if (!choice) return null
+    initial = choice
+    setSwipeTier(card.mint, choice.tier)
+    if (confirm) {
+      const ok = await requestPracticeConfirm({
+        symbol: card.symbol,
+        imageUrl: card.imageUrl,
+        tier: choice.tier,
+        usd: choice.usd,
+        priceUsd: card.priceUsd ?? null,
+      })
+      if (ok !== true) continue
+    }
+    const bankroll = await useBankroll.getState().load()
+    if (bankroll && bankroll.cashUsd < choice.usd) {
+      toast(copy.dating.notEnough, 'error')
+      continue
+    }
+    return choice
+  }
+}
+
 /**
  * The on-chain like already exists. If the token is still in this wallet's Practice matches it is
  * simply "Already matched"; if the user broke up with it, the Worker un-hides the match (re-match)
@@ -61,20 +116,33 @@ async function alreadyLiked(card: TokenCard): Promise<'advance' | 'return'> {
     toast(MSG.alreadyMatched, 'info')
     return 'advance'
   }
+  // Re-dating a broken-up match: pick the date (nothing to sign, the on-chain like is the proof).
+  const choice = await choosePracticeDate(card, 'like', false)
+  if (!choice) return 'return'
   try {
-    const { match } = await api.rematch(card.mint, 'devnet')
+    const { match, position, cashUsd } = await api.rematch(card.mint, 'devnet', {
+      usdAmount: choice.usd,
+      tier: choice.tier,
+    })
     celebrateMatch(card, {
       signature: match.signature,
       network: 'devnet',
       kind: match.kind,
       deck: match.deck,
       row: match,
+      date: { tier: choice.tier, position: toDatePosition(position, cashUsd) },
     })
+    void useMatches.getState().load('devnet')
+    refreshBankroll()
     return 'advance'
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
       toast(MSG.alreadyMatched, 'info')
       return 'advance'
+    }
+    if (e instanceof ApiError && (e.code === 'insufficient_bankroll' || e.code === 'price_unavailable')) {
+      toast(practiceDateError(e), 'error')
+      return 'return'
     }
     toast(MSG.rematchUnavailable, 'error')
     return 'return'
@@ -114,7 +182,11 @@ async function like(
     // 2. allowance, only for new likes
     if (!upgrade && !(await checkAllowance())) return 'return'
 
-    // 3. practice SOL
+    // 3. how serious: tier, Practice confirm sheet, bankroll pre-check (nothing signed before this)
+    const choice = await choosePracticeDate(card, kind, true)
+    if (!choice) return 'return'
+
+    // 4. practice SOL
     let balance = BigInt((await rpc.getBalance(account).send()).value)
     if (balance < FAUCET_MIN) {
       let sent = false
@@ -135,7 +207,7 @@ async function like(
       }
     }
 
-    // 4. sign + send
+    // 5. sign + send
     const instructions = await buildLikeTx({
       wallet: account,
       mint,
@@ -157,14 +229,22 @@ async function like(
       return 'return'
     }
 
-    // 5. record, resiliently
+    // 6. record, resiliently
     setSwipeStep(card.mint, 'confirming')
     if ((await waitForConfirmation(rpc, signature)) === 'failed') {
       toast(MSG.txFailed, 'error')
       return 'return'
     }
-    const body = { signature, network: 'devnet' as const, mint: card.mint, deck: card.deck ?? activeDeck, kind }
-    const { outcome, match } = await recordSwipeDetailed(body, account)
+    const body = {
+      signature,
+      network: 'devnet' as const,
+      mint: card.mint,
+      deck: card.deck ?? activeDeck,
+      kind,
+      usdAmount: choice.usd,
+      tier: choice.tier,
+    }
+    const { outcome, match, result } = await recordSwipeDetailed(body, account)
     if (outcome === 'allowance_exceeded') {
       toast(MSG.outOfSwipes, 'error')
       await refreshMe()
@@ -176,7 +256,7 @@ async function like(
       toast(MSG.notSaved, 'error')
       return 'advance'
     }
-    // 'recorded' or 'queued' (the pending queue will record it later).
+    // 'recorded' or 'queued' (the pending queue will record it later). A short bankroll still matches (a like).
     celebrateMatch(card, {
       signature,
       network: 'devnet',
@@ -184,7 +264,15 @@ async function like(
       deck: body.deck,
       row: match,
       queued: outcome === 'queued',
+      date: {
+        tier: choice.tier,
+        position: toDatePosition(result?.position, result?.cashUsd),
+        bankrollShort: result?.bankrollShort === true,
+      },
     })
+    if (result?.bankrollShort) toast(copy.dating.bankrollShort, 'info')
+    if (outcome === 'recorded') void useMatches.getState().load('devnet')
+    refreshBankroll()
     return 'advance'
   } catch (e) {
     // RPC / unexpected failure before anything was signed.

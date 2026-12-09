@@ -25,6 +25,7 @@ const m = vi.hoisted(() => {
     statuses: vi.fn(),
     mintInfo: vi.fn(),
     enqueue: vi.fn(),
+    date: vi.fn(),
   }
 })
 
@@ -48,6 +49,7 @@ vi.mock('../src/solana/rpc', () => ({
 }))
 vi.mock('../src/solana/sleep', () => ({ sleep: async () => {} }))
 vi.mock('../src/swap/confirmStore', () => ({ requestConfirm: m.confirm }))
+vi.mock('../src/dates/dateSheetStore', () => ({ requestDate: m.date }))
 vi.mock('../src/deck/pendingSwipes', async (orig) => ({
   ...(await orig<typeof import('../src/deck/pendingSwipes')>()),
   enqueuePendingSwipe: m.enqueue,
@@ -96,6 +98,7 @@ describe('useSwap', () => {
     m.api.recordSwipe.mockResolvedValue({ recorded: true })
     m.api.me.mockResolvedValue(me)
     m.confirm.mockResolvedValue(true)
+    m.date.mockResolvedValue({ tier: 'dinner', usd: 5 })
     m.send.mockResolvedValue('SIG1')
     m.statuses.mockReturnValue([{ confirmationStatus: 'confirmed', err: null }])
     m.mintInfo.mockResolvedValue({ value: { data: { parsed: { info: { decimals: 6 } } } } })
@@ -118,16 +121,55 @@ describe('useSwap', () => {
     expect(m.send).not.toHaveBeenCalled()
   })
 
-  it('uses preset x superMultiplier for the amount', async () => {
+  it('buys the amount chosen on the tier sheet (no Crush multiplier)', async () => {
+    m.date.mockResolvedValue({ tier: 'weekend', usd: 25 })
     const r = await hook()
     await act(async () => {
       await r.current.buy(card, 'super')
     })
+    expect(m.date).toHaveBeenCalledWith(expect.objectContaining({ kind: 'super', network: 'mainnet' }))
     expect(m.api.swapBuild).toHaveBeenCalledWith({
       mint: 'So11111111111111111111111111111111111111112',
       side: 'buy',
-      usd: 15,
+      usd: 25,
     })
+    expect(m.confirm).toHaveBeenCalledWith(expect.objectContaining({ date: { tier: 'weekend', imageUrl: null } }))
+  })
+
+  it('Not now, just pass returns the card without building or signing', async () => {
+    m.date.mockResolvedValue(null)
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('return')
+    expect(m.api.swapBuild).not.toHaveBeenCalled()
+    expect(m.send).not.toHaveBeenCalled()
+  })
+
+  it('Change amount goes back to the tier sheet with the last choice, then buys the new amount', async () => {
+    m.confirm.mockResolvedValueOnce('change').mockResolvedValueOnce(true)
+    m.date.mockResolvedValueOnce({ tier: 'dinner', usd: 5 }).mockResolvedValueOnce({ tier: 'custom', usd: 12 })
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'like')
+    })
+    expect(m.date.mock.calls[1][0].initial).toEqual({ tier: 'dinner', usd: 5 })
+    expect(m.api.swapBuild).toHaveBeenLastCalledWith(expect.objectContaining({ usd: 12 }))
+    expect(m.send).toHaveBeenCalledTimes(1)
+  })
+
+  it("a confirmed date shows the position and counts toward today's spend", async () => {
+    const r = await hook()
+    await act(async () => {
+      await r.current.buy(card, 'like')
+    })
+    expect(useMatchOverlay.getState().match).toMatchObject({
+      tier: 'dinner',
+      position: { investedUsd: 5, holding: '1.234567', entryPriceUsd: 5 / 1.234567 },
+    })
+    expect(useStore.getState().spentToday).toMatchObject({ wallet: '11111111111111111111111111111112', usd: 5 })
   })
 
   it('not tradable returns with a toast and builds nothing', async () => {
@@ -274,6 +316,7 @@ describe('useSwap', () => {
       deck: 'fresh',
       kind: 'like',
       side: 'buy',
+      tier: 'dinner',
     })
     expect(useMatchOverlay.getState().match).toMatchObject({ signature: 'SIG1', network: 'mainnet', symbol: 'WIF' })
   })
@@ -391,7 +434,7 @@ describe('useSwap', () => {
       useSwipeProgress.getState().clear()
       steps = []
       unsub = useSwipeProgress.subscribe((s, prev) => {
-        if (s.step !== prev.step && s.step !== null) steps.push(s.step)
+        if (s.step !== prev.step && s.step !== null && s.step !== 'choosing') steps.push(s.step)
       })
     })
     afterEach(() => unsub())

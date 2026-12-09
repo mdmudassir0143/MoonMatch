@@ -111,4 +111,55 @@ describe('Match screen', () => {
     expect(screen.queryByText('Syncing your match…')).toBeNull()
     expect(screen.getByLabelText('Send arc a message').props.accessibilityState).toMatchObject({ disabled: false })
   })
+
+  describe("It's a date", () => {
+    it('Real: tier line and the position block', async () => {
+      useMatchOverlay.setState({
+        match: {
+          ...match,
+          symbol: 'PAXG',
+          network: 'mainnet',
+          tier: 'dinner',
+          position: { investedUsd: 5, holding: '0.00121', entryPriceUsd: 4132 },
+        },
+      })
+      await render(<MatchOverlayHost />)
+      expect(screen.getByText("It's a date")).toBeTruthy()
+      expect(screen.queryByText("It's a Match")).toBeNull()
+      expect(screen.getByText(/You're having dinner with/)).toBeTruthy()
+      expect(screen.getByText('Your position')).toBeTruthy()
+      expect(screen.getByText('$5.00')).toBeTruthy()
+      expect(screen.getByText('0.00121 PAXG')).toBeTruthy()
+      expect(screen.getByText('$4,132')).toBeTruthy()
+      expect(screen.queryByText('Paper')).toBeNull()
+      expect(screen.getByText('Solscan receipt')).toBeTruthy()
+    })
+
+    it('Practice: paper tag, bankroll left and the devnet receipt', async () => {
+      useMatchOverlay.setState({
+        match: {
+          ...match,
+          symbol: 'PAXG',
+          tier: 'dinner',
+          position: { investedUsd: 50, holding: '0.0121', entryPriceUsd: 4132, bankrollLeftUsd: 950 },
+        },
+      })
+      await render(<MatchOverlayHost />)
+      expect(screen.getByText(/Practice dinner with/)).toBeTruthy()
+      expect(screen.getByText('Practice position')).toBeTruthy()
+      expect(screen.getByText('Paper')).toBeTruthy()
+      expect(screen.getByText('Bankroll left')).toBeTruthy()
+      expect(screen.getByText('$950.00')).toBeTruthy()
+      expect(screen.getByText('Devnet receipt on Solscan')).toBeTruthy()
+    })
+
+    it('bankroll short: no position, says it was saved as a like, Message still there', async () => {
+      useMatchOverlay.setState({ match: { ...match, tier: 'dinner', position: null, bankrollShort: true } })
+      await render(<MatchOverlayHost />)
+      expect(screen.getByText("It's a date")).toBeTruthy()
+      expect(screen.queryByTestId('date-position')).toBeNull()
+      expect(screen.getByText('Saved as a like. Not enough practice money for this date')).toBeTruthy()
+      expect(screen.getByText('Send arc a message')).toBeTruthy()
+    })
+  })
 })

@@ -1,19 +1,19 @@
 import type { MatchRow } from '@moonmatch/shared'
-import { api, ApiError, type SwipeBody } from '../api'
+import { api, ApiError, type SwipeBody, type SwipeResult } from '../api'
 import { sleep } from '../solana/sleep'
 import { enqueuePendingSwipe, isAlreadyRecorded, isTransient, RETRY_DELAYS_MS } from './pendingSwipes'
 
 export type RecordOutcome = 'recorded' | 'queued' | 'allowance_exceeded' | 'dropped'
 
-/** Like `recordSwipeResilient`, plus the Worker's match row when it answered with one. */
+/** Like `recordSwipeResilient`, plus the Worker's match row (and, on devnet, the date's position) when it answered. */
 export async function recordSwipeDetailed(
   body: SwipeBody,
   wallet: string,
-): Promise<{ outcome: RecordOutcome; match: MatchRow | null }> {
+): Promise<{ outcome: RecordOutcome; match: MatchRow | null; result?: SwipeResult }> {
   for (let attempt = 0; ; attempt++) {
     try {
       const res = await api.recordSwipe(body)
-      return { outcome: 'recorded', match: res?.match ?? null }
+      return { outcome: 'recorded', match: res?.match ?? null, result: res ?? undefined }
     } catch (e) {
       if (isAlreadyRecorded(e)) return { outcome: 'recorded', match: null }
       if (e instanceof ApiError && e.status === 429) return { outcome: 'allowance_exceeded', match: null }
