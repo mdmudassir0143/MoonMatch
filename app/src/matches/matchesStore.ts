@@ -13,7 +13,7 @@ export interface MatchEntry extends Omit<MatchRow, 'entryPriceUsd'> {
 
 /**
  * The user's matches on one network, keyed by mint: the single source of truth for the deck's
- * matched marks, the Matches tab list, the You tab's local stats, profile and chat. Loaded from
+ * matched marks, the Matches tab list, the Me tab's local stats, profile and chat. Loaded from
  * /matches on deck / Matches / You focus and pull-to-refresh; updated after each recorded match
  * (add), break-up or 100% sell (remove) and re-match.
  */

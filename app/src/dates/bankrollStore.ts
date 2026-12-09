@@ -17,7 +17,7 @@ let inFlight: Promise<Bankroll | null> | null = null
 
 /**
  * The signed-in wallet's Practice bankroll: the deck bar, the tier sheet ("$N left"), the profile position and the
- * You tab read it. Reloaded after every Practice mutation (first date, another date, break up, reset).
+ * Me tab read it. Reloaded after every Practice mutation (first date, another date, break up, reset).
  */
 export const useBankroll = create<BankrollState>((set) => ({
   bankroll: null,
