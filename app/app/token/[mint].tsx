@@ -16,6 +16,7 @@ import { toast } from '../../src/components/Toast'
 import { copy, relationshipStatus } from '../../src/copy'
 import { cacheCard, getCachedCard, useDismissed } from '../../src/deck/cardCache'
 import { compactAge, isVerified } from '../../src/deck/cardFacts'
+import { trades24h } from '../../src/deck/cardPages'
 import { formatPrice, formatSincePct, relativeAge, shortWallet } from '../../src/deck/format'
 import { sparklinePath } from '../../src/deck/Sparkline'
 import { useSwipeActions } from '../../src/deck/useSwipeActions'
@@ -145,6 +146,34 @@ function PromptBlock({ prompt, loading }: { prompt: Prompt; loading?: boolean })
       <Text style={[styles.promptBody, prompt.id === 'admirers' && styles.monoBody]}>
         {loading ? '…' : prompt.body}
       </Text>
+    </View>
+  )
+}
+
+/** "Last 24h": buys vs sells from the pool, a two-colour bar and who traded; nothing when the pool has no counts. */
+function TradesBlock({ card }: { card: TokenCardData }) {
+  const t = trades24h(card)
+  if (!t) return null
+  return (
+    <View style={styles.block} testID="last-24h">
+      <View style={styles.eyebrowRow}>
+        <Icon name="fire" size={14} color={colors.muted} />
+        <Text style={styles.eyebrow}>{copy.last24h}</Text>
+      </View>
+      <Text style={styles.tradesLine}>
+        <Text style={{ color: colors.up }}>{`${t.buys} buys`}</Text>
+        <Text style={styles.tradesSep}>{' · '}</Text>
+        <Text style={{ color: colors.down }}>{`${t.sells} sells`}</Text>
+      </Text>
+      <View style={styles.tradesBar}>
+        {t.buyShare === null ? null : (
+          <>
+            <View testID="trades-bar-buys" style={{ flex: t.buyShare, backgroundColor: colors.up }} />
+            <View testID="trades-bar-sells" style={{ flex: 1 - t.buyShare, backgroundColor: colors.down }} />
+          </>
+        )}
+      </View>
+      <Text style={styles.tradesDetail}>{t.detail}</Text>
     </View>
   )
 }
@@ -438,6 +467,8 @@ export default function TokenProfile() {
           />
         ))}
 
+        {card ? <TradesBlock card={card} /> : null}
+
         {!matched ? (
           <Block title={copy.prompts.topAdmirers} icon="users-three">
             {holders.status === 'error' ? (
@@ -574,6 +605,17 @@ const styles = StyleSheet.create({
   promptBody: { fontFamily: fonts.ui, color: colors.text, fontSize: 16, lineHeight: 22 },
   monoBody: { fontFamily: fonts.mono, fontSize: 13 },
   axis: { ...typography.muted, fontSize: 12, textAlign: 'center' },
+  tradesLine: { fontFamily: fonts.uiSemiBold, fontSize: 16, lineHeight: 22 },
+  tradesSep: { color: colors.muted },
+  tradesBar: {
+    flexDirection: 'row',
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+    backgroundColor: colors.surface2,
+    marginTop: 2,
+  },
+  tradesDetail: { ...typography.muted, fontSize: 13 },
   skeleton: { height: 24, borderRadius: radii.sm, backgroundColor: colors.surface2 },
   errorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   retry: {

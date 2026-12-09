@@ -18,6 +18,11 @@ const card: TokenCard = {
   top10Pct: null,
   poolCreatedAt: null,
   gtScore: null,
+  volume24hUsd: null,
+  buys24h: null,
+  sells24h: null,
+  buyers24h: null,
+  sellers24h: null,
   flags: [],
   rwa: null,
 }

@@ -28,6 +28,7 @@ import { HourglassIcon } from 'phosphor-react-native/src/icons/Hourglass'
 import { InfoIcon } from 'phosphor-react-native/src/icons/Info'
 import { LockSimpleIcon } from 'phosphor-react-native/src/icons/LockSimple'
 import { PaperPlaneRightIcon } from 'phosphor-react-native/src/icons/PaperPlaneRight'
+import { QuestionIcon } from 'phosphor-react-native/src/icons/Question'
 import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt'
 import { RobotIcon } from 'phosphor-react-native/src/icons/Robot'
 import { SealCheckIcon } from 'phosphor-react-native/src/icons/SealCheck'
@@ -45,6 +46,7 @@ import { WalletIcon } from 'phosphor-react-native/src/icons/Wallet'
 import { WarningIcon } from 'phosphor-react-native/src/icons/Warning'
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle'
 import { XIcon } from 'phosphor-react-native/src/icons/X'
+import { XCircleIcon } from 'phosphor-react-native/src/icons/XCircle'
 import type { FC } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { colors } from '../theme'
@@ -83,6 +85,7 @@ const ICONS = {
   info: InfoIcon,
   'lock-simple': LockSimpleIcon,
   'paper-plane-right': PaperPlaneRightIcon,
+  question: QuestionIcon,
   receipt: ReceiptIcon,
   robot: RobotIcon,
   'seal-check': SealCheckIcon,
@@ -100,6 +103,7 @@ const ICONS = {
   warning: WarningIcon,
   'warning-circle': WarningCircleIcon,
   x: XIcon,
+  'x-circle': XCircleIcon,
 } as const satisfies Record<string, FC<IconProps>>
 
 export type IconName = keyof typeof ICONS

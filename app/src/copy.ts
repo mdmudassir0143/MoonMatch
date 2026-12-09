@@ -99,13 +99,26 @@ export const copy = {
   /** The card's four pages (labels shown uppercase). */
   cardPages: {
     price: 'Price · 24h',
-    flags: 'Flags',
-    noFlags: 'No flags yet',
-    more: (n: number) => `+${n} more`,
+    high: 'High',
+    low: 'Low',
+    volume: 'Volume',
+    safety: 'Safety check',
     admirers: 'Admirers',
+    holders: 'holders',
     top10: 'Top 10 own',
     rwa: (issuer: string, premiumPct: number) => `Issuer ${issuer} · ${premiumPct}% vs real asset`,
   },
+  gtInfo: {
+    open: 'What is GT score?',
+    title: 'What is GT score?',
+    body: "GeckoTerminal's 0 to 100 trust score for a token. It looks at liquidity, how many holders it has, how old it is, how much it trades and whether its info is complete. Higher means more established, not a guarantee.",
+    risky: '0 to 39 risky',
+    okay: '40 to 69 okay',
+    solid: '70+ solid',
+    gotIt: 'Got it',
+  },
+  /** Token profile block: the pool's 24h buys and sells. */
+  last24h: 'Last 24h',
   notTradable: 'Not tradable yet',
   /** The deck header's merged mode + likes pill ("Practice · 46"). */
   modePill: (mode: string, likesLeft: number | null) => (likesLeft === null ? mode : `${mode} · ${likesLeft}`),

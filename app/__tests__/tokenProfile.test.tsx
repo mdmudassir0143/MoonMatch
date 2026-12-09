@@ -54,6 +54,11 @@ const card: TokenCard = {
   top10Pct: 65,
   poolCreatedAt: null,
   gtScore: null,
+  volume24hUsd: null,
+  buys24h: null,
+  sells24h: null,
+  buyers24h: null,
+  sellers24h: null,
   flags: [{ id: 'top10_concentration', tone: 'red', label: 'Top 10 own 65%' }],
   rwa: null,
 }
@@ -119,6 +124,41 @@ describe('token profile', () => {
       expect(screen.getByText('My top admirers')).toBeTruthy()
       expect(screen.getByText('Recent dates')).toBeTruthy()
       expect(screen.getByText('$1.50')).toBeTruthy()
+    })
+
+    it('Last 24h: buys in up, sells in down, a proportional bar and a muted detail line', async () => {
+      const busy = { ...card, buys24h: 1400, sells24h: 600, buyers24h: 900, sellers24h: 310, volume24hUsd: 6_500 }
+      cacheCard(busy)
+      m.api.token.mockResolvedValue(busy)
+      await render()
+      await waitFor(() => expect(screen.getByText('Last 24h')).toBeTruthy())
+      const { colors } = await import('../src/theme')
+      const { StyleSheet } = await import('react-native')
+      const color = (t: string) => StyleSheet.flatten(screen.getByText(t).props.style).color
+      expect(screen.getByText('1,400 buys')).toBeTruthy()
+      expect(color('1,400 buys')).toBe(colors.up)
+      expect(color('600 sells')).toBe(colors.down)
+      expect(StyleSheet.flatten(screen.getByTestId('trades-bar-buys').props.style).flex).toBeCloseTo(0.7)
+      expect(StyleSheet.flatten(screen.getByTestId('trades-bar-sells').props.style).flex).toBeCloseTo(0.3)
+      expect(screen.getByText('900 buyers · 310 sellers · $6.5K volume')).toBeTruthy()
+    })
+
+    it('Last 24h is hidden when buys and sells are both unknown', async () => {
+      await render()
+      await waitFor(() => expect(screen.getByText('My top admirers')).toBeTruthy())
+      expect(screen.queryByText('Last 24h')).toBeNull()
+    })
+
+    it('Last 24h with one side unknown shows n/a and no bar split', async () => {
+      const half = { ...card, buys24h: 5 }
+      cacheCard(half)
+      m.api.token.mockResolvedValue(half)
+      await render()
+      await waitFor(() => expect(screen.getByText('Last 24h')).toBeTruthy())
+      expect(screen.getByText('5 buys')).toBeTruthy()
+      expect(screen.getByText('n/a sells')).toBeTruthy()
+      expect(screen.queryByTestId('trades-bar-buys')).toBeNull()
+      expect(screen.getByText('n/a buyers · n/a sellers · n/a volume')).toBeTruthy()
     })
 
     it('Like goes through useSwipeActions and leaves the profile on advance', async () => {

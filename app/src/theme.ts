@@ -76,4 +76,6 @@ export const deckGradients = {
   rwa: [colors.surface, colors.surface],
   pq: [colors.surface, colors.surface],
 } as const
+/** Lighter and dimmer crush tints for chart slices (Admirers donut): top wallets, then the rest of the top 10. */
+export const crushShades = { light: '#A3AEFF', lighter: '#C9D0FF', dim: '#5B5F7A' } as const
 export const deckAccent = { fresh: colors.up, ai: colors.crush, rwa: colors.warn, pq: colors.crush } as const

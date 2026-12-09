@@ -8,14 +8,15 @@ export const stepPage = (index: number, count: number, delta: -1 | 1) => Math.ma
 
 /**
  * Tinder photo pager: tap the left / right half to page; a segment bar on top shows where you are.
- * Only the active page is rendered.
+ * Only the active page is rendered. The page sits above the tap halves with `pointerEvents="box-none"`, so a
+ * page passes taps through unless it opts in: pages set `pointerEvents="none"` on display-only views and
+ * keep their own buttons (the GT score "i") touchable without paging.
  */
 export function PhotoPager({ pages }: { pages: ReactNode[] }) {
   const [index, setIndex] = useState(0)
   const count = pages.length
   return (
     <View style={styles.root}>
-      <View style={styles.page}>{pages[index]}</View>
       <View style={styles.halves}>
         <Pressable
           style={styles.half}
@@ -29,6 +30,9 @@ export function PhotoPager({ pages }: { pages: ReactNode[] }) {
           accessibilityLabel={copy.pager.next}
           onPress={() => setIndex((i) => stepPage(i, count, 1))}
         />
+      </View>
+      <View style={styles.page} pointerEvents="box-none">
+        {pages[index]}
       </View>
       <View style={styles.segments} pointerEvents="none">
         {pages.map((_, i) => (
@@ -46,7 +50,7 @@ export function PhotoPager({ pages }: { pages: ReactNode[] }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  page: { flex: 1 },
+  page: { ...(StyleSheet.absoluteFill as object) },
   halves: { ...(StyleSheet.absoluteFill as object), flexDirection: 'row' },
   half: { flex: 1 },
   segments: { position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', gap: 4 },

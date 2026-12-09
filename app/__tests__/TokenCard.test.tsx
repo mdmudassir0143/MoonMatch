@@ -34,6 +34,11 @@ const base: TokenCardData = {
   top10Pct: null,
   poolCreatedAt: null,
   gtScore: null,
+  volume24hUsd: null,
+  buys24h: null,
+  sells24h: null,
+  buyers24h: null,
+  sellers24h: null,
   flags: [],
   rwa: null,
 }
@@ -114,13 +119,13 @@ describe('TokenCard', () => {
     await next()
     expect(screen.getByText('Price · 24h')).toBeTruthy()
     await next()
-    expect(screen.getByText('Flags')).toBeTruthy()
+    expect(screen.getByText('Safety check')).toBeTruthy()
     for (let i = 0; i < 3; i++) await next()
     expect(screen.getByTestId('pager-segment-3').props.accessibilityState).toEqual({ selected: true })
     expect(screen.getByText('Admirers')).toBeTruthy()
   })
 
-  it('chart page: price, 24h change and the RWA premium line', async () => {
+  it('chart page: price, change pill with a trend icon, RWA premium line', async () => {
     const card = {
       ...base,
       priceUsd: 0.0412,
@@ -131,40 +136,98 @@ describe('TokenCard', () => {
     await renderWithProviders(<TokenCard card={card} chart={[]} />)
     await goTo(1)
     expect(screen.getByText('$0.0412')).toBeTruthy()
-    expect(screen.getAllByText('+12.4%').length).toBe(2)
+    expect(colorOf(screen.getByText('12.4%'))).toBe(colors.up)
     expect(screen.getByText('Issuer Ondo · 1.5% vs real asset')).toBeTruthy()
   })
 
-  it('flags page: red first, then green, at most 5 rows then "+N more"', async () => {
-    const flags: Flag[] = [
-      green('Healthy holder spread'),
-      { id: 'low_liquidity', tone: 'red', label: 'Low liquidity' },
-      { id: 'gt_score_high', tone: 'green', label: 'GT Score 92' },
-      { id: 'honeypot', tone: 'red', label: 'Possible honeypot' },
-      { id: 'no_mint_authority', tone: 'green', label: 'No mint authority' },
-      { id: 'dev_holding', tone: 'red', label: 'Dev holds a lot' },
-      { id: 'bonding_curve', tone: 'info', label: 'On a bonding curve' },
+  it('chart page: area sparkline with fill and end dot, high / low from the chart and compact volume', async () => {
+    const chart = [
+      { t: 1, c: 0.0431 },
+      { t: 2, c: 0.0358 },
+      { t: 3, c: 0.0412 },
     ]
-    await renderWithProviders(<TokenCard card={{ ...base, flags }} chart={[]} />)
-    await goTo(2)
-    const order = ['Possible honeypot', 'Dev holds a lot', 'Low liquidity', 'GT Score 92', 'No mint authority']
-    for (const label of order) expect(screen.getByText(label)).toBeTruthy()
-    expect(screen.queryByText('Healthy holder spread')).toBeNull()
-    expect(screen.queryByText('On a bonding curve')).toBeNull()
-    expect(screen.getByText('+2 more')).toBeTruthy()
+    await renderWithProviders(
+      <TokenCard card={{ ...base, priceUsd: 0.0412, change24hPct: -3.1, volume24hUsd: 1_834_567 }} chart={chart} />,
+    )
+    await goTo(1)
+    expect(colorOf(screen.getByText('3.1%'))).toBe(colors.down)
+    await fireEvent(screen.getByTestId('chart-fill'), 'layout', layout)
+    const fill = screen.getByTestId('sparkline-fill')
+    expect(fill.props.fillOpacity).toBeCloseTo(0.1)
+    expect(screen.getByTestId('sparkline-dot')).toBeTruthy()
+    for (const label of ['High', 'Low', 'Volume']) expect(screen.getByText(label)).toBeTruthy()
+    expect(screen.getByText('$0.0431')).toBeTruthy()
+    expect(screen.getByText('$0.0358')).toBeTruthy()
+    expect(screen.getByText('$1.8M')).toBeTruthy()
   })
 
-  it('flags page with no flags', async () => {
-    await renderWithProviders(<TokenCard card={{ ...base, flags: [flag(1)] }} chart={[]} />)
+  it('chart page without points or volume: n/a tiles and no fill', async () => {
+    await renderWithProviders(<TokenCard card={base} chart={[]} />)
+    await goTo(1)
+    await fireEvent(screen.getByTestId('chart-fill'), 'layout', layout)
+    expect(screen.queryByTestId('sparkline-fill')).toBeNull()
+    expect(screen.getAllByText('n/a').length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('safety check: six tiles with status icons, red values on fails, GT score out of 100', async () => {
+    const card: TokenCardData = {
+      ...base,
+      gtScore: 92,
+      top10Pct: 65,
+      liquidityUsd: 2_400_000,
+      holders: 10,
+      flags: [
+        { id: 'top10_concentration', tone: 'red', label: 'Top 10 wallets hold 65%' },
+        { id: 'no_mint_authority', tone: 'green', label: 'No mint authority' },
+      ],
+    }
+    await renderWithProviders(<TokenCard card={card} chart={[]} />)
     await goTo(2)
-    expect(screen.getByText('Flag number 1')).toBeTruthy()
-    expect(screen.queryByText(/more$/)).toBeNull()
+    for (const label of ['Mint authority', 'Freeze authority', 'Honeypot', 'Top 10 own', 'Liquidity', 'GT score'])
+      expect(screen.getByText(label)).toBeTruthy()
+    expect(screen.getByTestId('tile-mint-pass')).toBeTruthy()
+    expect(screen.getByTestId('tile-honeypot-pass')).toBeTruthy()
+    expect(screen.getByTestId('tile-top10-fail')).toBeTruthy()
+    expect(colorOf(screen.getByText('65%'))).toBe(colors.down)
+    expect(screen.getByText('$2.4M')).toBeTruthy()
+    expect(screen.getByText(' / 100')).toBeTruthy()
+    expect(screen.getByTestId('tile-gt-pass')).toBeTruthy()
+  })
+
+  it('safety check with nothing known: muted question tiles', async () => {
     await renderWithProviders(<TokenCard card={base} chart={[]} />)
     await goTo(2)
-    expect(screen.getByText('No flags yet')).toBeTruthy()
+    for (const id of ['mint', 'freeze', 'honeypot', 'top10', 'liquidity', 'gt'])
+      expect(screen.getByTestId(`tile-${id}-na`)).toBeTruthy()
   })
 
-  it('admirers page: holder count, top 10 share (red when flagged) and the top 3 wallets', async () => {
+  it('the GT score "i" opens the explainer sheet without paging; Got it closes it', async () => {
+    await renderWithProviders(<TokenCard card={{ ...base, gtScore: 55 }} chart={[]} />)
+    await goTo(2)
+    expect(screen.getByTestId('tile-gt-warn')).toBeTruthy()
+    expect(screen.queryByTestId('gt-sheet')).toBeNull()
+    await fireEvent.press(screen.getByLabelText('What is GT score?'))
+    expect(screen.getByTestId('gt-sheet')).toBeTruthy()
+    expect(screen.getByText(/0 to 100 trust score/)).toBeTruthy()
+    for (const l of ['0 to 39 risky', '40 to 69 okay', '70+ solid']) expect(screen.getByText(l)).toBeTruthy()
+    // Still on the safety page.
+    expect(screen.getByTestId('pager-segment-2').props.accessibilityState).toEqual({ selected: true })
+    await fireEvent.press(screen.getByText('Got it'))
+    expect(screen.queryByTestId('gt-sheet')).toBeNull()
+    expect(screen.getByTestId('pager-segment-2').props.accessibilityState).toEqual({ selected: true })
+  })
+
+  it('pages are touch-transparent so the tap halves still work under them', async () => {
+    await renderWithProviders(<TokenCard card={base} chart={[]} />)
+    expect(screen.getByTestId('photo-page').props.pointerEvents).toBe('none')
+    await goTo(2)
+    expect(screen.getByTestId('tile-mint').props.pointerEvents).toBe('none')
+    expect(screen.getByTestId('tile-gt').props.pointerEvents).toBe('box-none')
+    await next()
+    expect(screen.getByTestId('pager-segment-3').props.accessibilityState).toEqual({ selected: true })
+  })
+
+  it('admirers: donut of the top 3, rest of the top 10 and everyone else; Top 10 strip red when flagged', async () => {
     m.holders.mockResolvedValue({
       holders: [
         { address: '7xKXabcdefghij9fQa', pct: 18.4, label: null },
@@ -182,15 +245,20 @@ describe('TokenCard', () => {
     await renderWithProviders(<TokenCard card={card} chart={[]} />)
     await goTo(3)
     expect(screen.getByText('41,203')).toBeTruthy()
+    expect(screen.getByText('holders')).toBeTruthy()
+    expect(screen.getByText('Top 10 own')).toBeTruthy()
     expect(colorOf(screen.getByText('65%'))).toBe(colors.down)
     await waitFor(() => expect(screen.getAllByTestId('admirer-row')).toHaveLength(3))
     expect(m.holders).toHaveBeenCalledWith('Mint1')
     expect(screen.getByText('7xKX…9fQa')).toBeTruthy()
     expect(screen.getByText('18%')).toBeTruthy()
+    expect(screen.getByText('Everyone else')).toBeTruthy()
+    expect(screen.getByText('35%')).toBeTruthy()
     expect(screen.queryByText('1111…2222')).toBeNull()
+    for (const k of ['w0', 'w1', 'w2', 'rest', 'else']) expect(screen.getByTestId(`donut-${k}`)).toBeTruthy()
   })
 
-  it('admirers page without a holder list: count and top 10 only', async () => {
+  it('admirers without a holder list: count, Top 10 strip and a 2-slice donut', async () => {
     m.holders.mockRejectedValue(new Error('offline'))
     await renderWithProviders(<TokenCard card={{ ...base, holders: 1200, top10Pct: 30 }} chart={[]} />)
     await goTo(3)
@@ -199,6 +267,8 @@ describe('TokenCard', () => {
     expect(colorOf(screen.getByText('30%'))).toBe(colors.text)
     await waitFor(() => expect(m.holders).toHaveBeenCalled())
     expect(screen.queryAllByTestId('admirer-row')).toHaveLength(0)
+    expect(screen.getByTestId('donut-top10')).toBeTruthy()
+    expect(screen.getByTestId('donut-else')).toBeTruthy()
   })
 
   it('Verified seal only with no red flags and GT score ≥ 70', async () => {
