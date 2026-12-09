@@ -38,6 +38,13 @@ export interface TokenCard {
   top10Pct: number | null;
   poolCreatedAt: string | null;
   gtScore: number | null;
+  /** Pool's 24h volume in USD. */
+  volume24hUsd: number | null;
+  /** Pool's 24h trade counts and distinct wallets (GeckoTerminal `transactions.h24`). */
+  buys24h: number | null;
+  sells24h: number | null;
+  buyers24h: number | null;
+  sellers24h: number | null;
   flags: Flag[];
   rwa: { issuer: string; referencePriceUsd: number; premiumPct: number } | null;
 }

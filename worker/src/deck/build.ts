@@ -9,7 +9,11 @@ import {
   tokenInfo,
   topHolders,
 } from "../coingecko/endpoints";
-import type { TokenInfoResponse, TopHoldersResponse } from "../coingecko/types";
+import type {
+  PoolAttributes,
+  TokenInfoResponse,
+  TopHoldersResponse,
+} from "../coingecko/types";
 import type { Env } from "../env";
 import { passesDealbreakers } from "./filters";
 import { computeFlags, toFlagInput, type FlagInput } from "./flags";
@@ -38,6 +42,30 @@ function num(v: string | number | null | undefined): number | null {
   if (v == null || v === "") return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
+}
+
+/** The pool's 24h volume and trade counts, from attributes the source call already returned (no extra fetch). */
+export function marketFields(
+  pool: Partial<Pick<PoolAttributes, "volume_usd" | "transactions">>,
+): Pick<
+  TokenCard,
+  "volume24hUsd" | "buys24h" | "sells24h" | "buyers24h" | "sellers24h"
+> {
+  const tx = (pool.transactions?.h24 ?? null) as Record<
+    string,
+    unknown
+  > | null;
+  const count = (k: string) => {
+    const v = tx?.[k];
+    return typeof v === "number" || typeof v === "string" ? num(v) : null;
+  };
+  return {
+    volume24hUsd: num(pool.volume_usd?.h24),
+    buys24h: count("buys"),
+    sells24h: count("sells"),
+    buyers24h: count("buyers"),
+    sellers24h: count("sellers"),
+  };
 }
 
 async function settle<T>(p: Promise<T>): Promise<T | null> {
@@ -89,6 +117,7 @@ export async function enrich(
     top10Pct: input.top10PctExLp,
     poolCreatedAt: p.pool.pool_created_at,
     gtScore: input.gtScore,
+    ...marketFields(p.pool),
     flags: computeFlags(input),
     rwa:
       p.rwa && priceUsd != null

@@ -23,7 +23,10 @@ const json = (body: unknown, status = 200) =>
 
 const mintOf = (n: string) => `Mint${n}`.padEnd(44, "x");
 
-function pool(mint: string, o: { liq?: string; price?: string } = {}) {
+function pool(
+  mint: string,
+  o: { liq?: string; price?: string; vol?: unknown; tx?: unknown } = {},
+) {
   return {
     id: `solana_pool${mint}`,
     type: "pool",
@@ -37,8 +40,8 @@ function pool(mint: string, o: { liq?: string; price?: string } = {}) {
       market_cap_usd: null,
       reserve_in_usd: o.liq ?? "50000",
       price_change_percentage: { h24: "3.2" },
-      volume_usd: {},
-      transactions: {},
+      volume_usd: o.vol ?? {},
+      transactions: o.tx ?? {},
     },
     relationships: {
       base_token: { data: { id: `solana_${mint}`, type: "token" } },
@@ -55,7 +58,10 @@ const token = (mint: string, symbol = mint.slice(0, 5)) => ({
     image_url: "https://img/x.png",
   },
 });
-const poolsRes = (mints: string[], o: { liq?: string } = {}) => ({
+const poolsRes = (
+  mints: string[],
+  o: { liq?: string; vol?: unknown; tx?: unknown } = {},
+) => ({
   data: mints.map((m) => pool(m, o)),
   included: mints.map((m) => token(m)),
 });
@@ -133,6 +139,57 @@ describe("fresh deck", () => {
     });
     // <20 cards, so it keeps pulling up to 3 source pages; next cursor is page 4
     expect(page.nextCursor).toBe("4.0");
+  });
+
+  it("carries the pool's 24h volume and trade counts", async () => {
+    const a = mintOf("a");
+    routes["/new_pools$"] = () =>
+      json(
+        poolsRes([a], {
+          vol: { h1: "10", h24: "1834567.25" },
+          tx: { h24: { buys: 140, sells: 160, buyers: 90, sellers: 70 } },
+        }),
+      );
+    routes["/trending_pools$"] = () => json(poolsRes([]));
+    const page = await buildDeck(e, "fresh", null, DEFAULT_DEALBREAKERS);
+    expect(page.cards[0]).toMatchObject({
+      volume24hUsd: 1834567.25,
+      buys24h: 140,
+      sells24h: 160,
+      buyers24h: 90,
+      sellers24h: 70,
+    });
+  });
+
+  it("nulls the 24h market fields when the pool has none or junk", async () => {
+    const [a, b] = [mintOf("a"), mintOf("b")];
+    routes["/new_pools$"] = () =>
+      json({
+        data: [
+          pool(a),
+          pool(b, {
+            vol: { h24: "not a number" },
+            tx: { h24: { buys: "12", sells: null, buyers: "x" } },
+          }),
+        ],
+        included: [token(a), token(b)],
+      });
+    routes["/trending_pools$"] = () => json(poolsRes([]));
+    const page = await buildDeck(e, "fresh", null, DEFAULT_DEALBREAKERS);
+    expect(page.cards[0]).toMatchObject({
+      volume24hUsd: null,
+      buys24h: null,
+      sells24h: null,
+      buyers24h: null,
+      sellers24h: null,
+    });
+    expect(page.cards[1]).toMatchObject({
+      volume24hUsd: null,
+      buys24h: 12,
+      sells24h: null,
+      buyers24h: null,
+      sellers24h: null,
+    });
   });
 
   it("keeps the card with null fields when token info 500s", async () => {
@@ -345,7 +402,13 @@ describe("rwa deck", () => {
         tokens: [{ id: "xe", platforms: { ethereum: "0x1" } }],
       });
     routes[`/tokens/${m}/pools$`] = () =>
-      json(poolsRes([m], { liq: "500000" }));
+      json(
+        poolsRes([m], {
+          liq: "500000",
+          vol: { h24: "250000" },
+          tx: { h24: { buys: 40, sells: 30, buyers: 20, sellers: 15 } },
+        }),
+      );
     routes["/info$"] = () =>
       json(infoRes(m, { mint_authority: "yes", freeze_authority: "yes" }));
     const page = await buildDeck(e, "rwa", null, DEFAULT_DEALBREAKERS);
@@ -355,6 +418,13 @@ describe("rwa deck", () => {
       issuer: "Backed",
       referencePriceUsd: 100,
       premiumPct: -98.5,
+    });
+    expect(card).toMatchObject({
+      volume24hUsd: 250000,
+      buys24h: 40,
+      sells24h: 30,
+      buyers24h: 20,
+      sellers24h: 15,
     });
     expect(card.flags.map((f) => f.id)).toContain("issuer_controls");
     expect(card.flags.map((f) => f.id)).not.toContain("mint_authority");

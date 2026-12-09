@@ -106,6 +106,41 @@ describe('token routes', () => {
     expect(await res.json()).toMatchObject({ mint: MINT, poolAddress: 'p1', deck: 'fresh', symbol: 'AAA', priceUsd: 2, holders: 5 });
   });
 
+  it('GET /token/:mint carries 24h volume and trades, null when the pool has none', async () => {
+    const poolWith = (extra: Record<string, unknown>) => () =>
+      json({
+        data: [{
+          id: 'solana_p1', type: 'pool',
+          attributes: { address: 'p1', name: 'AAA / SOL', pool_created_at: null, base_token_price_usd: '2', reserve_in_usd: '50000', price_change_percentage: {}, ...extra },
+          relationships: { base_token: { data: { id: `solana_${MINT}`, type: 'token' } } },
+        }],
+        included: [{ id: `solana_${MINT}`, type: 'token', attributes: { address: MINT, name: 'Aaa', symbol: 'AAA', image_url: null } }],
+      });
+    routes['/info$'] = () => json({ data: { id: 'x', type: 'token', attributes: { address: MINT, name: 'Aaa', symbol: 'AAA', gt_score: 70, holders: { count: 5 } } } });
+    routes['/top_holders$'] = () => json({ data: { id: 'h', type: 'h', attributes: { last_updated_at: '', holders: [] } } });
+    routes['/tokens/.*/pools$'] = poolWith({ volume_usd: { h24: '6500.5' }, transactions: { h24: { buys: 3, sells: 4, buyers: 2, sellers: 1 } } });
+    expect(await (await get(`/token/${MINT}`)).json()).toMatchObject({
+      volume24hUsd: 6500.5, buys24h: 3, sells24h: 4, buyers24h: 2, sellers24h: 1,
+    });
+  });
+
+  it('GET /token/:mint has null 24h fields when the pool omits them', async () => {
+    routes['/tokens/.*/pools$'] = () =>
+      json({
+        data: [{
+          id: 'solana_p1', type: 'pool',
+          attributes: { address: 'p1', name: 'AAA / SOL', pool_created_at: null, base_token_price_usd: '2', reserve_in_usd: '50000', price_change_percentage: {} },
+          relationships: { base_token: { data: { id: `solana_${MINT}`, type: 'token' } } },
+        }],
+        included: [{ id: `solana_${MINT}`, type: 'token', attributes: { address: MINT, name: 'Aaa', symbol: 'AAA', image_url: null } }],
+      });
+    routes['/info$'] = () => json({}, 500);
+    routes['/top_holders$'] = () => json({}, 500);
+    expect(await (await get(`/token/${MINT}`)).json()).toMatchObject({
+      volume24hUsd: null, buys24h: null, sells24h: null, buyers24h: null, sellers24h: null,
+    });
+  });
+
   it('GET /token/:mint 404 when no pools', async () => {
     routes['/tokens/.*/pools$'] = () => json({ data: [] });
     expect((await get(`/token/${MINT}`)).status).toBe(404);
