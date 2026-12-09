@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "moonmatch",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
@@ -17,10 +17,7 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.SYSTEM_ALERT_WINDOW"
-      ],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false,
       "package": "app.moonmatch",
       "versionCode": 1,
@@ -79,9 +76,7 @@
       }
     },
     "owner": "dabrightshado",
-    "platforms": [
-      "android"
-    ],
+    "platforms": ["android"],
     "updates": {
       "url": "https://u.expo.dev/e1b0631e-9f0e-4404-816d-78692a4d3591"
     }

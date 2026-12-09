@@ -1,6 +1,5 @@
 import { useFonts } from 'expo-font'
 import { SplashScreen, Stack } from 'expo-router'
-import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -13,6 +12,7 @@ import { DateSheetHost } from '../src/dates/DateSheet'
 import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
 import { DialogHost } from '../src/components/Dialog'
+import { SystemBars } from '../src/components/SystemBars'
 import { useOtaUpdates } from '../src/updates/useOtaUpdates'
 import { usePush } from '../src/push/usePush'
 import { fontAssets } from '../src/fonts'
@@ -97,7 +97,7 @@ export default function RootLayout() {
         <ShareHost />
         <ToastHost />
         <DialogHost />
-        <StatusBar style="light" />
+        <SystemBars />
       </AppProviders>
     </GestureHandlerRootView>
   )
