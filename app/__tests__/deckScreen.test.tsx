@@ -38,6 +38,9 @@ const m = vi.hoisted(() => ({
   },
   push: vi.fn(),
   cards: [] as TokenCard[],
+  status: 'ready' as string,
+  done: false,
+  loadMore: vi.fn(),
 }))
 
 vi.mock('expo-secure-store', () => ({
@@ -74,9 +77,9 @@ vi.mock('../src/deck/useDeck', () => ({
   useDeck: () => ({
     cards: m.cards,
     charts: {},
-    status: 'ready',
-    done: false,
-    loadMore: () => {},
+    status: m.status,
+    done: m.done,
+    loadMore: m.loadMore,
     retry: () => {},
     removeTop: () => {},
     restore: () => {},
@@ -85,7 +88,7 @@ vi.mock('../src/deck/useDeck', () => ({
 
 import DeckScreen from '../app/(tabs)/index'
 import { useSwipeProgress } from '../src/deck/swipeProgress'
-import { resetMatches, useMatches } from '../src/matches/matchesStore'
+import { MATCHES_TIMEOUT_MS, resetMatches, useMatches } from '../src/matches/matchesStore'
 import { useStore } from '../src/state/store'
 import { resetBankroll } from '../src/dates/bankrollStore'
 
@@ -93,6 +96,9 @@ const me = { dailyAllowance: 50, rightSwipesUsedToday: 4 } as Me
 
 beforeEach(() => {
   m.cards = [card]
+  m.status = 'ready'
+  m.done = false
+  m.loadMore.mockReset()
   resetMatches()
   useStore.setState({ network: 'devnet', me })
   useSwipeProgress.getState().clear()
@@ -174,6 +180,49 @@ describe('Deck screen chrome', () => {
     await renderWithProviders(<DeckScreen />)
     expect(screen.queryByText(/left$/)).toBeNull()
     expect(screen.getByLabelText('Practice mode')).toBeTruthy()
+  })
+
+  const matchedMint1 = () =>
+    m.api.matches.mockResolvedValueOnce({
+      matches: [{ mint: 'Mint1', network: 'devnet', kind: 'like', swipedAt: '2026-01-01T00:00:00Z', entryPriceUsd: 1 }],
+    } as never)
+
+  it('every fetched card matched and the deck exhausted shows the empty state, not a skeleton', async () => {
+    matchedMint1()
+    m.done = true
+    await renderWithProviders(<DeckScreen />)
+    await waitFor(() => expect(screen.getByText('Open filters')).toBeTruthy())
+    expect(screen.queryByLabelText('Open WIF profile')).toBeNull()
+  })
+
+  it('every fetched card matched and loadMore failed shows Retry', async () => {
+    matchedMint1()
+    m.status = 'error'
+    await renderWithProviders(<DeckScreen />)
+    await waitFor(() => expect(screen.getByText('Retry')).toBeTruthy())
+  })
+
+  it('every fetched card matched after the page cap offers Load more', async () => {
+    matchedMint1()
+    await renderWithProviders(<DeckScreen />)
+    await waitFor(() => expect(screen.getByText('Load more')).toBeTruthy())
+    await fireEvent.press(screen.getByText('Load more'))
+    expect(m.loadMore).toHaveBeenCalled()
+  })
+
+  it('a hung /matches request fails open after the timeout instead of loading forever', async () => {
+    vi.useFakeTimers()
+    try {
+      m.api.matches.mockImplementationOnce(() => new Promise(() => {}) as never)
+      await renderWithProviders(<DeckScreen />)
+      expect(screen.queryByLabelText('Open WIF profile')).toBeNull()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MATCHES_TIMEOUT_MS + 10)
+      })
+      expect(screen.getByLabelText('Open WIF profile')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('tabs are plain text pills; the CoinGecko attribution sits under the action buttons', async () => {

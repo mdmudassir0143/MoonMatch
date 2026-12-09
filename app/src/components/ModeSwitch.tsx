@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { copy } from '../copy'
@@ -22,7 +22,9 @@ export function ModeSwitch({ disabled = false }: { disabled?: boolean }) {
   const network = useStore((s) => s.network)
   const [half, setHalf] = useState(0)
   const x = useSharedValue(network === 'mainnet' ? 1 : 0)
-  x.value = withTiming(network === 'mainnet' ? 1 : 0, { duration: 180 })
+  useEffect(() => {
+    x.value = withTiming(network === 'mainnet' ? 1 : 0, { duration: 180 })
+  }, [network, x])
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * half }] }))
   const onLayout = (e: LayoutChangeEvent) => setHalf((e.nativeEvent.layout.width - PAD * 2) / 2)
 

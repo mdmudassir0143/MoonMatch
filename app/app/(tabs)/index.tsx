@@ -154,8 +154,6 @@ export default function DeckScreen() {
         }}
       />
     )
-  } else if (!matchesReady || hiddenAll) {
-    body = <SkeletonCard />
   } else if (status === 'error') {
     body = (
       <Centered>
@@ -164,6 +162,8 @@ export default function DeckScreen() {
         <Button label="Retry" onPress={retry} />
       </Centered>
     )
+  } else if (!matchesReady) {
+    body = <SkeletonCard />
   } else if (done && status === 'ready') {
     body = (
       <Centered>

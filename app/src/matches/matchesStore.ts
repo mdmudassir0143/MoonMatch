@@ -54,33 +54,57 @@ export function sortedMatches(byMint: Record<string, MatchEntry>): MatchEntry[] 
   return Object.values(byMint).sort((a, b) => (Date.parse(b.swipedAt) || 0) - (Date.parse(a.swipedAt) || 0))
 }
 
+/** Bumped by `resetMatches`: results of loads started before a reset are dropped. */
 let loadSeq = 0
+/** The network most recently asked for; only its result may be applied (A, B, A applies A's). */
+let latest: Network | null = null
 const inFlight = new Map<Network, Promise<void>>()
+/** A /matches request that hangs longer than this counts as failed for its mode (the deck then fails open). */
+export const MATCHES_TIMEOUT_MS = 8000
 
 export const useMatches = create<MatchesState>((set, get) => ({
   byMint: {},
   network: null,
   failedFor: null,
   load: (network) => {
+    latest = network
+    // Another mode's failure never counts for this one; this load decides its own readiness.
+    if (get().failedFor !== null) set({ failedFor: null })
     const existing = inFlight.get(network)
     if (existing) return existing
-    const seq = ++loadSeq
+    const seq = loadSeq
     // Never show the other network's matches while this one loads.
     if (get().network !== null && get().network !== network) set({ byMint: {}, network: null })
+    const current = () => seq === loadSeq && latest === network
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const self: { p?: Promise<void> } = {}
     const p = (async () => {
+      const fetched = Promise.resolve()
+        .then(() => api.matches(network))
+        .then(({ matches }) => {
+          if (!current()) return
+          const byMint: Record<string, MatchEntry> = {}
+          for (const r of toEntries(matches)) byMint[r.mint] = r
+          set({ byMint, network, failedFor: null })
+        })
+        .catch(() => {
+          // Keep what we have; the next focus retries.
+          if (current() && get().network !== network) set({ failedFor: network })
+        })
+      const timedOut = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          if (current() && get().network !== network) set({ failedFor: network })
+          resolve()
+        }, MATCHES_TIMEOUT_MS)
+      })
       try {
-        const { matches } = await api.matches(network)
-        if (seq !== loadSeq) return
-        const byMint: Record<string, MatchEntry> = {}
-        for (const r of toEntries(matches)) byMint[r.mint] = r
-        set({ byMint, network, failedFor: null })
-      } catch {
-        // Keep what we have; the next focus retries.
-        if (seq === loadSeq) set({ failedFor: network })
+        await Promise.race([fetched, timedOut])
       } finally {
-        inFlight.delete(network)
+        clearTimeout(timer)
+        if (inFlight.get(network) === self.p) inFlight.delete(network)
       }
     })()
+    self.p = p
     inFlight.set(network, p)
     return p
   },
@@ -125,6 +149,7 @@ export const useMatches = create<MatchesState>((set, get) => ({
 /** Forget everything (sign-out, tests), including loads still in flight. */
 export function resetMatches() {
   loadSeq++
+  latest = null
   inFlight.clear()
   useMatches.setState({ byMint: {}, network: null, failedFor: null })
 }

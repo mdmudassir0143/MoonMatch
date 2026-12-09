@@ -6,6 +6,7 @@ vi.mock('../src/api', () => ({ api: m.api }))
 
 import { useSwipeProgress } from '../src/deck/swipeProgress'
 import {
+  MATCHES_TIMEOUT_MS,
   matchedSwipeAction,
   resetMatches,
   resolveMatchedSwipe,
@@ -271,5 +272,51 @@ describe('resolveMatchedSwipeTracked (deck "Checking…" state)', () => {
   it('a Pass is never tracked', async () => {
     expect(await resolveMatchedSwipeTracked('a', 'left', 'devnet')).toBe('swipe')
     expect(useSwipeProgress.getState().mint).toBeNull()
+  })
+})
+
+describe('load readiness across mode toggles', () => {
+  beforeEach(() => {
+    resetMatches()
+    m.api.matches.mockReset()
+  })
+
+  it('A to B to A resolves with the current mode loaded, not a discarded result', async () => {
+    const gates: Record<string, (v: unknown) => void> = {}
+    m.api.matches.mockImplementation((n: string) => new Promise((r) => (gates[n] = r)))
+    const a = useMatches.getState().load('devnet')
+    void useMatches.getState().load('mainnet')
+    const a2 = useMatches.getState().load('devnet')
+    await Promise.resolve()
+    await Promise.resolve()
+    gates.devnet({ matches: [row('x')] })
+    await Promise.all([a, a2])
+    expect(useMatches.getState().network).toBe('devnet')
+    expect(useMatches.getState().byMint.x).toBeTruthy()
+    gates.mainnet({ matches: [] })
+    await Promise.resolve()
+    expect(useMatches.getState().network).toBe('devnet')
+  })
+
+  it("another mode's failure never marks this mode failed", async () => {
+    m.api.matches.mockRejectedValueOnce(new Error('x'))
+    await useMatches.getState().load('devnet')
+    expect(useMatches.getState().failedFor).toBe('devnet')
+    m.api.matches.mockImplementationOnce(() => new Promise(() => {}))
+    void useMatches.getState().load('mainnet')
+    expect(useMatches.getState().failedFor).toBeNull()
+  })
+
+  it('a hung request marks only its own mode failed after the timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      m.api.matches.mockImplementation(() => new Promise(() => {}))
+      const p = useMatches.getState().load('devnet')
+      await vi.advanceTimersByTimeAsync(MATCHES_TIMEOUT_MS + 10)
+      await p
+      expect(useMatches.getState().failedFor).toBe('devnet')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
