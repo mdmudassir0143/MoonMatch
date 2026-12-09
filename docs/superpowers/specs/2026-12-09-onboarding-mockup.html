@@ -1,0 +1,132 @@
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Inter:wght@400;500;600;700&display=swap');
+.ob{--bg:#0F0F11;--s1:#18181C;--s2:#232329;--txt:#F5F5F7;--mut:#8E8E98;--brand:#FF3B5C;--up:#3DDC97;--down:#FF3B5C;--crush:#7C8CFF;--warn:#FFC145}
+.wrap{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;align-items:flex-start;margin-top:10px}
+.ph{width:270px;height:560px;border-radius:40px;background:#050507;padding:8px;box-shadow:0 22px 55px rgba(0,0,0,.45);flex:none}
+.sc{width:100%;height:100%;border-radius:33px;background:var(--bg);color:var(--txt);font-family:Inter;overflow:hidden;position:relative;display:flex;flex-direction:column;user-select:none}
+.prog{display:flex;gap:4px;padding:14px 16px 0}.prog span{flex:1;height:3px;border-radius:2px;background:var(--s2);transition:background .3s}.prog span.on{background:var(--brand)}
+.step{position:absolute;inset:30px 0 0;display:none;flex-direction:column;padding:10px 16px 16px}.step.on{display:flex}
+h4{margin:6px 0 4px;font:800 23px/1.05 'Bricolage Grotesque'}
+.sub{color:var(--mut);font-size:12px;line-height:1.45}
+.stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center}
+.card{position:absolute;width:196px;height:248px;border-radius:20px;background:var(--s1);overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.4);touch-action:none;cursor:grab;transition:transform .25s}
+.card.drag{transition:none;cursor:grabbing}
+.card .hero{height:170px;position:relative;overflow:hidden}
+.card .hero img.b{position:absolute;inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);object-fit:cover;filter:blur(20px) brightness(.75)}
+.card .hero img.r{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:62%;aspect-ratio:1;border-radius:50%;object-fit:cover}
+.card .bt{padding:10px 12px}.nm{font:800 18px 'Bricolage Grotesque'}.mt{color:var(--mut);font-size:10px;margin-top:3px}
+.stamp{position:absolute;top:18px;padding:0 6px;border-radius:6px;font:800 20px 'Bricolage Grotesque';border:3px solid;opacity:0;z-index:3}
+.s-date{left:12px;transform:rotate(-14deg);color:var(--up);border-color:var(--up)}.s-nope{right:12px;transform:rotate(14deg);color:var(--down);border-color:var(--down)}.s-crush{left:50%;bottom:20px;top:auto;transform:translateX(-50%);color:var(--crush);border-color:var(--crush)}
+.hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11.5px;font-weight:700;padding:9px 14px;border-radius:99px;background:var(--s1);color:var(--txt);border:1px solid #ffffff14;box-shadow:0 6px 18px rgba(0,0,0,.35);display:flex;align-items:center;gap:7px}
+.hint .hand{color:var(--brand);font-size:15px}
+.hint.ok{background:var(--brand);border-color:var(--brand);color:#fff;animation:pop .35s ease}
+.hint.bad{background:color-mix(in srgb,var(--warn) 14%,var(--s1));border-color:color-mix(in srgb,var(--warn) 45%,transparent);color:var(--warn);animation:shake .4s ease}
+@keyframes pop{0%{transform:translateX(-50%) scale(.85)}70%{transform:translateX(-50%) scale(1.06)}100%{transform:translateX(-50%) scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 6px))}75%{transform:translateX(calc(-50% + 6px))}}
+.track{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);display:flex;gap:5px}
+.track span{width:6px;height:6px;border-radius:50%;background:var(--s2);animation:dots 1.2s infinite}
+.track span:nth-child(2){animation-delay:.15s}.track span:nth-child(3){animation-delay:.3s}
+@keyframes dots{0%,100%{background:var(--s2)}50%{background:var(--brand)}}
+
+.hand{display:inline-block;animation:nudge 1.4s ease-in-out infinite}
+@keyframes nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(18px)}}
+@keyframes nudgeL{0%,100%{transform:translateX(0)}50%{transform:translateX(-18px)}}
+@keyframes nudgeU{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+.done{color:var(--up)}
+.btn{padding:12px 0;border-radius:14px;text-align:center;font-weight:700;font-size:13px;background:var(--brand);color:#fff;cursor:pointer;margin-top:10px}
+.btn.ghost{background:transparent;color:var(--mut);font-weight:600;font-size:11.5px;padding:6px 0;margin-top:4px}
+.flag{display:flex;gap:8px;align-items:center;background:var(--s1);border-radius:12px;padding:10px;margin-top:7px;cursor:pointer;border:1.5px solid transparent;font-size:12px;transition:border-color .2s}
+.flag.pick{border-color:var(--brand)}.flag.right{border-color:var(--up)}.flag.wrong{border-color:var(--warn)}
+.fb{font-size:11px;margin-top:8px;min-height:30px;line-height:1.4}
+.modes{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.mode{background:var(--s1);border-radius:16px;padding:12px;border:1.5px solid transparent;cursor:pointer}
+.mode.on{border-color:var(--brand)}.mode b{font:800 17px 'Bricolage Grotesque';display:flex;gap:6px;align-items:center}.mode p{margin:5px 0 0;font-size:11px;color:var(--mut);line-height:1.4}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.chip{padding:8px 12px;border-radius:99px;background:var(--s1);font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid transparent;display:flex;gap:5px;align-items:center}
+.chip.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--s1))}
+.tiers{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:12px}
+.tier{background:var(--s1);border-radius:12px;padding:9px 6px;text-align:center;cursor:pointer;border:1.5px solid transparent}.tier.on{border-color:var(--brand)}
+.tier i{font-size:18px}.tier div{font-size:11px;font-weight:700;margin-top:3px}.tier span{font:800 15px 'Bricolage Grotesque'}
+.notes{max-width:330px;font-size:13px;line-height:1.55}
+.notes ol{padding-left:18px}.notes li{margin-bottom:7px}
+.g{color:var(--up)}.r{color:var(--down)}.cr{color:var(--crush)}.w{color:var(--warn)}.m{color:var(--mut)}
+</style>
+
+<h2 style="text-align:center">Interactive onboarding: learn by doing</h2>
+<p class="subtitle" style="text-align:center">This one is clickable. Drag the card in the phone (or use the buttons) to go through it.</p>
+
+<div class="wrap">
+<div class="ph ob"><div class="sc" id="ob">
+  <div class="prog" id="prog"><span class="on"></span><span></span><span></span><span></span></div>
+
+  <!-- 1 hello -->
+  <div class="step on" data-i="0">
+    <div class="stage" style="flex-direction:column;gap:10px">
+      <div style="width:86px;height:86px;border-radius:24px;background:var(--brand);display:flex;align-items:center;justify-content:center;font-size:44px;color:#fff;animation:nudgeU 2s ease-in-out infinite"><i class="ph-fill ph-heart"></i></div>
+      <div style="font:800 30px 'Bricolage Grotesque'">moonmatch</div>
+      <div class="sub" style="text-align:center">Tinder for tokens.<br>New Solana tokens, one card at a time,<br>with the red flags up front.</div>
+    </div>
+    <div class="btn" onclick="go(1)">Show me how</div>
+    <div class="btn ghost" onclick="go(3)">I know Tinder, skip</div>
+  </div>
+
+  <!-- 2 swipe left -->
+  <div class="step" data-i="1">
+    <h4>Not your type?</h4><div class="sub">Swipe <b>left</b> to pass.</div>
+    <div class="stage" id="st1"></div>
+    <div class="hint" id="h1">Drag the card left</div>
+  </div>
+
+  <!-- 3 swipe right -->
+  <div class="step" data-i="2">
+    <h4>Like what you see?</h4><div class="sub">Swipe <b>right</b> to go on a date. Up is a <b class="cr">Crush</b>.</div>
+    <div class="stage" id="st2"></div>
+    <div class="hint" id="h2">Drag the card right</div>
+  </div>
+
+  <!-- 6 mode + decks -->
+  <div class="step" data-i="3">
+    <h4>How do you want to play?</h4>
+    <div class="modes">
+      <div class="mode on" onclick="mode(this)"><b><i class="ph-bold ph-heart r"></i>Flirt</b><p>Free. $1,000 of play money, saved on Solana devnet. Start here.</p></div>
+      <div class="mode" onclick="mode(this)"><b><i class="ph-bold ph-diamond cr"></i>Commit</b><p>Real SOL. Every date buys a little of the token. You confirm each one.</p></div>
+    </div>
+    <div class="sub" style="margin-top:12px">What are you into?</div>
+    <div class="chips">
+      <span class="chip on" onclick="this.classList.toggle('on')"><i class="ph-bold ph-sparkle"></i>Fresh</span>
+      <span class="chip" onclick="this.classList.toggle('on')"><i class="ph-bold ph-robot"></i>AI</span>
+      <span class="chip" onclick="this.classList.toggle('on')"><i class="ph-bold ph-buildings"></i>RWAs</span>
+      <span class="chip" onclick="this.classList.toggle('on')"><i class="ph-bold ph-shield-check"></i>PQ</span>
+    </div>
+    <div style="flex:1"></div>
+    <div class="btn" onclick="go(0)">Start swiping</div>
+  </div>
+</div></div>
+
+<div class="notes">
+  <b style="font-size:15px">The flow (4 steps, about 20 seconds)</b>
+  <ol>
+    <li><b>Hello.</b> Animated heart, one line on what it is. "I know Tinder, skip" jumps to the last step.</li>
+    <li><b>Swipe left, for real.</b> The Ethereum card, you actually drag it. NOPE stamp, haptic, check mark, auto-advance.</li>
+    <li><b>Swipe right on Solana.</b> DATE stamp. Mentions Crush (up).</li>
+    <li><b>Your setup.</b> Flirt or Commit, and the decks you like; the deck opens on your first pick.</li>
+  </ol>
+  <p class="m">Nothing here signs anything or costs anything.</p>
+</div>
+</div>
+
+<script>
+const ETH='https://coin-images.coingecko.com/coins/images/279/large/ethereum.png';const SOL='https://coin-images.coingecko.com/coins/images/4128/large/solana.png';const IMG='https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png';
+let cur=0;
+function go(i){document.querySelectorAll('#ob .step').forEach(s=>s.classList.toggle('on',+s.dataset.i===i));document.querySelectorAll('#prog span').forEach((p,k)=>p.classList.toggle('on',k<=i));cur=i;if(i===1)mk('st1','left','Ethereum','ETH · the chain next door','h1',ETH);if(i===2)mk('st2','right','Solana','SOL · the chain Moonmatch runs on','h2',SOL);}
+function mk(id,dir,name,meta,hint,img){const st=document.getElementById(id);st.innerHTML='';const c=document.createElement('div');c.className='card';c.innerHTML=`<div class="hero"><img class="b" src="${img}"><img class="r" src="${img}"><div class="stamp s-date">DATE</div><div class="stamp s-nope">NOPE</div><div class="stamp s-crush">CRUSH</div></div><div class="bt"><div class="nm">${name}</div><div class="mt">${meta}</div></div>`;st.appendChild(c);
+let sx=0,sy=0,dx=0,dy=0,down=false;const sd=c.querySelector('.s-date'),sn=c.querySelector('.s-nope'),sc=c.querySelector('.s-crush');
+c.onpointerdown=e=>{down=true;sx=e.clientX;sy=e.clientY;c.classList.add('drag');c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(!down)return;dx=e.clientX-sx;dy=e.clientY-sy;c.style.transform=`translate(${dx}px,${dy}px) rotate(${dx/12}deg)`;sd.style.opacity=Math.max(0,dx/80);sn.style.opacity=Math.max(0,-dx/80);sc.style.opacity=Math.max(0,-dy/80)};
+c.onpointerup=()=>{down=false;c.classList.remove('drag');const ok=(dir==='left'&&dx<-70)||(dir==='right'&&(dx>70||dy<-70));if(ok){c.style.transform=`translate(${dx*4}px,${dy*4}px) rotate(${dx/6}deg)`;const H=document.getElementById(hint);H.className='hint ok';H.innerHTML='<i class="ph-fill ph-check-circle"></i> '+'Nice. '+(dir==='left'?'Passed.':'It\'s a date.');setTimeout(()=>go(cur+1),900)}else{c.style.transform='';sd.style.opacity=sn.style.opacity=sc.style.opacity=0;if(Math.abs(dx)>30){const H=document.getElementById(hint);H.className='hint';void H.offsetWidth;H.className='hint bad';H.innerHTML='<i class="ph-bold ph-arrow-u-up-left"></i> '+'Other way: '+(dir==='left'?'drag left':'drag right')}}dx=dy=0};}
+function tier(el,t){document.querySelectorAll('.tier').forEach(x=>x.classList.remove('on'));el.classList.add('on');document.getElementById('tfb').innerHTML=t+' <span class="m">Play money in Flirt.</span>';const b=document.getElementById('tbtn');b.style.opacity=1;b.style.pointerEvents='auto'}
+function flag(el,ok){document.querySelectorAll('.flag').forEach(x=>x.classList.remove('right','wrong'));el.classList.add(ok?'right':'wrong');document.getElementById('ffb').innerHTML=ok?'<span class="g">Right.</span> A few wallets can dump on everyone else.':'<span class="w">That one is good news.</span> Look for what could hurt you.';if(ok){const b=document.getElementById('fbtn');b.style.opacity=1;b.style.pointerEvents='auto'}}
+function mode(el){document.querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));el.classList.add('on')}
+</script>
