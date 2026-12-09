@@ -1,6 +1,14 @@
 import type { AuthorizationResult } from '@solana-mobile/mobile-wallet-adapter-protocol'
 import { transact as kitTransact, type KitMobileWallet } from '@solana-mobile/mobile-wallet-adapter-protocol-kit'
-import { getBase58Decoder, getBase58Encoder, getTransactionDecoder } from '@solana/kit'
+import {
+  getBase58Decoder,
+  getBase58Encoder,
+  getBase64Decoder,
+  getTransactionDecoder,
+  getTransactionEncoder,
+  type Base64EncodedWireTransaction,
+} from '@solana/kit'
+import { connectionFor } from '../solana/rpc'
 import { Base64 } from 'js-base64'
 import type {
   WalletAuthorization,
@@ -176,14 +184,39 @@ function hostOf(uri: string) {
  */
 export const AFTER_PROMPT_PAUSE_MS = 1200
 
+/**
+ * Sends a wallet-signed transaction to the chain ourselves and returns its fee-payer signature. Used instead of the
+ * wallet's sign_and_send: Phantom on Android received sign_and_send_transactions but never drew its approval sheet,
+ * while sign_transactions (what most dapps call) works.
+ */
+export type SubmitSigned = (chain: string, signed: Uint8Array) => Promise<Uint8Array>
+
+export const defaultSubmit: SubmitSigned = async (chain, signed) => {
+  const network = chain === 'solana:mainnet' ? 'mainnet' : 'devnet'
+  const wire = getBase64Decoder().decode(signed) as Base64EncodedWireTransaction
+  await connectionFor(network)
+    .sendTransaction(wire, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 3n })
+    .send()
+  return feePayerSignature(signed)
+}
+
+/** The first signature in a wire transaction (the fee payer's): after the shortvec count, 64 bytes. */
+export function feePayerSignature(wire: Uint8Array): Uint8Array {
+  let i = 0
+  while (wire[i] & 0x80) i++
+  return wire.slice(i + 1, i + 65)
+}
+
 export function createMwaBackend({
   transact,
   store,
   pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  submit = defaultSubmit,
 }: {
   transact: MwaTransact
   store: MwaTokenStore
   pause?: (ms: number) => Promise<void>
+  submit?: SubmitSigned
 }): WalletBackend {
   /** The signing wallet: the chain's cached authorization, else any other chain's (the wallet signed in with). */
   async function pinned(cfg: WalletConfig): Promise<{ baseUri?: string; expected?: string }> {
@@ -264,12 +297,16 @@ export function createMwaBackend({
     return next
   }
 
-  function sessionFor(wallet: KitMobileWallet): WalletSession {
+  function sessionFor(wallet: KitMobileWallet, cfg: WalletConfig): WalletSession {
     return {
       async signAndSendTransactions(payloads) {
-        // Decoded only to satisfy the kit API; the wire bytes (fee payer, blockhash, signatures) are unchanged.
+        // Decoded only to satisfy the kit API; the wire bytes (fee payer, blockhash) are unchanged.
         const transactions = payloads.map((bytes) => getTransactionDecoder().decode(bytes))
-        return wallet.signAndSendTransactions({ transactions })
+        // The wallet only signs; we broadcast (see SubmitSigned).
+        const signed = await wallet.signTransactions({ transactions })
+        const out: Uint8Array[] = []
+        for (const tx of signed) out.push(await submit(cfg.chain, new Uint8Array(getTransactionEncoder().encode(tx))))
+        return out
       },
       async signMessages(addresses, payloads) {
         return wallet.signMessages({ addresses: addresses.map(base58ToBase64), payloads })
@@ -282,7 +319,7 @@ export function createMwaBackend({
       const { baseUri, expected } = await pinned(cfg)
       return await run(async (wallet) => {
         await authorize(wallet, cfg, expected)
-        return fn(sessionFor(wallet))
+        return fn(sessionFor(wallet, cfg))
       }, baseUri)
     } catch (err) {
       throw mapMwaError(err)

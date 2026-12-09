@@ -20,9 +20,16 @@ import {
   WalletRejectedError,
   WalletUnavailableError,
 } from '../src/wallet/errors'
-import { createMwaBackend, mapMwaError, type MwaTokenStore, type StoredMwaAuth } from '../src/wallet/mwa'
+import {
+  createMwaBackend,
+  feePayerSignature,
+  mapMwaError,
+  type MwaTokenStore,
+  type StoredMwaAuth,
+} from '../src/wallet/mwa'
 
 const pause = vi.fn(async (_ms: number) => {})
+const submit = vi.fn(async (_chain: string, _signed: Uint8Array) => new Uint8Array(64).fill(5))
 
 const identity = { name: 'Moonmatch', uri: 'https://moonmatch.app' }
 const devnet = { chain: 'solana:devnet', identity }
@@ -52,6 +59,7 @@ function memoryStore(): MwaTokenStore & { data: Map<string, StoredMwaAuth> } {
 }
 
 function fakeWallet() {
+  const sign = vi.fn(async ({ transactions }: { transactions: Transaction[] }) => transactions)
   return {
     authorize: vi.fn(async (_p: Record<string, unknown>) => ({
       accounts: [{ address: PUBKEY_B64, label: 'Fake Wallet' }],
@@ -62,9 +70,10 @@ function fakeWallet() {
     signMessages: vi.fn(async ({ payloads }: { addresses: string[]; payloads: Uint8Array[] }) =>
       payloads.map((p) => new Uint8Array([...p, ...new Uint8Array(64).fill(9)])),
     ),
-    signAndSendTransactions: vi.fn(async ({ transactions }: { transactions: Transaction[] }) =>
-      transactions.map(() => new Uint8Array(64).fill(5)),
-    ),
+    // The backend calls signTransactions and broadcasts itself; both names point at one spy so the assertions
+    // below read as "the wallet was asked to sign these".
+    signTransactions: sign,
+    signAndSendTransactions: sign,
   }
 }
 
@@ -77,7 +86,7 @@ beforeEach(() => {
   wallet = fakeWallet()
   store = memoryStore()
   transact = vi.fn(async (cb: (w: unknown) => Promise<unknown>) => cb(wallet))
-  backend = createMwaBackend({ transact: transact as never, store, pause })
+  backend = createMwaBackend({ transact: transact as never, store, pause, submit })
 })
 
 const tx = pipe(
@@ -437,5 +446,20 @@ describe('pause after an approved authorize', () => {
     })
     await b3.session({ chain: 'solana:mainnet', identity: { name: 'x', uri: 'https://x' } } as never, async () => 1)
     expect(pause).not.toHaveBeenCalled()
+  })
+})
+
+describe('sign, then broadcast ourselves', () => {
+  it('asks the wallet only to sign, then submits the signed bytes on the session chain', async () => {
+    submit.mockClear()
+    const sigs = await backend.signAndSendTransactions(mainnet, [txBytes])
+    expect(wallet.signTransactions).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith('solana:mainnet', expect.any(Uint8Array))
+    expect(sigs).toEqual([new Uint8Array(64).fill(5)])
+  })
+
+  it('feePayerSignature reads the first 64-byte signature after the count', () => {
+    const wire = new Uint8Array([1, ...new Uint8Array(64).fill(3), 9, 9])
+    expect(feePayerSignature(wire)).toEqual(new Uint8Array(64).fill(3))
   })
 })
