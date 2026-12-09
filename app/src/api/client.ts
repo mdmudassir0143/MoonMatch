@@ -1,4 +1,5 @@
 import type {
+  Bankroll,
   ChatMessage,
   Dealbreakers,
   DeckId,
@@ -10,6 +11,7 @@ import type {
   PicksResponse,
   SpendSettings,
   SwipeKind,
+  Tier,
   TokenCard,
   TrendingRow,
   WalletDatesResponse,
@@ -72,6 +74,34 @@ export interface SwipeBody {
   side?: 'buy' | 'sell'
   /** Real sells only: share of the position sold (100 = sold out, the match leaves /matches). */
   percent?: number
+  /** Practice: dollars on this date, required on devnet (debited from the bankroll). */
+  usdAmount?: number
+  /** Dating tier of a buy / Practice date. */
+  tier?: Tier
+}
+
+/** An open Practice paper position, as the swipe / date routes return it. */
+export interface PositionSummary {
+  investedUsd: number
+  qty: number
+  entryPriceUsd: number
+  tier: Tier | null
+}
+
+export interface SwipeResult {
+  recorded: boolean
+  match: MatchRow
+  /** devnet only: the paper position after this date; null when none opened. */
+  position?: PositionSummary | null
+  /** devnet only: the like is recorded but the bankroll could not pay for the date. */
+  bankrollShort?: boolean
+  /** devnet only: free cash after this date. */
+  cashUsd?: number
+}
+
+export interface DateAmount {
+  usdAmount: number
+  tier?: Tier
 }
 
 export interface ApiOptions {
@@ -187,13 +217,35 @@ export function createApi(baseUrl: string, getJwt: () => string | null, opts: Ap
     swapBuild: (body: { mint: string; side: 'buy'; usd: number } | { mint: string; side: 'sell'; percent: number }) =>
       req<SwapBuild>('POST', '/swap/build', body),
     tradable: (mint: string) => req<{ tradable: boolean }>('GET', `/swap/tradable/${m(mint)}`),
-    recordSwipe: (body: SwipeBody) => req<{ recorded: boolean; match: MatchRow }>('POST', '/swipes', body),
+    recordSwipe: (body: SwipeBody) => req<SwipeResult>('POST', '/swipes', body),
     matches: (network: Network) => req<{ matches: MatchRow[] }>('GET', `/matches${q({ network })}`),
-    /** Practice break-up: hides this wallet's devnet match rows (the on-chain like stays). */
-    unmatch: (mint: string, network: 'devnet') => req<{ ok: true }>('POST', `/matches/${m(mint)}/unmatch`, { network }),
-    /** Un-hides a broken-up Practice match whose on-chain like still exists. 404 not_liked / 503 verification_unavailable. */
-    rematch: (mint: string, network: 'devnet') =>
-      req<{ ok: true; match: MatchRow }>('POST', `/matches/${m(mint)}/rematch`, { network }),
+    /**
+     * Practice break-up: closes the paper position at the live price, credits the bankroll and hides the match
+     * (the on-chain like stays).
+     */
+    unmatch: (mint: string, network: 'devnet') =>
+      req<{ ok: true; creditedUsd?: number; cashUsd?: number }>('POST', `/matches/${m(mint)}/unmatch`, { network }),
+    /**
+     * Re-dates a broken-up Practice match whose on-chain like still exists, opening a new paper position.
+     * 400 insufficient_bankroll / 404 not_liked / 503 verification_unavailable / 502 price_unavailable.
+     */
+    rematch: (mint: string, network: 'devnet', date: DateAmount) =>
+      req<{ ok: true; match: MatchRow; position: PositionSummary | null; cashUsd: number }>(
+        'POST',
+        `/matches/${m(mint)}/rematch`,
+        { network, ...date },
+      ),
+    /** Practice bankroll of the current run. */
+    bankroll: () => req<Bankroll>('GET', '/me/bankroll'),
+    /** Closes every open Practice date without credit and starts over with $1,000. */
+    resetBankroll: () => req<Bankroll>('POST', '/me/bankroll/reset'),
+    /** Practice "Another date": adds to the paper position. `requestId` is one per tap, reused on retries. */
+    addPracticeDate: (mint: string, body: DateAmount & { requestId: string }) =>
+      req<{ ok: true; match: MatchRow; position: PositionSummary | null; cashUsd: number; replayed: boolean }>(
+        'POST',
+        `/practice/positions/${m(mint)}/add`,
+        body,
+      ),
     picks: () => req<PicksResponse>('GET', '/picks'),
     trending: (network: Network) => req<{ rows: TrendingRow[] }>('GET', `/trending${q({ network })}`),
     walletPnl: () => req<WalletPnlRow[]>('GET', '/matches/wallet-pnl'),

@@ -3,7 +3,55 @@
  * Screens read their wording from here so the nomenclature stays consistent.
  */
 
+import { PRACTICE, SPEND_LIMITS, type Network, type Tier } from '@moonmatch/shared'
+import { formatSignedPct, formatSignedUsd, formatTierUsd, formatUsd, formatWholeUsd } from './dates/money'
+
 export type RelationshipStatus = 'Still dating' | 'Situationship' | 'Ghosted'
+
+/** Tier names on the "How serious are you?" sheet. */
+const TIER_NAMES: Record<Tier, string> = {
+  coffee: 'Coffee',
+  dinner: 'Dinner',
+  weekend: 'Weekend away',
+  custom: 'Custom',
+}
+/** "Dinner with PAXG" (confirm sheet title). */
+const TIER_TITLE: Record<Tier, string> = {
+  coffee: 'Coffee',
+  dinner: 'Dinner',
+  weekend: 'Weekend away',
+  custom: 'A date',
+}
+/** "You're having dinner with PAXG". */
+const TIER_HAVING: Record<Tier, string> = {
+  coffee: 'coffee',
+  dinner: 'dinner',
+  weekend: 'a weekend away',
+  custom: 'a date',
+}
+/** "Practice dinner with PAXG", "Practice dinner · 2 days ago". */
+const TIER_PRACTICE: Record<Tier, string> = {
+  coffee: 'coffee',
+  dinner: 'dinner',
+  weekend: 'weekend away',
+  custom: 'date',
+}
+/** Real profile line: "Dinner date · 2 days ago". */
+const TIER_DATE: Record<Tier, string> = {
+  coffee: 'Coffee date',
+  dinner: 'Dinner date',
+  weekend: 'Weekend away',
+  custom: 'Custom date',
+}
+/** Open dates list: "PAXG · Dinner", "arc · Weekend". */
+const TIER_SHORT: Record<Tier, string> = { coffee: 'Coffee', dinner: 'Dinner', weekend: 'Weekend', custom: 'Custom' }
+/** "Getting ready for dinner…". */
+const TIER_READY: Record<Tier, string> = {
+  coffee: 'coffee',
+  dinner: 'dinner',
+  weekend: 'the weekend',
+  custom: 'your date',
+}
 
 /** Ghosted threshold: a drop of 30% or more since the match. */
 export const GHOSTED_PCT = -30
@@ -71,14 +119,114 @@ export const copy = {
   // Welcome
   connectWallet: 'Connect wallet',
 
-  // Pending swipe checklist
+  // Pending swipe checklist (per the date-flow mockups)
   pending: {
     title: (symbol: string) => `Sliding into ${symbol}'s DMs…`,
+    gettingReady: (tier: Tier) => `Getting ready for ${TIER_READY[tier]}…`,
     checking: 'Checking…',
     toppedUp: 'Practice SOL topped up',
     quoteReady: 'Quote ready',
-    confirmInWallet: 'Confirm in your wallet',
-    onChain: 'Making it official on-chain',
+    approvedInWallet: 'Approved in wallet',
+    signedInWallet: 'Signed in wallet',
+    openingPosition: 'Opening your position',
+    savingOnDevnet: 'Saving your date on devnet',
+  },
+
+  // Going on a date: tiers, confirm, It's a date, positions, bankroll
+  dating: {
+    tierNames: TIER_NAMES,
+    sheetTitle: 'How serious are you?',
+    pickWith: (symbol: string) => `Pick a date with ${symbol}`,
+    practiceWith: (symbol: string) => `Practice date with ${symbol} · `,
+    playMoney: 'play money',
+    yourCall: 'Your call',
+    go: (network: Network, usd: number) =>
+      network === 'devnet' ? `Go on a ${formatTierUsd(usd)} practice date` : `Go on a ${formatTierUsd(usd)} date`,
+    pass: 'Not now, just pass',
+    left: (cashUsd: number) => `${formatUsd(cashUsd)} left in your bankroll`,
+    checkingBankroll: 'Checking your bankroll…',
+    customTitle: 'Your own date',
+    allIn: 'All-in',
+    max: (amount: string) => `Max ${amount}`,
+    back: 'Back to the tiers',
+    deleteDigit: 'Delete',
+    reasons: {
+      perBuy: `Over the $${SPEND_LIMITS.maxPerBuyUsd} per-buy cap`,
+      daily: "Over today's limit",
+      bankroll: 'More than you have left',
+      empty: 'Enter an amount',
+    },
+    // Confirm sheets
+    confirmTitle: (tier: Tier, symbol: string) => `${TIER_TITLE[tier]} with ${symbol}`,
+    checkDetails: 'Check the details',
+    practiceTag: 'Practice',
+    noRealMoney: 'no real money moves',
+    youPay: 'You pay',
+    youGet: 'You get',
+    priceImpact: 'Price impact',
+    maxSlippage: 'Max slippage',
+    ifDrops: 'If it drops 30%',
+    payInSol: (usd: number) => `${formatUsd(usd)} in SOL`,
+    fromBankroll: 'From bankroll',
+    practiceUsd: (usd: number) => `${formatUsd(usd)} practice`,
+    youdHold: "You'd hold",
+    atPrice: 'At price',
+    live: (price: string) => `${price} (live)`,
+    networkFee: 'Network fee',
+    freeDevnet: 'Free (devnet)',
+    confirmInWallet: 'Confirm in wallet',
+    changeAmount: 'Change amount',
+    signToSave: 'Sign to save the date',
+    practiceNote: 'Your wallet signs a free devnet record, so this pick is timestamped and provable.',
+    notEnough: 'Not enough practice money for this date',
+    // It's a date
+    itsADate: "It's a date",
+    matchLine: (network: Network, tier: Tier) =>
+      network === 'devnet' ? `Practice ${TIER_PRACTICE[tier]} with` : `You're having ${TIER_HAVING[tier]} with`,
+    yourPosition: 'Your position',
+    practicePosition: 'Practice position',
+    paper: 'Paper',
+    invested: 'Invested',
+    holding: 'Holding',
+    entryPrice: 'Entry price',
+    entry: 'Entry',
+    bankrollLeft: 'Bankroll left',
+    devnetReceipt: 'Devnet receipt on Solscan',
+    bankrollShort: 'Saved as a like. Not enough practice money for this date',
+    // Token profile
+    dateLine: (network: Network, tier: Tier | null | undefined, age: string) =>
+      network === 'devnet'
+        ? `Practice ${TIER_PRACTICE[tier ?? 'custom']} · ${age}`
+        : `${TIER_DATE[tier ?? 'custom']} · ${age}`,
+    investedLine: (usd: number) => `invested ${formatUsd(usd)}`,
+    anotherDate: 'Another date',
+    noDateYet: 'No date yet',
+    noDateBody: 'Pick a tier with Another date to open a position.',
+    anotherDateDone: (symbol: string) => `Another date with ${symbol}`,
+    anotherDateFailed: "Couldn't go on another date, try again",
+    priceUnavailable: "Couldn't get a live price, try again",
+    notMatched: 'Match first, then go on another date',
+    brokeUpCredited: (symbol: string, usd: number) =>
+      `You broke up with ${symbol}. ${formatUsd(usd)} back in your bankroll`,
+  },
+
+  // Practice bankroll (deck bar, You tab)
+  bankroll: {
+    title: 'Practice bankroll',
+    allTime: (deltaUsd: number, pct: number) => `${formatSignedUsd(deltaUsd)} · ${formatSignedPct(pct)} all time`,
+    onDates: (usd: number) => `${formatWholeUsd(usd)} on dates`,
+    free: (usd: number) => `${formatWholeUsd(usd)} free`,
+    openDates: 'Open dates',
+    noOpenDates: 'No open dates. Swipe right to go on one',
+    openRow: (symbol: string, tier: Tier | null) => `${symbol} · ${TIER_SHORT[tier ?? 'custom']}`,
+    error: "Couldn't load your bankroll",
+    retry: 'Retry bankroll',
+    reset: `Reset bankroll to ${formatTierUsd(PRACTICE.bankrollUsd)}`,
+    resetTitle: `Start over with ${formatTierUsd(PRACTICE.bankrollUsd)}?`,
+    resetBody: 'Your open practice dates close without paying back.',
+    resetConfirm: 'Reset bankroll',
+    resetDone: `Bankroll reset to ${formatTierUsd(PRACTICE.bankrollUsd)}`,
+    resetFailed: "Couldn't reset your bankroll, try again",
   },
 
   // Match screen

@@ -1,11 +1,12 @@
+import { resetBankroll } from '../dates/bankrollStore'
 import { chattedStore, resetChatted, useChatted } from '../matches/chattedStore'
 import { resetMatches } from '../matches/matchesStore'
 import { useStore } from './store'
 
 /**
  * Keeps per-wallet caches in step with the signed-in wallet. Whenever the wallet changes (sign-in,
- * switch, logout / disconnect, a 401-forced logout, or hydration at startup) matches and chatted mints
- * are cleared, along with the react-query cache (P&L, Hall of Flames, picks) when `queryClient` is given;
+ * switch, logout / disconnect, a 401-forced logout, or hydration at startup) matches, the Practice bankroll and
+ * chatted mints are cleared, along with the react-query cache (P&L, Hall of Flames, picks) when `queryClient` is given;
  * when a wallet is signed in, its persisted chatted mints are loaded.
  * Returns the unsubscribe.
  */
@@ -16,6 +17,7 @@ export function installSessionReset(queryClient?: { clear: () => void }): () => 
   return useStore.subscribe((s, prev) => {
     if (s.wallet !== prev.wallet || (prev.jwt !== null && s.jwt === null)) {
       resetMatches()
+      resetBankroll()
       resetChatted()
       queryClient?.clear()
       if (s.wallet && s.wallet !== prev.wallet) void chattedStore.load(s.wallet)

@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { DEFAULT_DEALBREAKERS, type Dealbreakers, type DeckId, type Me, type Network } from '@moonmatch/shared'
+import { addSpent, type SpentToday } from '../dates/dailySpend'
+import type { DateChoice } from '../dates/tiers'
 import * as SecureStore from 'expo-secure-store'
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
@@ -17,6 +19,10 @@ export interface StoreState {
   /** The 3-card tutorial was shown (or skipped) on this install; never reset by logout. */
   tutorialSeen: boolean
   me: Me | null
+  /** Last date chosen per mode ("How serious are you?" pre-selects its tier; a custom one keeps its amount). */
+  lastDate: Partial<Record<Network, DateChoice>>
+  /** Real buys confirmed today on this install (UTC day), for the tier sheet's daily-cap hint. */
+  spentToday: SpentToday | null
   /** True once persisted state has loaded (or failed to); not persisted. */
   hydrated: boolean
   setNetwork: (n: Network) => void
@@ -25,6 +31,8 @@ export interface StoreState {
   setPresetUsd: (n: number) => void
   markTutorialSeen: () => void
   setMe: (me: Me | null) => void
+  setLastDate: (network: Network, choice: DateChoice) => void
+  addSpentToday: (wallet: string, usd: number, now?: number) => void
   setSession: (jwt: string, wallet: string) => void
   logout: () => void
 }
@@ -69,6 +77,8 @@ export const useStore = create<StoreState>()(
       presetUsd: 1,
       tutorialSeen: false,
       me: null,
+      lastDate: {},
+      spentToday: null,
       hydrated: false,
       setNetwork: (network) => set({ network }),
       setDealbreakers: (dealbreakers) => set({ dealbreakers }),
@@ -76,6 +86,9 @@ export const useStore = create<StoreState>()(
       setPresetUsd: (presetUsd) => set({ presetUsd }),
       markTutorialSeen: () => set({ tutorialSeen: true }),
       setMe: (me) => set({ me }),
+      setLastDate: (network, choice) => set((s) => ({ lastDate: { ...s.lastDate, [network]: choice } })),
+      addSpentToday: (wallet, usd, now = Date.now()) =>
+        set((s) => ({ spentToday: addSpent(s.spentToday, wallet, usd, now) })),
       setSession: (jwt, wallet) => set({ jwt, wallet }),
       logout: () => set({ jwt: null, wallet: null, me: null }),
     }),
@@ -94,6 +107,8 @@ export const useStore = create<StoreState>()(
         activeDeck: s.activeDeck,
         presetUsd: s.presetUsd,
         tutorialSeen: s.tutorialSeen,
+        lastDate: s.lastDate,
+        spentToday: s.spentToday,
       }),
     },
   ),

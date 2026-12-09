@@ -19,11 +19,12 @@ describe('createApi v2 routes', () => {
 
   it('rematch returns the match row; 404 not_liked surfaces as ApiError', async () => {
     const ok = mockFetch(200, { ok: true, match: { mint: 'M' } })
-    expect((await make(ok).rematch('M', 'devnet')).match).toEqual({ mint: 'M' })
+    expect((await make(ok).rematch('M', 'devnet', { usdAmount: 50, tier: 'dinner' })).match).toEqual({ mint: 'M' })
     expect(ok.mock.calls[0][0]).toBe('http://x/matches/M/rematch')
+    expect(JSON.parse(String(ok.mock.calls[0][1]?.body))).toEqual({ network: 'devnet', usdAmount: 50, tier: 'dinner' })
     const nf = mockFetch(404, { error: 'not_liked' })
     const err = await make(nf)
-      .rematch('M', 'devnet')
+      .rematch('M', 'devnet', { usdAmount: 10 })
       .catch((e) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect(err.code).toBe('not_liked')
@@ -52,5 +53,24 @@ describe('createApi v2 routes', () => {
     const f = mockFetch(200, { wallet: 'W/1', dates: [] })
     expect(await make(f).walletDates('W/1', 'mainnet')).toEqual({ wallet: 'W/1', dates: [] })
     expect(f.mock.calls[0][0]).toBe('http://x/wallets/W%2F1/dates?network=mainnet')
+  })
+
+  it('bankroll and reset hit /me/bankroll', async () => {
+    const f = mockFetch(200, { cashUsd: 1000 })
+    expect(await make(f).bankroll()).toEqual({ cashUsd: 1000 })
+    expect(f.mock.calls[0][0]).toBe('http://x/me/bankroll')
+    expect(f.mock.calls[0][1]?.method).toBe('GET')
+    const r = mockFetch(200, { cashUsd: 1000 })
+    await make(r).resetBankroll()
+    expect(r.mock.calls[0][0]).toBe('http://x/me/bankroll/reset')
+    expect(r.mock.calls[0][1]?.method).toBe('POST')
+  })
+
+  it('addPracticeDate POSTs the amount, tier and requestId', async () => {
+    const f = mockFetch(200, { ok: true, replayed: false })
+    await make(f).addPracticeDate('Mi/nt', { usdAmount: 50, tier: 'dinner', requestId: 'abcdefgh12' })
+    const [url, init] = f.mock.calls[0]
+    expect(url).toBe('http://x/practice/positions/Mi%2Fnt/add')
+    expect(JSON.parse(String(init?.body))).toEqual({ usdAmount: 50, tier: 'dinner', requestId: 'abcdefgh12' })
   })
 })
