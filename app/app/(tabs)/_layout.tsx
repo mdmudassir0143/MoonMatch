@@ -9,7 +9,7 @@ const icon = (name: IconName) =>
     return <Icon name={name} size={26} color={focused ? colors.brand : colors.muted} />
   }
 
-/** Icon-only bottom nav (mockups): Deck · Top Picks · Matches · Hall of Flames · You. */
+/** Icon-only bottom nav (mockups): Deck · Top Picks · Matches · Hall of Flames · Me. */
 export default function TabsLayout() {
   return (
     <Tabs
@@ -31,7 +31,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="picks" options={{ title: copy.tabs.picks, tabBarIcon: icon('crown-simple') }} />
       <Tabs.Screen name="matches" options={{ title: copy.tabs.matches, tabBarIcon: icon('chats-circle') }} />
       <Tabs.Screen name="leaderboard" options={{ title: copy.tabs.hallOfFlames, tabBarIcon: icon('fire') }} />
-      <Tabs.Screen name="profile" options={{ title: copy.tabs.you, tabBarIcon: icon('user-circle') }} />
+      <Tabs.Screen name="profile" options={{ title: copy.tabs.me, tabBarIcon: icon('user-circle') }} />
     </Tabs>
   )
 }

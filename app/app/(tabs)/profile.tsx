@@ -1,25 +1,20 @@
 import { TASTE, tasteScore } from '@moonmatch/shared'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { router, useIsFocused } from 'expo-router'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { useEffect, useMemo } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useSeekerWallet } from '../../components/seeker-wallet-provider'
 import { api } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
-import { Avatar } from '../../src/components/Avatar'
 import { copyAddress } from '../../src/components/clipboard'
-import { Icon, type IconName } from '../../src/components/Icon'
-import { NetworkToggle } from '../../src/components/NetworkToggle'
-import { toast } from '../../src/components/Toast'
+import { Icon } from '../../src/components/Icon'
+import { ModeSwitch } from '../../src/components/ModeSwitch'
 import { copy } from '../../src/copy'
-import { BankrollCard } from '../../src/dates/BankrollCard'
 import { useBankroll } from '../../src/dates/bankrollStore'
-import { FiltersSheet } from '../../src/deck/FiltersSheet'
 import { shortWallet } from '../../src/deck/format'
 import { useSwipeProgress } from '../../src/deck/swipeProgress'
 import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
-import { registerForPush } from '../../src/push/register'
+import { MyDatesCard } from '../../src/me/MyDatesCard'
 import { useStore } from '../../src/state/store'
 import { useRefetchOnFocus } from '../../src/state/useRefetchOnFocus'
 import { colors, fonts, radii, spacing, typography } from '../../src/theme'
@@ -27,67 +22,38 @@ import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 function Stat({ value, label, color = colors.text }: { value: string; label: string; color?: string }) {
   return (
     <View style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
       <Text style={[styles.statValue, { color }]} numberOfLines={1}>
         {value}
       </Text>
-      <Text style={styles.statLabel}>{label}</Text>
     </View>
   )
 }
 
-function Row({
-  icon,
-  label,
-  danger,
-  onPress,
-  right,
-}: {
-  icon: IconName
-  label: string
-  danger?: boolean
-  onPress?: () => void
-  right?: ReactNode
-}) {
-  const tint = danger ? colors.down : colors.text
-  const body = (
-    <>
-      <Icon name={icon} size={20} color={tint} />
-      <Text style={[styles.rowLabel, { color: tint }]}>{label}</Text>
-      {right ?? (onPress && !danger ? <Icon name="caret-right" size={18} color={colors.muted} /> : null)}
-    </>
-  )
-  if (!onPress) return <View style={styles.row}>{body}</View>
+function Badge({ label, seal }: { label: string; seal?: boolean }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-    >
-      {body}
-    </Pressable>
+    <View style={styles.badge}>
+      {seal ? <Icon name="seal-check" size={12} color={colors.crush} /> : null}
+      <Text style={styles.badgeText}>{label}</Text>
+    </View>
   )
 }
 
-/** You tab: wallet + badges, Taste Score / hit rate / likes left, Mode switch, settings rows, Disconnect. */
-export default function ProfileScreen() {
-  const wallet = useSeekerWallet()
+/** Me tab: wallet header (gear opens Settings), Mode (Flirt | Commit), Taste, My dates. */
+export default function MeScreen() {
   const address = useStore((s) => s.wallet)
   const network = useStore((s) => s.network)
   const me = useStore((s) => s.me)
   const setMe = useStore((s) => s.setMe)
-  // Mode switching waits while a swipe is being made official (same rule as the deck's pill).
+  // Mode switching waits while a swipe is being made official (same rule as the deck's switch).
   const swipeInFlight = useSwipeProgress((s) => s.mint !== null)
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  // The switch shows the pending value while a save is in flight, then follows `me` again.
-  const [alertsPending, setAlertsPending] = useState<boolean | null>(null)
-  const alerts = alertsPending ?? me?.alertsEnabled ?? true
 
   useEffect(() => {
     if (!me) api.me().then(setMe, () => {})
   }, [me, setMe])
 
   const focused = useIsFocused()
-  // Local stats from the matches store (reloaded on focus)…
+  // Local stats and the Commit dates from the matches store (reloaded on focus)…
   const { items } = useNetworkMatches(network, { focused })
   // …but the user's own Hall of Flames row wins when present: it still counts sold positions.
   const board = useQuery({
@@ -95,8 +61,7 @@ export default function ProfileScreen() {
     queryFn: () => api.leaderboard(network, undefined),
   })
   useRefetchOnFocus(focused, board.refetch)
-  const queryClient = useQueryClient()
-  // Practice bankroll: reloaded whenever the tab shows (no stale numbers after a date elsewhere).
+  // Date fund: reloaded whenever the tab shows (no stale numbers after a date elsewhere).
   useEffect(() => {
     if (focused && network === 'devnet') void useBankroll.getState().load()
   }, [focused, network])
@@ -113,120 +78,88 @@ export default function ProfileScreen() {
     [items],
   )
   const taste = ownRow ? { score: ownRow.score, hitRate: ownRow.hitRate, picks: ownRow.picks } : local
-
-  async function toggleAlerts(on: boolean) {
-    setAlertsPending(on)
-    if (on) void registerForPush({ force: true })
-    try {
-      await api.putSettings({ alertsEnabled: on })
-      const s = useStore.getState()
-      if (s.me) s.setMe({ ...s.me, alertsEnabled: on })
-    } catch {
-      toast(copy.you.alertsFailed, 'error')
-    } finally {
-      setAlertsPending(null)
-    }
-  }
-
-  async function disconnect() {
-    try {
-      await wallet.disconnect()
-    } catch {
-      // Still sign the user out of Moonmatch.
-    }
-    useStore.getState().logout()
-  }
-
-  const badges: string[] = []
-  if (me?.verifiedSeeker) badges.push(copy.you.seeker)
-  if (me?.skrHolder) badges.push(copy.you.skr)
-  const likesLeft = me ? String(Math.max(0, me.dailyAllowance - me.rightSwipesUsedToday)) : 'n/a'
   const scoreColor = taste.picks === 0 ? colors.text : taste.score < 0 ? colors.down : colors.up
+  const initials = address ? address.slice(0, 2).toUpperCase() : copy.me.title.toUpperCase()
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <ScrollView contentContainerStyle={styles.body}>
-        <View style={styles.header}>
-          <Avatar name="ME" label="ME" size={64} ring />
+        <View style={styles.top}>
+          <Text style={styles.title}>{copy.me.title}</Text>
+          <Pressable
+            onPress={() => router.push('/settings')}
+            accessibilityRole="button"
+            accessibilityLabel={copy.me.openSettings}
+            hitSlop={8}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.iconPressed]}
+          >
+            <Icon name="gear-six" size={20} color={colors.text} />
+          </Pressable>
+        </View>
+
+        <View style={styles.who}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials}</Text>
+          </View>
           <View style={styles.grow}>
             {address ? (
-              <View style={styles.walletRow}>
+              <Pressable
+                onPress={() => copyAddress(address)}
+                accessibilityRole="button"
+                accessibilityLabel={copy.me.copyWallet}
+                hitSlop={8}
+                style={styles.walletRow}
+              >
                 <Text style={styles.wallet} numberOfLines={1}>
                   {shortWallet(address)}
                 </Text>
-                <Pressable
-                  onPress={() => copyAddress(address)}
-                  accessibilityRole="button"
-                  accessibilityLabel={copy.you.copyWallet}
-                  hitSlop={8}
-                  style={({ pressed }) => [styles.copyButton, pressed && styles.copyPressed]}
-                >
-                  <Icon name="copy" size={18} color={colors.text} />
-                </Pressable>
-              </View>
+                <Icon name="copy" size={16} color={colors.muted} />
+              </Pressable>
             ) : null}
-            {badges.length > 0 ? (
+            {me?.verifiedSeeker || me?.skrHolder ? (
               <View style={styles.badges}>
-                {me?.verifiedSeeker ? <Icon name="seal-check" size={14} color={colors.crush} /> : null}
-                {badges.map((b, i) => (
-                  <View key={b} style={styles.badgeItem}>
-                    {i > 0 ? <Text style={styles.badge}>·</Text> : null}
-                    <Text style={styles.badge}>{b}</Text>
-                  </View>
-                ))}
+                {me?.verifiedSeeker ? <Badge label={copy.me.seeker} seal /> : null}
+                {me?.skrHolder ? <Badge label={copy.me.skr} /> : null}
               </View>
             ) : null}
           </View>
         </View>
-
-        <View style={styles.stats}>
-          <Stat
-            value={taste.picks === 0 ? 'n/a' : `${taste.score > 0 ? '+' : ''}${taste.score}%`}
-            label={copy.you.tasteScore}
-            color={scoreColor}
-          />
-          <Stat value={`${taste.hitRate}%`} label={copy.you.hitRate} />
-          <Stat value={likesLeft} label={copy.you.likesLeft} />
-        </View>
-        {taste.picks < TASTE.minPicks ? (
-          <View style={styles.hint}>
-            <Icon name="fire" size={16} color={colors.warn} />
-            <Text style={styles.hintText}>{copy.you.joinHint(TASTE.minPicks)}</Text>
-          </View>
-        ) : null}
-
-        {network === 'devnet' ? (
-          <BankrollCard onReset={() => void queryClient.invalidateQueries({ queryKey: ['leaderboard'] })} />
-        ) : null}
 
         <View style={styles.card}>
-          <Text style={styles.eyebrow}>{copy.you.mode}</Text>
-          <NetworkToggle disabled={swipeInFlight} />
+          <Text style={styles.eyebrow}>{copy.me.mode}</Text>
+          <View style={styles.modeGap}>
+            <ModeSwitch block disabled={swipeInFlight} />
+          </View>
+          <Text style={styles.modeHint}>{copy.me.modeHint[network]}</Text>
         </View>
 
-        <View style={styles.rows}>
-          <Row icon="sliders-horizontal" label={copy.you.filters} onPress={() => setFiltersOpen(true)} />
-          <Row icon="wallet" label={copy.you.spendingLimits} onPress={() => router.push('/settings')} />
-          <Row
-            icon="bell"
-            label={copy.you.ghostedAlerts}
-            right={
-              <Switch
-                testID="alerts-toggle"
-                accessibilityLabel={copy.you.ghostedAlerts}
-                value={alerts}
-                onValueChange={(on) => void toggleAlerts(on)}
-                trackColor={{ false: colors.surface2, true: colors.brand }}
-                thumbColor={colors.onBrand}
-              />
-            }
-          />
-          <Row icon="sign-out" label={copy.you.disconnect} danger onPress={() => void disconnect()} />
+        <View style={styles.card}>
+          <Text style={styles.eyebrow}>{copy.me.taste}</Text>
+          <View style={styles.stats}>
+            <Stat
+              value={taste.picks === 0 ? 'n/a' : `${taste.score > 0 ? '+' : ''}${taste.score}%`}
+              label={copy.me.score}
+              color={scoreColor}
+            />
+            <Stat value={String(taste.picks)} label={copy.me.dates} />
+            <Stat
+              value={`${taste.hitRate}%`}
+              label={copy.me.hitRate}
+              color={taste.picks > 0 && taste.hitRate >= 50 ? colors.up : colors.text}
+            />
+          </View>
+          {taste.picks < TASTE.minPicks ? (
+            <View style={styles.hint}>
+              <Icon name="fire" size={16} color={colors.warn} />
+              <Text style={styles.hintText}>{copy.me.joinHint(TASTE.minPicks)}</Text>
+            </View>
+          ) : null}
         </View>
+
+        <MyDatesCard network={network} items={items} />
 
         <Attribution style={styles.attr} />
       </ScrollView>
-      <FiltersSheet visible={filtersOpen} onClose={() => setFiltersOpen(false)} />
     </SafeAreaView>
   )
 }
@@ -234,55 +167,64 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   body: { paddingBottom: spacing.lg, flexGrow: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingTop: 20 },
-  grow: { flex: 1, minWidth: 0 },
-  walletRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  wallet: { flexShrink: 1, fontFamily: fonts.mono, color: colors.text, fontSize: 20 },
-  copyButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: spacing.md,
+  },
+  title: { ...typography.title, fontSize: 30 },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  copyPressed: { backgroundColor: colors.surface2 },
-  badges: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  badgeItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  badge: { fontFamily: fonts.uiMedium, color: colors.muted, fontSize: 13 },
-  stats: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingTop: 20 },
-  stat: {
-    flex: 1,
+  iconPressed: { backgroundColor: colors.surface2 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 6 },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.brand,
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
+    justifyContent: 'center',
   },
-  statValue: { fontFamily: fonts.display, fontSize: 24, letterSpacing: -0.4 },
-  statLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12 },
-  hint: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingTop: 12 },
-  hintText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 13 },
-  card: {
-    marginHorizontal: 14,
-    marginTop: 16,
-    padding: 14,
-    gap: 10,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-  },
-  eyebrow: { ...typography.eyebrow },
-  rows: { marginTop: 8 },
-  row: {
+  avatarText: { fontFamily: fonts.display, color: colors.onBrand, fontSize: 19 },
+  grow: { flex: 1, minWidth: 0 },
+  walletRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  wallet: { flexShrink: 1, fontFamily: fonts.mono, color: colors.text, fontSize: 17 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    minHeight: 56,
-    paddingHorizontal: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.sm,
+    // Crush at ~18% over the page: the badge tint follows the palette.
+    backgroundColor: `${colors.crush}2E`,
   },
-  pressed: { backgroundColor: colors.surface },
-  rowLabel: { flex: 1, fontFamily: fonts.uiSemiBold, fontSize: 15 },
+  badgeText: { fontFamily: fonts.uiBold, color: colors.crush, fontSize: 11 },
+  card: { marginHorizontal: 14, marginTop: 10, padding: 14, borderRadius: radii.md, backgroundColor: colors.surface },
+  eyebrow: { ...typography.eyebrow },
+  modeGap: { marginTop: 10 },
+  modeHint: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 8 },
+  stats: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  stat: {
+    flex: 1,
+    gap: 2,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: radii.sm + 2,
+    backgroundColor: colors.surface2,
+  },
+  statLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12 },
+  statValue: { fontFamily: fonts.display, fontSize: 22, letterSpacing: -0.4 },
+  hint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  hintText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 13 },
   attr: { marginTop: 'auto', paddingTop: spacing.lg },
 })

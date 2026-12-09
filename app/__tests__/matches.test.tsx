@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
     me: vi.fn(),
     putSettings: vi.fn(),
     walletDates: vi.fn(),
+    bankroll: vi.fn(),
   },
   params: {} as Record<string, string>,
   focused: true,
@@ -52,6 +53,8 @@ vi.mock('../components/seeker-wallet-provider', () => ({
 import Leaderboard from '../app/(tabs)/leaderboard'
 import Matches from '../app/(tabs)/matches'
 import Profile from '../app/(tabs)/profile'
+import { resetBankroll } from '../src/dates/bankrollStore'
+import { useSwipeProgress } from '../src/deck/swipeProgress'
 import { useChatted } from '../src/matches/chattedStore'
 import { resetMatches, useMatches } from '../src/matches/matchesStore'
 import { useStore } from '../src/state/store'
@@ -466,32 +469,40 @@ const ME = {
   spend: { presetsUsd: [1, 5, 10], superMultiplier: 3, dailyCapUsd: 100, slippageBps: 500 },
 } as Me
 
-describe('You tab', () => {
+describe('Me tab', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     m.focused = true
     signedIn({ wallet: ME.wallet, me: ME })
+    resetBankroll()
     m.api.matches.mockResolvedValue({ matches: [row({ mint: 'A' }), row({ mint: 'B' }), row({ mint: 'C' })] })
     m.api.leaderboard.mockResolvedValue({ rows: [] })
-    m.api.putSettings.mockResolvedValue({ ok: true })
     m.api.me.mockReturnValue(new Promise(() => {}))
-    m.disconnect.mockResolvedValue(undefined)
+    m.api.bankroll.mockReturnValue(new Promise(() => {}))
   })
 
-  it('shows badges, Taste score / hit rate / likes left and the Hall of Flames hint', async () => {
+  it('header: wallet initials, short address with copy, badges, gear opens Settings', async () => {
     await renderWithProviders(<Profile />)
-    await waitFor(() => expect(screen.getByText('Make 5 picks to join the Hall of Flames')).toBeTruthy())
+    expect(screen.getByText('Me')).toBeTruthy()
+    expect(screen.getByText('AB')).toBeTruthy()
     expect(screen.getByText('Ab12…9xYz')).toBeTruthy()
     await fireEvent.press(screen.getByLabelText('Copy wallet address'))
     expect(m.copyAddress).toHaveBeenCalledWith(ME.wallet)
-    expect(screen.getByText('Seeker')).toBeTruthy()
+    expect(screen.getByText('Verified Seeker')).toBeTruthy()
     expect(screen.getByText('SKR holder')).toBeTruthy()
-    expect(screen.getByText('Taste score')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('Open settings'))
+    expect(m.push).toHaveBeenCalledWith('/settings')
+  })
+
+  it('Taste card: score, dates, hit rate and the Hall of Flames hint', async () => {
+    await renderWithProviders(<Profile />)
+    await waitFor(() => expect(screen.getByText('Make 5 picks to join the Hall of Flames')).toBeTruthy())
+    expect(screen.getByText('Taste')).toBeTruthy()
+    expect(screen.getByText('Score')).toBeTruthy()
     expect(screen.getByText('-12%')).toBeTruthy()
     expect(screen.getByText('Hit rate')).toBeTruthy()
     expect(screen.getByText('0%')).toBeTruthy()
-    expect(screen.getByText('Likes left')).toBeTruthy()
-    expect(screen.getByText('6')).toBeTruthy()
+    expect(screen.getByText('3')).toBeTruthy()
   })
 
   it("prefers the user's own Hall of Flames row (it keeps sold positions) over the local computation", async () => {
@@ -501,6 +512,7 @@ describe('You tab', () => {
     await renderWithProviders(<Profile />)
     await waitFor(() => expect(screen.getByText('+37%')).toBeTruthy())
     expect(screen.getByText('80%')).toBeTruthy()
+    expect(screen.getByText('9')).toBeTruthy()
     expect(m.api.leaderboard).toHaveBeenCalledWith('devnet', undefined)
     expect(screen.queryByText('Make 5 picks to join the Hall of Flames')).toBeNull()
   })
@@ -515,9 +527,10 @@ describe('You tab', () => {
     expect(screen.getByText('n/a')).toBeTruthy()
   })
 
-  it('Mode switch to Real asks for confirmation every time', async () => {
+  it('Mode card: Flirt | Commit switch; Commit asks for confirmation every time', async () => {
     await renderWithProviders(<Profile />)
-    await fireEvent.press(screen.getByText('Commit · mainnet'))
+    expect(screen.getByText('Flirt uses play money. Nothing real moves.')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('Commit mode'))
     expect(screen.getByText('Switch to Commit?')).toBeTruthy()
     expect(
       screen.getByText(
@@ -525,51 +538,56 @@ describe('You tab', () => {
       ),
     ).toBeTruthy()
     expect(useStore.getState().network).toBe('devnet')
-    expect(screen.getByTestId('dialog-cancel')).toBeTruthy()
     await fireEvent.press(screen.getByLabelText('Use real SOL'))
     await waitFor(() => expect(useStore.getState().network).toBe('mainnet'))
-    expect(screen.queryByText('Switch to Commit?')).toBeNull()
-    await fireEvent.press(screen.getByText('Flirt · devnet'))
+    expect(screen.getByText('Commit uses your real SOL. You confirm every buy.')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('Flirt mode'))
     expect(screen.queryByText('Switch to Commit?')).toBeNull()
     expect(useStore.getState().network).toBe('devnet')
-    await fireEvent.press(screen.getByText('Commit · mainnet'))
+    await fireEvent.press(screen.getByLabelText('Commit mode'))
     expect(screen.getByText('Switch to Commit?')).toBeTruthy()
-    expect(useStore.getState().network).toBe('devnet')
     await fireEvent.press(screen.getByLabelText('Cancel'))
     await waitFor(() => expect(screen.queryByText('Switch to Commit?')).toBeNull())
     expect(useStore.getState().network).toBe('devnet')
   })
 
-  it('Ghosted alerts toggle saves and forces push registration on enable', async () => {
-    await renderWithProviders(<Profile />)
-    await fireEvent(screen.getByTestId('alerts-toggle'), 'valueChange', true)
-    await waitFor(() => expect(m.api.putSettings).toHaveBeenCalledWith({ alertsEnabled: true }))
-    expect(m.register).toHaveBeenCalledWith({ force: true })
-    await waitFor(() => expect(useStore.getState().me?.alertsEnabled).toBe(true))
+  it('the mode switch is locked while a swipe is in flight', async () => {
+    useSwipeProgress.setState({ mint: 'X' })
+    try {
+      await renderWithProviders(<Profile />)
+      expect(screen.getByLabelText('Commit mode').props.accessibilityState).toMatchObject({ disabled: true })
+    } finally {
+      useSwipeProgress.setState({ mint: null })
+    }
   })
 
-  it('a failed alerts save reverts the toggle', async () => {
-    m.api.putSettings.mockRejectedValueOnce(new Error('down'))
+  it('My dates: Flirt reads the date fund, Commit the real positions', async () => {
+    m.api.bankroll.mockResolvedValue({
+      cashUsd: 900,
+      valueUsd: 1010,
+      startUsd: 1000,
+      changePct: 1,
+      onDatesUsd: 100,
+      runStartedAt: null,
+      open: [],
+    })
     await renderWithProviders(<Profile />)
-    await fireEvent(screen.getByTestId('alerts-toggle'), 'valueChange', true)
-    await waitFor(() => expect(m.toast).toHaveBeenCalled())
-    await waitFor(() => expect(screen.getByTestId('alerts-toggle').props.on).toBe(false))
-    expect(useStore.getState().me?.alertsEnabled).toBe(false)
+    await waitFor(() => expect(screen.getByText('$1,010.00')).toBeTruthy())
+    expect(screen.getByText('Date fund')).toBeTruthy()
+    m.api.matches.mockResolvedValue({
+      matches: [row({ mint: 'R', symbol: 'JUP', network: 'mainnet', qty: 10, investedUsd: 10, currentPriceUsd: 1.2 })],
+    })
+    await act(async () => useStore.setState({ network: 'mainnet' }))
+    await waitFor(() => expect(screen.getByText('$12.00')).toBeTruthy())
+    expect(screen.queryByText('Date fund')).toBeNull()
+    expect(screen.getByText('+$2.00')).toBeTruthy()
   })
 
-  it('Filters opens the dealbreakers sheet; Spending limits opens settings', async () => {
+  it('holds no settings rows (they live in Settings)', async () => {
     await renderWithProviders(<Profile />)
-    await fireEvent.press(screen.getByText('Filters & dealbreakers'))
-    expect(screen.getByText('Dealbreakers: never show me tokens that…')).toBeTruthy()
-    await fireEvent.press(screen.getByText('Spending limits'))
-    expect(m.push).toHaveBeenCalledWith('/settings')
-  })
-
-  it('Disconnect disconnects the wallet, then logs out', async () => {
-    await renderWithProviders(<Profile />)
-    await fireEvent.press(screen.getByText('Disconnect'))
-    await vi.waitFor(() => expect(useStore.getState().jwt).toBeNull())
-    expect(m.disconnect).toHaveBeenCalled()
+    expect(screen.queryByText('Disconnect')).toBeNull()
+    expect(screen.queryByTestId('alerts-toggle')).toBeNull()
+    expect(screen.queryByText('Spending limits')).toBeNull()
   })
 })
 

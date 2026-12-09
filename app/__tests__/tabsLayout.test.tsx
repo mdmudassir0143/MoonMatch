@@ -17,7 +17,7 @@ vi.mock('expo-router', () => {
 })
 
 describe('tab bar', () => {
-  it('lists Deck · Top Picks · Matches · Hall of Flames · You in order', async () => {
+  it('lists Deck · Top Picks · Matches · Hall of Flames · Me in order', async () => {
     m.screens = []
     await render(<TabsLayout />)
     expect(m.screens).toEqual([
@@ -25,7 +25,7 @@ describe('tab bar', () => {
       { name: 'picks', title: 'Top Picks' },
       { name: 'matches', title: 'Matches' },
       { name: 'leaderboard', title: 'Hall of Flames' },
-      { name: 'profile', title: 'You' },
+      { name: 'profile', title: 'Me' },
     ])
   })
 })

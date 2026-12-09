@@ -104,7 +104,7 @@ export const copy = {
     picks: 'Top Picks',
     matches: 'Matches',
     hallOfFlames: 'Hall of Flames',
-    you: 'You',
+    me: 'Me',
   },
 
   // Stamps while dragging
@@ -415,21 +415,28 @@ export const copy = {
     copyAddress: 'Copy address',
   },
 
-  // You tab
-  you: {
-    seeker: 'Seeker',
+  // Me tab
+  me: {
+    title: 'Me',
+    seeker: 'Verified Seeker',
     skr: 'SKR holder',
-    tasteScore: 'Taste score',
-    hitRate: 'Hit rate',
-    likesLeft: 'Likes left',
-    mode: 'Mode',
-    filters: 'Filters & dealbreakers',
-    spendingLimits: 'Spending limits',
-    ghostedAlerts: 'Ghosted alerts',
-    disconnect: 'Disconnect',
+    openSettings: 'Open settings',
     copyWallet: 'Copy wallet address',
+    mode: 'Mode',
+    modeHint: {
+      devnet: 'Flirt uses play money. Nothing real moves.',
+      mainnet: 'Commit uses your real SOL. You confirm every buy.',
+    },
+    taste: 'Taste',
+    score: 'Score',
+    dates: 'Dates',
+    hitRate: 'Hit rate',
     joinHint: (n: number) => `Make ${n} picks to join the Hall of Flames`,
-    alertsFailed: "Couldn't update Ghosted alerts, try again",
+    myDates: 'My dates',
+    seeAll: 'See all',
+    seeAllLabel: 'See all your dates in Matches',
+    dateFund: 'Date fund',
+    commitValue: "Value of who you're dating",
   },
 
   // Settings screen (gear on the Me tab)
