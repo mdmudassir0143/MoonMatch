@@ -11,3 +11,15 @@ export function mergeCards(existing: TokenCard[], incoming: TokenCard[]): TokenC
   }
   return out
 }
+
+/**
+ * Cards the deck may show: drops tokens already matched (visible match) in the current mode. `keepMint` is
+ * the card whose swipe is in flight: it stays put until its own removal so the held card never vanishes mid-swipe.
+ */
+export function hideMatched(
+  cards: TokenCard[],
+  matched: Record<string, unknown>,
+  keepMint: string | null = null,
+): TokenCard[] {
+  return cards.filter((c) => c.mint === keepMint || !(c.mint in matched))
+}

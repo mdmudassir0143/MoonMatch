@@ -37,6 +37,7 @@ const m = vi.hoisted(() => ({
     bankroll: vi.fn(async () => ({ cashUsd: 950, valueUsd: 1012.5, open: [] })),
   },
   push: vi.fn(),
+  cards: [] as TokenCard[],
 }))
 
 vi.mock('expo-secure-store', () => ({
@@ -71,7 +72,7 @@ vi.mock('../src/swap/caches', () => ({ useNotTradable: () => false }))
 vi.mock('../src/components/Toast', () => ({ toast: vi.fn() }))
 vi.mock('../src/deck/useDeck', () => ({
   useDeck: () => ({
-    cards: [card],
+    cards: m.cards,
     charts: {},
     status: 'ready',
     done: false,
@@ -84,43 +85,78 @@ vi.mock('../src/deck/useDeck', () => ({
 
 import DeckScreen from '../app/(tabs)/index'
 import { useSwipeProgress } from '../src/deck/swipeProgress'
+import { resetMatches, useMatches } from '../src/matches/matchesStore'
 import { useStore } from '../src/state/store'
 import { resetBankroll } from '../src/dates/bankrollStore'
 
 const me = { dailyAllowance: 50, rightSwipesUsedToday: 4 } as Me
 
 beforeEach(() => {
+  m.cards = [card]
+  resetMatches()
   useStore.setState({ network: 'devnet', me })
   useSwipeProgress.getState().clear()
   m.push.mockReset()
 })
 
 describe('Deck screen chrome', () => {
-  it('one merged mode + likes pill that switches mode through the Real-mode dialog', async () => {
+  it('a Practice | Real switch with the likes count beside it; Real asks first, Practice is instant', async () => {
     await renderWithProviders(<DeckScreen />)
-    expect(screen.getByText('Practice · 46')).toBeTruthy()
-    // Mode and likes are one pill now.
-    expect(screen.queryByText('46 left')).toBeNull()
+    expect(screen.getByText('46 left')).toBeTruthy()
+    expect(screen.queryByText('Practice · 46')).toBeNull()
+    const practice = screen.getByLabelText('Practice mode')
+    const real = screen.getByLabelText('Real mode')
+    expect(practice.props.accessibilityRole).toBe('switch')
+    expect(practice.props.accessibilityState).toMatchObject({ checked: true })
+    expect(real.props.accessibilityState).toMatchObject({ checked: false })
 
-    await fireEvent.press(screen.getByText('Practice · 46'))
+    await fireEvent.press(real)
     expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
-    await fireEvent.press(screen.getByLabelText('Use real SOL'))
-    await waitFor(() => expect(screen.getByText('Real · 46')).toBeTruthy())
-    expect(useStore.getState().network).toBe('mainnet')
+    // Cancel keeps Practice.
+    await fireEvent.press(screen.getByLabelText('Cancel'))
+    await waitFor(() => expect(screen.queryByText('Switch to Real mode?')).toBeNull())
+    expect(useStore.getState().network).toBe('devnet')
 
-    // Back to Practice never asks.
-    await fireEvent.press(screen.getByText('Real · 46'))
+    // Every switch to Real asks again.
+    await fireEvent.press(screen.getByLabelText('Real mode'))
+    await fireEvent.press(screen.getByLabelText('Use real SOL'))
+    await waitFor(() => expect(useStore.getState().network).toBe('mainnet'))
+    expect(screen.getByLabelText('Real mode').props.accessibilityState).toMatchObject({ checked: true })
+
+    await fireEvent.press(screen.getByLabelText('Practice mode'))
     await waitFor(() => expect(useStore.getState().network).toBe('devnet'))
     expect(screen.queryByText('Switch to Real mode?')).toBeNull()
   })
 
-  it('the pill is locked while a swipe is in flight', async () => {
+  it('the switch is locked while a swipe is in flight', async () => {
     await renderWithProviders(<DeckScreen />)
     await act(async () => useSwipeProgress.getState().start('Mint1'))
-    const pill = screen.getByLabelText('Mode: Practice, 46 left')
-    expect(pill.props.accessibilityState).toMatchObject({ disabled: true })
-    await fireEvent.press(pill)
+    const real = screen.getByLabelText('Real mode')
+    expect(real.props.accessibilityState).toMatchObject({ disabled: true })
+    await fireEvent.press(real)
     expect(screen.queryByText('Switch to Real mode?')).toBeNull()
+  })
+
+  it('the bankroll bar opens the You tab', async () => {
+    resetBankroll()
+    await renderWithProviders(<DeckScreen />)
+    await waitFor(() => expect(screen.getByLabelText('Open your bankroll')).toBeTruthy())
+    await fireEvent.press(screen.getByLabelText('Open your bankroll'))
+    expect(m.push).toHaveBeenCalledWith('/profile')
+  })
+
+  it('already-matched tokens are not shown as cards; a broken-up token returns', async () => {
+    resetMatches()
+    m.api.matches.mockResolvedValueOnce({
+      matches: [{ mint: 'Mint1', network: 'devnet', kind: 'like', swipedAt: '2026-01-01T00:00:00Z', entryPriceUsd: 1 }],
+    } as never)
+    m.cards = [card, { ...card, mint: 'Mint2', symbol: 'BONK', poolAddress: 'Pool2' }]
+    await renderWithProviders(<DeckScreen />)
+    await waitFor(() => expect(screen.getByLabelText('Open BONK profile')).toBeTruthy())
+    expect(screen.queryByLabelText('Open WIF profile')).toBeNull()
+    await act(async () => useMatches.getState().remove('Mint1'))
+    await waitFor(() => expect(screen.getByLabelText('Open WIF profile')).toBeTruthy())
+    m.cards = [card]
   })
 
   it('Practice shows the slim bankroll bar under the header; Real does not', async () => {
@@ -136,7 +172,8 @@ describe('Deck screen chrome', () => {
   it('shows "Practice" alone before the profile loads', async () => {
     useStore.setState({ me: null })
     await renderWithProviders(<DeckScreen />)
-    expect(screen.getByText('Practice')).toBeTruthy()
+    expect(screen.queryByText(/left$/)).toBeNull()
+    expect(screen.getByLabelText('Practice mode')).toBeTruthy()
   })
 
   it('tabs are plain text pills; the CoinGecko attribution sits under the action buttons', async () => {

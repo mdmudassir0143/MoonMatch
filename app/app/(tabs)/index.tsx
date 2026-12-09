@@ -1,12 +1,12 @@
 import type { TokenCard } from '@moonmatch/shared'
 import * as Haptics from 'expo-haptics'
 import { router, useIsFocused } from 'expo-router'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Button } from '../../src/components/Button'
 import { Icon } from '../../src/components/Icon'
-import { requestNetwork } from '../../src/components/NetworkToggle'
+import { ModeSwitch } from '../../src/components/ModeSwitch'
 import { toast } from '../../src/components/Toast'
 import { copy } from '../../src/copy'
 import { useBankroll } from '../../src/dates/bankrollStore'
@@ -17,6 +17,7 @@ import { flushPendingSwipes } from '../../src/deck/pendingSwipes'
 import { useSwipeActions } from '../../src/deck/useSwipeActions'
 import { DECK_ICONS, PassportTabs, deckEmptyCopy } from '../../src/deck/PassportTabs'
 import { SwipeDeck, type SwipeDir, type SwipeOutcome } from '../../src/deck/SwipeDeck'
+import { hideMatched } from '../../src/deck/mergeCards'
 import { useDeck } from '../../src/deck/useDeck'
 import { useShakeUndo } from '../../src/deck/useShakeUndo'
 import { useUndoStack } from '../../src/deck/useUndoStack'
@@ -32,13 +33,33 @@ export default function DeckScreen() {
   const network = useStore((s) => s.network)
   const me = useStore((s) => s.me)
   const matched = useMatches((s) => s.byMint)
+  const matchesNetwork = useMatches((s) => s.network)
+  const matchesFailedFor = useMatches((s) => s.failedFor)
   const bankroll = useBankroll((s) => s.bankroll)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [committing, setCommitting] = useState(false)
+  /** The card whose swipe is in flight: stays in the stack until its own removal. */
+  const [heldMint, setHeldMint] = useState<string | null>(null)
   const trackedMint = useSwipeProgress((s) => s.mint)
   const modeLocked = modeSwitchLocked(committing, trackedMint)
   const openFilters = useCallback(() => setFiltersOpen(true), [])
-  const { cards, charts, status, done, loadMore, retry, removeTop, restore } = useDeck(activeDeck, dealbreakers)
+  const {
+    cards: allCards,
+    charts,
+    status,
+    done,
+    loadMore,
+    retry,
+    removeTop,
+    restore,
+  } = useDeck(activeDeck, dealbreakers)
+  // Matched tokens (this mode) never show as cards. Until this mode's matches are known the deck waits (or
+  // shows everything if the matches request failed), so a matched card never flashes after a mode switch.
+  const matchesReady = matchesNetwork === network || matchesFailedFor === network
+  const cards = useMemo(
+    () => (matchesReady ? hideMatched(allCards, matched, heldMint) : []),
+    [matchesReady, allCards, matched, heldMint],
+  )
   const undo = useUndoStack(`${activeDeck}:${JSON.stringify(dealbreakers)}`)
   const focused = useIsFocused()
   const inFlight = useRef(false)
@@ -57,6 +78,12 @@ export default function DeckScreen() {
   useEffect(() => {
     if (focused) void useMatches.getState().load(network)
   }, [focused, network])
+
+  // Everything fetched so far is already matched: pull the next page instead of showing an empty deck.
+  const hiddenAll = matchesReady && cards.length === 0 && allCards.length > 0
+  useEffect(() => {
+    if (hiddenAll && !done && status === 'ready') loadMore()
+  }, [hiddenAll, allCards.length, done, status, loadMore])
 
   const onTap = useCallback((card: TokenCard) => {
     cacheCard(card)
@@ -103,7 +130,6 @@ export default function DeckScreen() {
   }, [dismissed, removeTop])
 
   const likesLeft = me ? Math.max(0, me.dailyAllowance - me.rightSwipesUsedToday) : null
-  const modeName = network === 'devnet' ? copy.practice : copy.real
 
   let body: ReactNode
   if (cards.length > 0) {
@@ -118,14 +144,18 @@ export default function DeckScreen() {
         matched={matched}
         onCommitStart={() => {
           inFlight.current = true
+          setHeldMint(cards[0]?.mint ?? null)
           setCommitting(true)
         }}
         onCommitEnd={() => {
           inFlight.current = false
+          setHeldMint(null)
           setCommitting(false)
         }}
       />
     )
+  } else if (!matchesReady || hiddenAll) {
+    body = <SkeletonCard />
   } else if (status === 'error') {
     body = (
       <Centered>
@@ -165,23 +195,26 @@ export default function DeckScreen() {
     <SafeAreaView style={styles.root} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.brand}>{copy.appName}</Text>
-        <Pressable
-          onPress={() => void requestNetwork(network === 'devnet' ? 'mainnet' : 'devnet')}
-          disabled={modeLocked}
-          accessibilityState={{ disabled: modeLocked }}
-          accessibilityRole="button"
-          accessibilityLabel={`Mode: ${modeName}${likesLeft === null ? '' : `, ${copy.likesLeft(likesLeft)}`}`}
-          hitSlop={6}
-          style={[styles.pill, modeLocked && styles.pillLocked]}
-        >
-          <Text style={styles.pillText}>{copy.modePill(modeName, likesLeft)}</Text>
-        </Pressable>
+        <View style={styles.modeRow}>
+          {likesLeft === null ? null : (
+            <Text style={styles.likes} accessibilityLabel={copy.likesLeft(likesLeft)}>
+              {copy.likesLeft(likesLeft)}
+            </Text>
+          )}
+          <ModeSwitch disabled={modeLocked} />
+        </View>
       </View>
       {network === 'devnet' && bankroll ? (
-        <View style={styles.bank} testID="deck-bankroll">
+        <Pressable
+          testID="deck-bankroll"
+          accessibilityRole="button"
+          accessibilityLabel="Open your bankroll"
+          onPress={() => router.push('/profile')}
+          style={({ pressed }) => [styles.bank, pressed && styles.bankPressed]}
+        >
           <Text style={styles.bankLabel}>{copy.bankroll.title}</Text>
           <Text style={styles.bankValue}>{formatUsd(bankroll.valueUsd)}</Text>
-        </View>
+        </Pressable>
       ) : null}
       <View style={styles.passport}>
         <PassportTabs value={activeDeck} onChange={setDeck} onFilters={openFilters} />
@@ -219,15 +252,8 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   brand: { fontFamily: fonts.display, color: colors.brand, fontSize: 28, letterSpacing: -0.6 },
-  pill: {
-    justifyContent: 'center',
-    minHeight: 32,
-    paddingHorizontal: 12,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-  },
-  pillLocked: { opacity: 0.45 },
-  pillText: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: colors.text },
+  modeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  likes: { fontFamily: fonts.uiMedium, fontSize: 12, color: colors.muted },
   passport: { paddingHorizontal: spacing.md, paddingVertical: 12 },
   bank: {
     flexDirection: 'row',
@@ -240,6 +266,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.surface,
   },
+  bankPressed: { backgroundColor: colors.surface2 },
   bankLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13 },
   bankValue: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
   body: { flex: 1 },
