@@ -44,7 +44,7 @@ Swipe right to match, chat with the token, and build a provable on-chain track r
 
 ## Demo
 
-▶️ **Demo video (under 3 minutes):** _link added with the submission_
+▶️ **Demo video (2:52):** [youtube.com/watch?v=NS9B8Fp5-8s](https://www.youtube.com/watch?v=NS9B8Fp5-8s)
 
 ---
 
