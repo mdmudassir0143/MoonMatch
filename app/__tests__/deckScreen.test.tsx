@@ -106,6 +106,13 @@ beforeEach(() => {
 })
 
 describe('Deck screen chrome', () => {
+  it('the right-drag stamp says DATE (left NOPE, up CRUSH)', async () => {
+    await renderWithProviders(<DeckScreen />)
+    expect(screen.getByText('DATE')).toBeTruthy()
+    expect(screen.queryByText('LIKE')).toBeNull()
+    expect(screen.getByText('NOPE')).toBeTruthy()
+    expect(screen.getByText('CRUSH')).toBeTruthy()
+  })
   it('a Practice | Real switch with the likes count beside it; Real asks first, Practice is instant', async () => {
     await renderWithProviders(<DeckScreen />)
     expect(screen.getByText('6 left')).toBeTruthy()

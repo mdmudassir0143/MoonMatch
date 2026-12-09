@@ -107,8 +107,8 @@ export const copy = {
     me: 'Me',
   },
 
-  // Stamps while dragging
-  stamps: { like: 'LIKE', nope: 'NOPE', crush: 'CRUSH' },
+  // Stamps while dragging: right = a date, left = pass, up = Crush
+  stamps: { date: 'DATE', nope: 'NOPE', crush: 'CRUSH' },
 
   // Deck empty states
   deckEmpty: {

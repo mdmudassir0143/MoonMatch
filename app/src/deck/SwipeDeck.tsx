@@ -226,7 +226,7 @@ const StackCard = memo(function StackCard({
         {active ? (
           <>
             <Animated.View style={[styles.stamp, styles.stampLike, likeStyle]} pointerEvents="none">
-              <Text style={[styles.stampText, { color: colors.up }]}>{copy.stamps.like}</Text>
+              <Text style={[styles.stampText, { color: colors.up }]}>{copy.stamps.date}</Text>
             </Animated.View>
             <Animated.View style={[styles.stamp, styles.stampNope, nopeStyle]} pointerEvents="none">
               <Text style={[styles.stampText, { color: colors.down }]}>{copy.stamps.nope}</Text>
