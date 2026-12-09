@@ -44,7 +44,13 @@ Swipe right to match, chat with the token, and build a provable on-chain track r
 
 ## Demo
 
-▶️ **Demo video (2:52):** [youtube.com/watch?v=NS9B8Fp5-8s](https://www.youtube.com/watch?v=NS9B8Fp5-8s)
+<div align="center">
+
+<a href="https://www.youtube.com/watch?v=NS9B8Fp5-8s"><img src="docs/brand/demo-thumbnail.jpg" width="720" alt="Watch the Moonmatch demo on YouTube (2:52)" /></a>
+
+<sub>Click to watch on YouTube · 2:52 · Phantom on Android, real mainnet swaps</sub>
+
+</div>
 
 ---
 
