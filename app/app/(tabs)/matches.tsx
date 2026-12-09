@@ -1,11 +1,10 @@
 import type { ExRow, Network } from '@moonmatch/shared'
 import { tasteScore } from '@moonmatch/shared'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { api } from '../../src/api'
 import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
 import { Icon } from '../../src/components/Icon'
@@ -14,11 +13,11 @@ import { formatSignedUsd, longAge } from '../../src/dates/money'
 import { useChatted } from '../../src/matches/chattedStore'
 import type { MatchEntry } from '../../src/matches/matchesStore'
 import { statusLine } from '../../src/matches/relationship'
+import { moonmatchPnl } from '../../src/matches/pnl'
 import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { shareVariant } from '../../src/share/ShareCard'
 import { openShare } from '../../src/share/shareStore'
 import { useStore } from '../../src/state/store'
-import { useRefetchOnFocus } from '../../src/state/useRefetchOnFocus'
 import { SellPicker } from '../../src/swap/SellPicker'
 import { useSwap } from '../../src/swap/useSwap'
 import { fonts, radii, spacing, type Theme, type Palette } from '../../src/theme'
@@ -32,27 +31,25 @@ const changeColor = (colors: Palette, n: number | null) => (n === null ? colors.
 
 type MatchItem = MatchEntry
 
-/** Real P&L, the only react-query data on this tab; refetched on every focus. */
-function PnlHeader({ focused }: { focused: boolean }) {
+/** Commit P&L from Moonmatch's own dates (open dates and exes), not the whole wallet's trading history. */
+function PnlHeader({ items, exes }: { items: MatchItem[]; exes: ExRow[] }) {
   const { colors } = useTheme()
   const styles = useThemedStyles(makeStyles)
-
-  const q = useQuery({ queryKey: ['wallet-pnl'], queryFn: () => api.walletPnl() })
-  useRefetchOnFocus(focused, q.refetch)
-  const data = q.data
-  if (!data) return null
-  const sum = (k: 'unrealizedPnlUsd' | 'realizedPnlUsd') => data.reduce((a, r) => a + (r[k] ?? 0), 0)
-  const un = sum('unrealizedPnlUsd')
-  const re = sum('realizedPnlUsd')
+  const { unrealized: un, realized: re } = moonmatchPnl(items, exes)
+  if (un === null && re === null) return null
   return (
-    <View style={styles.pnl}>
+    <View style={styles.pnl} testID="pnl-header">
       <View style={styles.pnlCol}>
         <Text style={styles.pnlLabel}>{copy.matchesTab.unrealized}</Text>
-        <Text style={[styles.pnlValue, { color: pnlColor(colors, un) }]}>{usd(un)}</Text>
+        <Text style={[styles.pnlValue, { color: un === null ? colors.muted : pnlColor(colors, un) }]}>
+          {un === null ? 'n/a' : usd(un)}
+        </Text>
       </View>
       <View style={styles.pnlCol}>
         <Text style={styles.pnlLabel}>{copy.matchesTab.realized}</Text>
-        <Text style={[styles.pnlValue, { color: pnlColor(colors, re) }]}>{usd(re)}</Text>
+        <Text style={[styles.pnlValue, { color: re === null ? colors.muted : pnlColor(colors, re) }]}>
+          {re === null ? 'n/a' : usd(re)}
+        </Text>
       </View>
     </View>
   )
@@ -184,7 +181,7 @@ export default function MatchesScreen() {
   const header = (
     <>
       <Text style={styles.title}>{copy.matchesTab.title}</Text>
-      {network === 'mainnet' ? <PnlHeader focused={focused} /> : null}
+      {network === 'mainnet' ? <PnlHeader items={items} exes={exes} /> : null}
       {newMatches.length > 0 ? (
         <>
           <Text style={styles.eyebrow}>{copy.newMatches}</Text>

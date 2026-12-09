@@ -217,7 +217,8 @@ describe('matches', () => {
     await renderWithProviders(<Matches />)
     await waitFor(() => expect(screen.getByText('Break up with BONK: sell how much?')).toBeTruthy())
     expect(m.api.matches).toHaveBeenCalledWith('mainnet')
-    expect(m.api.walletPnl).toHaveBeenCalled()
+    // The header no longer reads the whole wallet's P&L from CoinGecko; it sums Moonmatch dates only.
+    expect(m.api.walletPnl).not.toHaveBeenCalled()
     expect(flat(screen.getByTestId('message-M2')).borderColor).toBe(colors.brand)
     expect(flat(screen.getByTestId('new-match-M1')).borderColor).not.toBe(colors.brand)
     // The link's mode travels with the row, so profile / chat open read-only in the other mode.
@@ -285,19 +286,29 @@ describe('matches', () => {
     expect(m.api.matches).toHaveBeenCalledTimes(2)
   })
 
-  it('Real: the P&L header refetches on focus', async () => {
+  it('Real: the P&L header sums Moonmatch dates only, not the whole wallet', async () => {
     signedIn({ network: 'mainnet' })
-    m.focused = false
-    m.api.matches.mockResolvedValue({ matches: [] })
-    const view = await renderWithProviders(<Matches />)
-    await waitFor(() => expect(m.api.walletPnl).toHaveBeenCalledTimes(1))
-    m.focused = true
-    await view.rerender(
-      <QueryClientProvider client={view.queryClient}>
-        <Matches />
-      </QueryClientProvider>,
-    )
-    await waitFor(() => expect(m.api.walletPnl).toHaveBeenCalledTimes(2))
+    m.api.matches.mockResolvedValue({
+      matches: [row({ network: 'mainnet', investedUsd: 1, qty: 10, currentPriceUsd: 0.12 })],
+      exes: [
+        {
+          mint: 'X',
+          symbol: 'X',
+          imageUrl: null,
+          tier: 'coffee',
+          investedUsd: 1,
+          realizedPnlUsd: 0.5,
+          realizedPnlPct: 50,
+          closedAt: '2026-12-09T00:00:00Z',
+          reason: 'sold',
+        },
+      ],
+    })
+    await renderWithProviders(<Matches />)
+    await waitFor(() => expect(screen.getByTestId('pnl-header')).toBeTruthy())
+    expect(screen.getByText('$0.20')).toBeTruthy()
+    expect(screen.getByText('$0.50')).toBeTruthy()
+    expect(m.api.walletPnl).not.toHaveBeenCalled()
   })
 
   it('Break up on the Matches tab sells; a 100% sell removes the row, a partial keeps it', async () => {
