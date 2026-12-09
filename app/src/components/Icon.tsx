@@ -3,10 +3,12 @@ import { useTheme } from '../useTheme'
 import { AirplaneTiltIcon } from 'phosphor-react-native/src/icons/AirplaneTilt'
 import { ArrowClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowClockwise'
 import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise'
+import { ArrowUUpLeftIcon } from 'phosphor-react-native/src/icons/ArrowUUpLeft'
 import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareOut'
 import { AtomIcon } from 'phosphor-react-native/src/icons/Atom'
 import { BackspaceIcon } from 'phosphor-react-native/src/icons/Backspace'
 import { BankIcon } from 'phosphor-react-native/src/icons/Bank'
+import { BuildingsIcon } from 'phosphor-react-native/src/icons/Buildings'
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell'
 import { BrainIcon } from 'phosphor-react-native/src/icons/Brain'
 import { CardsIcon } from 'phosphor-react-native/src/icons/Cards'
@@ -80,10 +82,12 @@ const ICONS = {
   'arrow-clockwise': ArrowClockwiseIcon,
   'arrow-counter-clockwise': ArrowCounterClockwiseIcon,
   'arrow-square-out': ArrowSquareOutIcon,
+  'arrow-u-up-left': ArrowUUpLeftIcon,
   atom: AtomIcon,
   backspace: BackspaceIcon,
   bank: BankIcon,
   bell: BellIcon,
+  buildings: BuildingsIcon,
   brain: BrainIcon,
   cards: CardsIcon,
   'caret-left': CaretLeftIcon,
