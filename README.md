@@ -116,8 +116,8 @@ to stay fast and inside free-tier limits.
 | `GET /onchain/networks/solana/tokens/{mint}/trades` | Profile **recent dates** (trades) and the chat's 24h buy / sell context |
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` | Card sparkline and the profile chart |
 | `GET /onchain/networks/solana/tokens/{mint}/pools` | Finding a token's main pool for its profile |
-| `GET /onchain/simple/networks/solana/token_price/{mints}` | Entry price at swipe time, Matches, Taste Score, Ghosted alerts (with liquidity) |
-| `GET /onchain/wallets/{wallet}/pnl` | Commit mode P&L header on Matches |
+| `GET /onchain/simple/networks/solana/token_price/{mints}` | Entry price at swipe time, Matches and its P&L header, Taste Score, Ghosted alerts (with liquidity) |
+| `GET /coins/markets?category=quantum-resistant`, `GET /coins/list?include_platform=true` | **PQ** deck: quantum-resistant coins that exist on Solana |
 
 The swipe-time price comes from the backend's own CoinGecko lookup, never from the app, so Taste Scores can't be gamed.
 
