@@ -1,0 +1,102 @@
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap');
+:root{--ink:#0F0F11;--s1:#18181C;--s2:#232329;--txt:#F5F5F7;--mut:#8E8E98;--brand:#FF3B5C;--up:#3DDC97;--down:#FF3B5C;--crush:#7C8CFF;--warn:#FFC145}
+.row{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;margin:8px 0 24px}
+.v{width:236px}
+.card{width:236px;height:430px;border-radius:22px;background:var(--s1);color:var(--txt);font-family:Inter;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.4);position:relative}
+.hero{flex:1;position:relative;padding:30px 16px 14px;display:flex;flex-direction:column}
+.seg{position:absolute;top:9px;left:12px;right:12px;display:flex;gap:4px}.seg span{flex:1;height:3px;border-radius:2px;background:#ffffff33}.seg span.on{background:#fff}
+.k{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.bot{padding:12px 16px 14px;border-top:1px solid #ffffff0a}
+.nm{font:800 22px/1 'Bricolage Grotesque';display:flex;align-items:center;gap:6px}.nm i{color:var(--crush);font-size:15px}
+.meta{color:var(--mut);font-size:10.5px;margin-top:6px}.g{color:var(--up)}.r{color:var(--down)}
+.big{font:800 22px 'Bricolage Grotesque';letter-spacing:-.02em}
+.cap{margin-top:9px;font-size:11.5px;line-height:1.45}.cap b{display:block;font-size:13.5px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px;flex:1}
+.tile{background:var(--s2);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;justify-content:space-between;position:relative}
+.tile>i{font-size:17px}.tile .t{font-size:10px;color:var(--mut);margin-top:6px;display:flex;align-items:center;gap:4px}.tile .val{font:700 13px Inter;margin-top:1px}
+.ib{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:50%;background:var(--s1);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--txt)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#1F1F25;border-radius:18px 18px 0 0;padding:14px 16px 16px;box-shadow:0 -10px 30px rgba(0,0,0,.5);z-index:5}
+.scrim{position:absolute;inset:0;background:rgba(15,15,17,.6);z-index:4}
+.sheet h4{margin:0 0 6px;font:800 16px 'Bricolage Grotesque';display:flex;gap:6px;align-items:center}
+.sheet p{margin:0;font-size:11px;line-height:1.5;color:#C9C9D1}
+.scale{display:flex;gap:3px;margin:10px 0 4px}.scale span{flex:1;height:6px;border-radius:3px}
+.sl{display:flex;justify-content:space-between;font-size:9px;color:var(--mut)}
+.donut{width:120px;height:120px;border-radius:50%;margin:8px auto 4px;position:relative}
+.donut .in{position:absolute;inset:16px;border-radius:50%;background:var(--s1);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.leg{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.lg{display:grid;grid-template-columns:10px 1fr auto;gap:7px;align-items:center;font-size:11px}.dot{width:9px;height:9px;border-radius:3px}
+.mono{font-family:'JetBrains Mono';font-size:10.5px}
+.t10{display:flex;justify-content:space-between;align-items:center;background:#FF3B5C14;border-radius:10px;padding:7px 10px;margin-top:8px;font-size:11px}
+</style>
+
+<h2>Flags A with GT score info, Admirers A (two versions)</h2>
+<p class="subtitle">Flags: the GT score tile gets an <b>i</b> button; the second frame shows what opens when you tap it. Admirers: renamed, and a second version with "Top 10 own 65%".</p>
+
+<div class="row">
+  <div class="v"><div class="card">
+    <div class="hero"><div class="seg"><span></span><span></span><span class="on"></span><span></span></div>
+      <div class="k">Safety check</div>
+      <div class="tiles">
+        <div class="tile"><i class="ph-bold ph-check-circle g"></i><div><div class="t">Mint authority</div><div class="val">Revoked</div></div></div>
+        <div class="tile"><i class="ph-bold ph-check-circle g"></i><div><div class="t">Freeze authority</div><div class="val">Revoked</div></div></div>
+        <div class="tile"><i class="ph-bold ph-check-circle g"></i><div><div class="t">Honeypot</div><div class="val">Not detected</div></div></div>
+        <div class="tile"><i class="ph-bold ph-x-circle r"></i><div><div class="t">Top 10 own</div><div class="val r">65%</div></div></div>
+        <div class="tile"><i class="ph-bold ph-check-circle g"></i><div><div class="t">Liquidity</div><div class="val">$2.4M</div></div></div>
+        <div class="tile"><i class="ph-bold ph-check-circle g"></i><div><div class="t">GT score <span style="display:inline-flex;width:15px;height:15px;border-radius:50%;background:#2E2E36;align-items:center;justify-content:center;font-size:9px;color:#F5F5F7"><i class="ph-bold ph-info"></i></span></div><div class="val">92 <span style="color:var(--mut);font-weight:500;font-size:10px">/ 100</span></div></div></div>
+      </div></div>
+    <div class="bot"><div class="nm">arc <i class="ph-bold ph-seal-check"></i></div><div class="meta">11 mo old · $2.4M liquidity · <span class="g">+12.4%</span></div></div>
+  </div><div class="cap"><b>Flags A · with info button</b>A small <b style="display:inline;font-size:11.5px">i</b> right next to the "GT score" label, and "92 / 100" so the scale is clear.</div></div>
+
+  <div class="v"><div class="card">
+    <div class="hero"><div class="seg"><span></span><span></span><span class="on"></span><span></span></div>
+      <div class="k">Safety check</div>
+      <div class="tiles">
+        <div class="tile"><i class="ph-bold ph-check-circle g"></i><div><div class="t">Mint authority</div><div class="val">Revoked</div></div></div>
+        <div class="tile"><i class="ph-bold ph-check-circle g"></i><div><div class="t">Freeze authority</div><div class="val">Revoked</div></div></div>
+        <div class="tile"><i class="ph-bold ph-check-circle g"></i><div><div class="t">Honeypot</div><div class="val">Not detected</div></div></div>
+        <div class="tile"><i class="ph-bold ph-x-circle r"></i><div><div class="t">Top 10 own</div><div class="val r">65%</div></div></div>
+      </div></div>
+    <div class="bot"><div class="nm">arc</div></div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <h4><i class="ph-bold ph-info" style="color:var(--crush)"></i>What is GT score?</h4>
+      <p>GeckoTerminal's 0 to 100 trust score for a token. It looks at liquidity, how many holders it has, how old it is, how much it trades and whether its info is complete. Higher means more established, not a guarantee.</p>
+      <div class="scale"><span style="background:#FF3B5C"></span><span style="background:#FFC145"></span><span style="background:#3DDC97"></span></div>
+      <div class="sl"><span>0 to 39 risky</span><span>40 to 69 okay</span><span>70+ solid</span></div>
+      <div style="margin-top:12px;background:var(--s2);border-radius:12px;padding:10px;text-align:center;font-weight:700;font-size:12px">Got it</div>
+    </div>
+  </div><div class="cap"><b>Tapping the i</b>A small sheet explains GT score in plain words, with a red, amber, green scale. "Got it" closes it.</div></div>
+</div>
+
+<div class="row">
+  <div class="v option" data-choice="adm-A" onclick="toggleSelect(this)" style="display:block;border:0;background:none;padding:0"><div class="card">
+    <div class="hero"><div class="seg"><span></span><span></span><span></span><span class="on"></span></div>
+      <div class="k">Admirers</div>
+      <div class="donut" style="background:conic-gradient(#7C8CFF 0 66deg,#A3AEFF 66deg 99deg,#C9D0FF 99deg 126deg,#5B5F7A 126deg 234deg,#2C2C33 234deg 360deg)"><div class="in"><div class="big">41,203</div><div style="font-size:9px;color:var(--mut)">holders</div></div></div>
+      <div class="leg">
+        <div class="lg"><span class="dot" style="background:#7C8CFF"></span><span class="mono">7xKX…9fQa</span><b>18%</b></div>
+        <div class="lg"><span class="dot" style="background:#A3AEFF"></span><span class="mono">4mPq…Lw2c</span><b>9%</b></div>
+        <div class="lg"><span class="dot" style="background:#C9D0FF"></span><span class="mono">9yA1…KaqL</span><b>7%</b></div>
+        <div class="lg"><span class="dot" style="background:#5B5F7A"></span><span>Rest of top 10</span><b>31%</b></div>
+        <div class="lg"><span class="dot" style="background:#2C2C33;border:1px solid #444"></span><span>Everyone else</span><b>35%</b></div>
+      </div></div>
+    <div class="bot"><div class="nm">arc <i class="ph-bold ph-seal-check"></i></div><div class="meta">11 mo old · $2.4M liquidity · <span class="g">+12.4%</span></div></div>
+  </div><div class="cap"><b>Admirers A</b>Title "Admirers", centre says "holders".</div></div>
+
+  <div class="v option" data-choice="adm-A-top10" onclick="toggleSelect(this)" style="display:block;border:0;background:none;padding:0"><div class="card">
+    <div class="hero"><div class="seg"><span></span><span></span><span></span><span class="on"></span></div>
+      <div class="k">Admirers</div>
+      <div class="donut" style="background:conic-gradient(#7C8CFF 0 66deg,#A3AEFF 66deg 99deg,#C9D0FF 99deg 126deg,#5B5F7A 126deg 234deg,#2C2C33 234deg 360deg)"><div class="in"><div class="big">41,203</div><div style="font-size:9px;color:var(--mut)">holders</div></div></div>
+      <div class="t10"><span>Top 10 own</span><b class="r">65%</b></div>
+      <div class="leg" style="margin-top:9px">
+        <div class="lg"><span class="dot" style="background:#7C8CFF"></span><span class="mono">7xKX…9fQa</span><b>18%</b></div>
+        <div class="lg"><span class="dot" style="background:#A3AEFF"></span><span class="mono">4mPq…Lw2c</span><b>9%</b></div>
+        <div class="lg"><span class="dot" style="background:#C9D0FF"></span><span class="mono">9yA1…KaqL</span><b>7%</b></div>
+        <div class="lg"><span class="dot" style="background:#2C2C33;border:1px solid #444"></span><span>Everyone else</span><b>35%</b></div>
+      </div></div>
+    <div class="bot"><div class="nm">arc <i class="ph-bold ph-seal-check"></i></div><div class="meta">11 mo old · $2.4M liquidity · <span class="g">+12.4%</span></div></div>
+  </div><div class="cap"><b>Admirers A + Top 10</b>Adds a "Top 10 own 65%" strip under the donut (red when it's a red flag). "Rest of top 10" folds into it to keep it clean.</div></div>
+</div>

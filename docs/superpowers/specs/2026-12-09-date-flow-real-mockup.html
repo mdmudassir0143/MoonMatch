@@ -1,0 +1,155 @@
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap');
+:root{--ink:#0F0F11;--s1:#18181C;--s2:#232329;--line:#2C2C33;--txt:#F5F5F7;--mut:#8E8E98;--brand:#FF3B5C;--up:#3DDC97;--down:#FF3B5C;--crush:#7C8CFF;--warn:#FFC145}
+.grid{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.v{width:240px}
+.ph{width:240px;height:510px;border-radius:38px;background:#050507;padding:8px;box-shadow:0 22px 55px rgba(0,0,0,.45)}
+.sc{width:100%;height:100%;border-radius:31px;background:var(--ink);color:var(--txt);font-family:Inter;overflow:hidden;display:flex;flex-direction:column;position:relative;font-size:11px}
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 13px 7px}
+.brand{font:800 16px 'Bricolage Grotesque';color:var(--brand)}
+.pill{font-size:9px;font-weight:600;padding:4px 8px;border-radius:99px;background:var(--s2)}
+.tabs{display:flex;gap:4px;padding:0 11px 8px}.tab{font-size:9px;font-weight:600;padding:5px 8px;border-radius:99px;color:var(--mut);background:var(--s1)}.tab.on{background:var(--txt);color:var(--ink)}
+.card{margin:0 9px;flex:1;border-radius:20px;overflow:hidden;background:var(--s1);display:flex;flex-direction:column;position:relative}
+.hero{position:relative;flex:1;overflow:hidden}
+.blur{position:absolute;inset:-30px;width:calc(100% + 60px);height:calc(100% + 60px);object-fit:cover;filter:blur(26px) brightness(.7)}
+.round{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:74%;aspect-ratio:1;object-fit:cover;border-radius:50%}
+.seg{position:absolute;top:8px;left:11px;right:11px;display:flex;gap:3px;z-index:3}.seg span{flex:1;height:3px;border-radius:2px;background:#ffffff55}.seg span.on{background:#fff}
+.bot{padding:11px 14px}
+.nm{font:800 22px/1 'Bricolage Grotesque';display:flex;align-items:center;gap:5px}.nm i{color:var(--crush);font-size:15px}
+.meta{color:var(--mut);font-size:10px;margin-top:5px}.g{color:var(--up)}.r{color:var(--down)}.m{color:var(--mut)}
+.act{display:flex;justify-content:center;align-items:center;gap:10px;padding:9px 0}
+.ab{border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--s1)}.sm{width:32px;height:32px;font-size:14px}.lg{width:46px;height:46px;font-size:20px}.lk{background:var(--brand);color:#fff}
+.w{color:var(--warn)}.cr{color:var(--crush)}
+.stamp{position:absolute;top:28px;left:14px;transform:rotate(-14deg);border:3px solid var(--up);color:var(--up);font:800 24px 'Bricolage Grotesque';padding:0 7px;border-radius:6px;z-index:4}
+.scrim{position:absolute;inset:0;background:rgba(15,15,17,.62);z-index:5}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#1C1C22;border-radius:22px 22px 0 0;padding:10px 14px 14px;z-index:6;box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.grab{width:34px;height:4px;border-radius:2px;background:#3A3A44;margin:0 auto 10px}
+.sh-h{display:flex;gap:9px;align-items:center}
+.sh-h img{width:36px;height:36px;border-radius:50%}
+.sh-t{font:800 17px/1.1 'Bricolage Grotesque'}.sh-s{color:var(--mut);font-size:10px;margin-top:3px}
+.tiers{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+.tier{background:var(--s2);border-radius:14px;padding:10px;border:1.5px solid transparent}
+.tier.on{border-color:var(--brand);background:#FF3B5C14}
+.tier i{font-size:18px}.tier .tn{font-weight:700;font-size:11.5px;margin-top:6px}.tier .ta{font:800 18px 'Bricolage Grotesque';margin-top:1px}
+.prev{margin-top:10px;background:var(--s2);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;gap:5px;font-size:10.5px}
+.prev div{display:flex;justify-content:space-between}
+.btn{margin-top:10px;padding:12px 0;border-radius:14px;text-align:center;font-weight:700;font-size:12px;display:flex;gap:6px;justify-content:center;align-items:center}
+.pri{background:var(--brand);color:#fff}.sec{background:var(--s2)}
+.cap{margin-top:9px;font-size:11.5px;line-height:1.45}.cap b{display:block;font-size:13.5px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.keys span{background:var(--s2);border-radius:10px;padding:9px 0;text-align:center;font:700 14px Inter}
+.amt{font:800 38px 'Bricolage Grotesque';text-align:center;margin-top:10px}
+.quick{display:flex;gap:5px;justify-content:center;margin-top:6px}.quick span{font-size:10px;font-weight:600;padding:4px 9px;border-radius:99px;background:var(--s2);color:var(--mut)}
+.pend{position:absolute;inset:0;background:rgba(15,15,17,.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;z-index:4}
+.spin{width:50px;height:50px;border-radius:50%;border:3px solid var(--s2);border-top-color:var(--brand)}
+.steps{font-size:10px;color:var(--mut);display:flex;flex-direction:column;gap:4px;margin-top:4px}.steps span{display:flex;gap:5px;align-items:center}
+.pos{margin:10px 0 0;background:var(--s2);border-radius:14px;padding:10px 12px;width:100%;text-align:left;font-size:10.5px}
+.pos .r1{display:flex;justify-content:space-between;margin-top:3px}
+.blk{margin:7px 11px;padding:10px 11px;border-radius:13px;background:var(--s1)}
+.q{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.mono{font-family:'JetBrains Mono';font-size:10px}
+</style>
+
+<h2>Real mode: going on a date, step by step</h2>
+<p class="subtitle">Token: PAXG on the Stocks &amp; RWAs deck. Amounts are your presets (editable in Settings). Each step is one screen.</p>
+
+<div class="grid">
+  <!-- 1 swipe -->
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Real · 46</span></div>
+    <div class="tabs"><span class="tab">Fresh</span><span class="tab">PQ</span><span class="tab">AI</span><span class="tab on">RWAs</span></div>
+    <div class="card" style="transform:rotate(6deg) translateX(14px)">
+      <div class="hero"><img class="blur" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"><img class="round" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"><div class="seg"><span class="on"></span><span></span><span></span><span></span></div><div class="stamp">LIKE</div></div>
+      <div class="bot"><div class="nm">PAXG <i class="ph-bold ph-seal-check"></i></div><div class="meta">Gold, tokenized · $8.2M liquidity · <span class="g">+0.4%</span></div></div></div>
+    <div class="act"><div class="ab sm w"><i class="ph-bold ph-arrow-counter-clockwise"></i></div><div class="ab lg r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab lg lk"><i class="ph-fill ph-heart"></i></div></div>
+  </div></div><div class="cap"><b>1 · Swipe right</b>Same as today. In Real mode, letting go opens the next step instead of buying straight away.</div></div>
+
+  <!-- 2 tiers -->
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Real · 46</span></div>
+    <div class="card"><div class="hero"><img class="blur" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"></div></div>
+    <div style="height:60px"></div>
+    <div class="scrim"></div>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh-h"><img src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"><div><div class="sh-t">How serious are you?</div><div class="sh-s">Pick a date with PAXG</div></div></div>
+      <div class="tiers">
+        <div class="tier"><i class="ph-bold ph-coffee w"></i><div class="tn">Coffee</div><div class="ta">$1</div></div>
+        <div class="tier on"><i class="ph-bold ph-fork-knife" style="color:var(--brand)"></i><div class="tn">Dinner</div><div class="ta">$5</div></div>
+        <div class="tier"><i class="ph-bold ph-airplane-tilt cr"></i><div class="tn">Weekend away</div><div class="ta">$25</div></div>
+        <div class="tier"><i class="ph-bold ph-pencil-simple m"></i><div class="tn">Custom</div><div class="ta m" style="font-size:14px">Your call</div></div>
+      </div>
+      <div class="btn pri"><i class="ph-fill ph-heart"></i>Go on a $5 date</div>
+      <div style="text-align:center;color:var(--mut);font-size:10px;margin-top:8px">Not now, just pass</div>
+    </div>
+  </div></div><div class="cap"><b>2 · How serious are you?</b>Four dating tiers. Your last choice is pre-selected. A Crush (swipe up) starts on Weekend away.</div></div>
+
+  <!-- 3 custom -->
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Real · 46</span></div>
+    <div class="card"><div class="hero"><img class="blur" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"></div></div>
+    <div class="scrim"></div>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh-h"><i class="ph-bold ph-caret-left" style="font-size:16px"></i><div class="sh-t">Your own date</div></div>
+      <div class="amt">$12</div>
+      <div class="quick"><span>$2</span><span>$10</span><span>$20</span><span>Max $50</span></div>
+      <div class="keys"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>.</span><span>0</span><span><i class="ph-bold ph-backspace"></i></span></div>
+      <div class="btn pri">Go on a $12 date</div>
+    </div>
+  </div></div><div class="cap"><b>3 · Custom (optional)</b>Tapping Custom opens a keypad. Capped by your per-buy limit (up to $50).</div></div>
+
+  <!-- 4 confirm -->
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Real · 46</span></div>
+    <div class="card"><div class="hero"><img class="blur" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"></div></div>
+    <div class="scrim"></div>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh-h"><img src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"><div><div class="sh-t">Dinner with PAXG</div><div class="sh-s">Check the details</div></div></div>
+      <div class="prev">
+        <div><span class="m">You pay</span><b>$5.00 in SOL</b></div>
+        <div><span class="m">You get</span><b>~0.00121 PAXG</b></div>
+        <div><span class="m">Price impact</span><b>0.02%</b></div>
+        <div><span class="m">Max slippage</span><b>5%</b></div>
+        <div><span class="m">If it drops 30%</span><b class="r">-$1.50</b></div>
+      </div>
+      <div class="btn pri"><i class="ph-bold ph-wallet"></i>Confirm in wallet</div>
+      <div style="text-align:center;color:var(--mut);font-size:10px;margin-top:8px">Change amount</div>
+    </div>
+  </div></div><div class="cap"><b>4 · Check the details</b>The confirm sheet, in dating words: what you pay, what you get, impact, slippage, and the downside in dollars.</div></div>
+
+  <!-- 5 pending -->
+  <div class="v"><div class="ph"><div class="sc">
+    <div class="hdr"><span class="brand">moonmatch</span><span class="pill">Real · 46</span></div>
+    <div class="card"><div class="hero"><img class="blur" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"><img class="round" src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png"><div class="pend"><div class="spin"></div><div style="font-weight:700;font-size:12px">Getting ready for dinner…</div>
+      <div class="steps"><span class="g"><i class="ph-bold ph-check"></i>Quote ready</span><span class="g"><i class="ph-bold ph-check"></i>Approved in wallet</span><span><i class="ph-bold ph-circle-notch"></i>Opening your position</span></div></div></div>
+      <div class="bot"><div class="nm">PAXG</div></div></div>
+    <div class="act"><div class="ab sm w"><i class="ph-bold ph-arrow-counter-clockwise"></i></div><div class="ab lg r"><i class="ph-bold ph-x"></i></div><div class="ab sm cr"><i class="ph-bold ph-star"></i></div><div class="ab lg lk"><i class="ph-fill ph-heart"></i></div></div>
+  </div></div><div class="cap"><b>5 · Opening the position</b>The same 3-step checklist as today, worded for the date.</div></div>
+
+  <!-- 6 match -->
+  <div class="v"><div class="ph"><div class="sc" style="align-items:center;justify-content:center;text-align:center;padding:16px">
+    <div style="font:800 34px/.95 'Bricolage Grotesque';color:var(--brand);transform:rotate(-4deg)">It's a<br>date</div>
+    <div style="display:flex;margin:16px 0 8px"><div style="width:66px;height:66px;border-radius:50%;border:3px solid #fff;background:#2a2a33;display:flex;align-items:center;justify-content:center;font:800 18px 'Bricolage Grotesque';margin-right:-10px">YOU</div><img src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png" style="width:66px;height:66px;border-radius:50%;border:3px solid #fff"></div>
+    <div class="m" style="font-size:10.5px">You're having dinner with <b style="color:#fff">PAXG</b></div>
+    <div class="pos"><div class="q">Your position</div><div class="r1"><span class="m">Invested</span><b>$5.00</b></div><div class="r1"><span class="m">Holding</span><b>0.00121 PAXG</b></div><div class="r1"><span class="m">Entry price</span><b>$4,132</b></div></div>
+    <div class="btn pri" style="width:100%"><i class="ph-bold ph-chat-circle-dots"></i>Send PAXG a message</div>
+    <div class="btn sec" style="width:100%;margin-top:7px">Keep swiping</div>
+    <div style="font-size:10px;margin-top:8px" class="cr"><i class="ph-bold ph-receipt"></i> Solscan receipt</div>
+  </div></div><div class="cap"><b>6 · It's a date</b>The Match screen now shows your position: invested, holding, entry price.</div></div>
+
+  <!-- 7 position in profile -->
+  <div class="v"><div class="ph"><div class="sc">
+    <div style="display:flex;align-items:center;gap:9px;padding:13px 12px 6px"><i class="ph-bold ph-caret-left" style="font-size:16px"></i><img src="https://coin-images.coingecko.com/coins/images/9519/large/asset-paxg.png" style="width:40px;height:40px;border-radius:50%"><div><div class="nm" style="font-size:19px">PAXG</div><div class="m" style="font-size:9.5px">Dinner date · 2 days ago</div></div></div>
+    <div class="blk"><div class="q">Your position</div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:6px"><div><div style="font:800 24px 'Bricolage Grotesque'">$5.21</div><div class="m" style="font-size:9.5px">invested $5.00</div></div><div class="g" style="font-weight:700;font-size:13px;text-align:right">+$0.21<br><span style="font-size:10.5px">+4.2%</span></div></div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:10px"><span class="m">Holding</span><b>0.00121 PAXG</b></div>
+      <div style="display:flex;justify-content:space-between;margin-top:3px;font-size:10px"><span class="m">Entry</span><b>$4,132</b></div>
+    </div>
+    <div class="blk"><div class="q">Since you matched</div><div style="font:800 17px 'Bricolage Grotesque';margin-top:3px">Still dating</div></div>
+    <div style="flex:1"></div>
+    <div style="display:flex;gap:7px;padding:0 11px">
+      <div class="btn sec" style="flex:1;margin:0"><i class="ph-bold ph-plus"></i>Another date</div>
+      <div class="btn sec" style="flex:1;margin:0;color:var(--down)"><i class="ph-bold ph-heart-break"></i>Break up</div></div>
+    <div class="btn pri" style="margin:8px 11px 12px"><i class="ph-bold ph-chat-circle-dots"></i>Message PAXG</div>
+  </div></div><div class="cap"><b>7 · Your position on the profile</b>Value now, P&amp;L, holding, entry. "Another date" adds to it; "Break up" sells.</div></div>
+</div>
