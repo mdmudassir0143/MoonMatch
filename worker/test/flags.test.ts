@@ -85,7 +85,7 @@ describe('toFlagInput', () => {
 const card = (o: Partial<TokenCard> = {}): TokenCard => ({
   mint: 'm', poolAddress: 'p', deck: 'fresh', symbol: 'S', name: 'N', imageUrl: null, priceUsd: 1,
   change24hPct: 0, liquidityUsd: 50000, holders: 1, top10Pct: 20, poolCreatedAt: '2026-01-01T00:00:00Z',
-  gtScore: null, volume24hUsd: null, buys24h: null, sells24h: null, buyers24h: null, sellers24h: null, flags: [], rwa: null, ...o,
+  gtScore: null, mintAuthority: null, freezeAuthority: null, honeypot: null, volume24hUsd: null, buys24h: null, sells24h: null, buyers24h: null, sellers24h: null, flags: [], rwa: null, ...o,
 });
 const d0: Dealbreakers = {
   minLiquidityUsd: 0, maxTop10Pct: null, hideMintAuthority: false, hideFreezeAuthority: false,

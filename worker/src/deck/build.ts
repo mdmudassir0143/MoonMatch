@@ -68,6 +68,9 @@ export function marketFields(
   };
 }
 
+const authority = (t: FlagInput["mintAuthority"]): TokenCard["mintAuthority"] =>
+  t === "yes" ? "active" : t === "no" ? "revoked" : null;
+
 async function settle<T>(p: Promise<T>): Promise<T | null> {
   try {
     return await p;
@@ -117,6 +120,9 @@ export async function enrich(
     top10Pct: input.top10PctExLp,
     poolCreatedAt: p.pool.pool_created_at,
     gtScore: input.gtScore,
+    mintAuthority: authority(input.mintAuthority),
+    freezeAuthority: authority(input.freezeAuthority),
+    honeypot: input.isHoneypot,
     ...marketFields(p.pool),
     flags: computeFlags(input),
     rwa:

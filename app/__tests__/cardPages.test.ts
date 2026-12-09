@@ -17,6 +17,9 @@ const base: TokenCard = {
   top10Pct: null,
   poolCreatedAt: null,
   gtScore: null,
+  mintAuthority: null,
+  freezeAuthority: null,
+  honeypot: null,
   volume24hUsd: null,
   buys24h: null,
   sells24h: null,
@@ -44,10 +47,11 @@ describe('safetyTiles', () => {
     const t = byId({
       ...base,
       gtScore: 92,
-      holders: 41_203,
       top10Pct: 22.4,
       liquidityUsd: 2_400_000,
-      flags: [f('no_mint_authority', 'green'), f('healthy_spread', 'green'), f('gt_score_high', 'green')],
+      mintAuthority: 'revoked',
+      freezeAuthority: 'revoked',
+      honeypot: 'no',
     })
     expect(t.mint).toMatchObject({ value: 'Revoked', status: 'pass' })
     expect(t.freeze).toMatchObject({ value: 'Revoked', status: 'pass' })
@@ -57,19 +61,16 @@ describe('safetyTiles', () => {
     expect(t.gt).toMatchObject({ value: '92', suffix: ' / 100', status: 'pass' })
   })
 
-  it('red flags fail their tiles', () => {
+  it('active authorities, a possible honeypot and red flags fail their tiles', () => {
     const t = byId({
       ...base,
       gtScore: 12,
       top10Pct: 65,
       liquidityUsd: 9_000,
-      flags: [
-        f('mint_authority', 'red'),
-        f('freeze_authority', 'red'),
-        f('honeypot', 'red'),
-        f('top10_concentration', 'red'),
-        f('low_liquidity', 'red'),
-      ],
+      mintAuthority: 'active',
+      freezeAuthority: 'active',
+      honeypot: 'yes',
+      flags: [f('top10_concentration', 'red'), f('low_liquidity', 'red')],
     })
     expect(t.mint).toMatchObject({ value: 'Active', status: 'fail' })
     expect(t.freeze).toMatchObject({ value: 'Active', status: 'fail' })
@@ -77,6 +78,35 @@ describe('safetyTiles', () => {
     expect(t.top10).toMatchObject({ value: '65%', status: 'fail' })
     expect(t.liquidity).toMatchObject({ value: '$9K', status: 'fail' })
     expect(t.gt).toMatchObject({ value: '12', status: 'fail' })
+  })
+
+  it('honeypot unknown is Unknown, never Not detected', () => {
+    expect(byId({ ...base, honeypot: 'unknown' }).honeypot).toMatchObject({ value: 'Unknown', status: 'na' })
+  })
+
+  it('never infers a pass from missing values, even when other info and green flags are present', () => {
+    const t = byId({
+      ...base,
+      gtScore: 90,
+      holders: 5000,
+      flags: [f('no_mint_authority', 'green'), f('gt_score_high', 'green')],
+    })
+    expect(t.mint).toMatchObject({ value: 'Unknown', status: 'na' })
+    expect(t.freeze).toMatchObject({ value: 'Unknown', status: 'na' })
+    expect(t.honeypot).toMatchObject({ value: 'Unknown', status: 'na' })
+    // Older cached cards without the fields at all.
+    const old = { ...base } as Partial<TokenCard>
+    delete old.mintAuthority
+    delete old.freezeAuthority
+    delete old.honeypot
+    const o = byId(old as TokenCard)
+    expect([o.mint.status, o.freeze.status, o.honeypot.status]).toEqual(['na', 'na', 'na'])
+  })
+
+  it('mixed authorities are reported independently', () => {
+    const t = byId({ ...base, mintAuthority: 'revoked', freezeAuthority: 'active' })
+    expect(t.mint).toMatchObject({ value: 'Revoked', status: 'pass' })
+    expect(t.freeze).toMatchObject({ value: 'Active', status: 'fail' })
   })
 
   it('liquidity under the 10k dealbreaker default fails even without the flag', () => {
@@ -95,13 +125,17 @@ describe('safetyTiles', () => {
     expect(t.gt.suffix).toBeUndefined()
   })
 
-  it('RWA issuer controls are a warning, not a fail', () => {
-    const t = byId({ ...base, deck: 'rwa', gtScore: 50, flags: [f('issuer_controls', 'info')] })
+  it('RWA issuer-held authorities are a warning, not a fail', () => {
+    const t = byId({
+      ...base,
+      deck: 'rwa',
+      rwa: { issuer: 'Backed', referencePriceUsd: 100, premiumPct: 0 },
+      mintAuthority: 'active',
+      freezeAuthority: 'revoked',
+      flags: [f('issuer_controls', 'info')],
+    })
     expect(t.mint).toMatchObject({ value: 'Active', status: 'warn' })
-    expect(t.freeze).toMatchObject({ value: 'Unknown', status: 'na' })
-    const both = byId({ ...base, flags: [f('issuer_controls', 'info'), f('no_mint_authority', 'green')] })
-    expect(both.mint).toMatchObject({ value: 'Revoked', status: 'pass' })
-    expect(both.freeze).toMatchObject({ value: 'Active', status: 'warn' })
+    expect(t.freeze).toMatchObject({ value: 'Revoked', status: 'pass' })
   })
 })
 

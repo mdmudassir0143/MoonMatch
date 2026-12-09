@@ -136,6 +136,9 @@ describe("fresh deck", () => {
       holders: 1234,
       rwa: null,
       priceUsd: 1.5,
+      mintAuthority: "revoked",
+      freezeAuthority: "revoked",
+      honeypot: "no",
     });
     // <20 cards, so it keeps pulling up to 3 source pages; next cursor is page 4
     expect(page.nextCursor).toBe("4.0");
@@ -192,6 +195,53 @@ describe("fresh deck", () => {
     });
   });
 
+  it("maps active authorities, honeypot yes / unknown and missing values exactly", async () => {
+    const [a, b, c] = [mintOf("a"), mintOf("b"), mintOf("c")];
+    routes["/new_pools$"] = () => json(poolsRes([a, b, c]));
+    routes["/trending_pools$"] = () => json(poolsRes([]));
+    routes["/info$"] = (u) => {
+      const mint = u.pathname.replace("/api/v3", "").split("/")[5];
+      if (mint === a)
+        return json(
+          infoRes(a, {
+            mint_authority: "yes",
+            freeze_authority: "yes",
+            is_honeypot: "yes",
+          }),
+        );
+      if (mint === b) return json(infoRes(b, { is_honeypot: "unknown" }));
+      return json(
+        infoRes(c, {
+          mint_authority: null,
+          freeze_authority: undefined,
+          is_honeypot: null,
+        }),
+      );
+    };
+    const page = await buildDeck(e, "fresh", null, {
+      ...DEFAULT_DEALBREAKERS,
+      hideMintAuthority: false,
+      hideFreezeAuthority: false,
+      hideHoneypots: false,
+    });
+    const by = Object.fromEntries(page.cards.map((x) => [x.mint, x]));
+    expect(by[a]).toMatchObject({
+      mintAuthority: "active",
+      freezeAuthority: "active",
+      honeypot: "yes",
+    });
+    expect(by[b]).toMatchObject({
+      mintAuthority: "revoked",
+      freezeAuthority: "revoked",
+      honeypot: "unknown",
+    });
+    expect(by[c]).toMatchObject({
+      mintAuthority: null,
+      freezeAuthority: null,
+      honeypot: null,
+    });
+  });
+
   it("keeps the card with null fields when token info 500s", async () => {
     const a = mintOf("a");
     routes["/new_pools$"] = () => json(poolsRes([a]));
@@ -204,6 +254,9 @@ describe("fresh deck", () => {
       gtScore: null,
       holders: null,
       top10Pct: null,
+      mintAuthority: null,
+      freezeAuthority: null,
+      honeypot: null,
     });
   });
 

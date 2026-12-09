@@ -38,6 +38,10 @@ export interface TokenCard {
   top10Pct: number | null;
   poolCreatedAt: string | null;
   gtScore: number | null;
+  /** GeckoTerminal token info, null when not reported (or token info failed). */
+  mintAuthority: 'revoked' | 'active' | null;
+  freezeAuthority: 'revoked' | 'active' | null;
+  honeypot: 'no' | 'yes' | 'unknown' | null;
   /** Pool's 24h volume in USD. */
   volume24hUsd: number | null;
   /** Pool's 24h trade counts and distinct wallets (GeckoTerminal `transactions.h24`). */

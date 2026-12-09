@@ -32,40 +32,34 @@ export function gtStatus(score: number | null | undefined): TileStatus {
 }
 
 /**
- * The six tiles shown on every card, derived from the card's flags and fields. The Worker only emits a flag
- * when something is known, so "Revoked" / "Not detected" are inferred from token info having been read:
- * a mint authority flag (red or green) means the authorities were reported.
+ * The six tiles shown on every card. Authorities and honeypot use the raw GeckoTerminal values on the card,
+ * never an inference from a missing flag: anything not reported is "Unknown". RWA issuers hold authorities on
+ * purpose, so an active one on an RWA card is a warning rather than a fail.
  */
 export function safetyTiles(card: TokenCard): SafetyTile[] {
   const has = (id: FlagId) => card.flags.some((f) => f.id === id)
-  const mintActive = has('mint_authority')
-  const mintRevoked = has('no_mint_authority')
-  const issuer = has('issuer_controls')
-  const authoritiesKnown = mintActive || mintRevoked
-  const infoKnown = authoritiesKnown || issuer || finite(card.gtScore) || finite(card.holders) || has('dev_holding')
+  const rwa = card.rwa != null || has('issuer_controls')
+  const authorityTile = (
+    id: 'mint' | 'freeze',
+    label: string,
+    v: TokenCard['mintAuthority'] | undefined,
+  ): SafetyTile =>
+    v === 'revoked'
+      ? { id, label, value: 'Revoked', status: 'pass' }
+      : v === 'active'
+        ? { id, label, value: 'Active', status: rwa ? 'warn' : 'fail' }
+        : { id, label, value: 'Unknown', status: 'na' }
 
-  const mint: SafetyTile = mintActive
-    ? { id: 'mint', label: 'Mint authority', value: 'Active', status: 'fail' }
-    : mintRevoked
-      ? { id: 'mint', label: 'Mint authority', value: 'Revoked', status: 'pass' }
-      : issuer
-        ? { id: 'mint', label: 'Mint authority', value: 'Active', status: 'warn' }
-        : { id: 'mint', label: 'Mint authority', value: 'Unknown', status: 'na' }
+  const mint = authorityTile('mint', 'Mint authority', card.mintAuthority)
+  const freeze = authorityTile('freeze', 'Freeze authority', card.freezeAuthority)
 
-  // RWA issuers keep control on purpose: when the mint is revoked the issuer flag means freeze is held.
-  const freeze: SafetyTile = has('freeze_authority')
-    ? { id: 'freeze', label: 'Freeze authority', value: 'Active', status: 'fail' }
-    : issuer && mintRevoked
-      ? { id: 'freeze', label: 'Freeze authority', value: 'Active', status: 'warn' }
-      : authoritiesKnown && !issuer
-        ? { id: 'freeze', label: 'Freeze authority', value: 'Revoked', status: 'pass' }
-        : { id: 'freeze', label: 'Freeze authority', value: 'Unknown', status: 'na' }
-
-  const honeypot: SafetyTile = has('honeypot')
-    ? { id: 'honeypot', label: 'Honeypot', value: 'Possible', status: 'fail' }
-    : infoKnown
+  const hp = card.honeypot ?? null
+  const honeypot: SafetyTile =
+    hp === 'no'
       ? { id: 'honeypot', label: 'Honeypot', value: 'Not detected', status: 'pass' }
-      : { id: 'honeypot', label: 'Honeypot', value: 'Unknown', status: 'na' }
+      : hp === 'yes'
+        ? { id: 'honeypot', label: 'Honeypot', value: 'Possible', status: 'fail' }
+        : { id: 'honeypot', label: 'Honeypot', value: 'Unknown', status: 'na' }
 
   const top10: SafetyTile = finite(card.top10Pct)
     ? {

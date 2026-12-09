@@ -34,6 +34,9 @@ const base: TokenCardData = {
   top10Pct: null,
   poolCreatedAt: null,
   gtScore: null,
+  mintAuthority: null,
+  freezeAuthority: null,
+  honeypot: null,
   volume24hUsd: null,
   buys24h: null,
   sells24h: null,
@@ -176,6 +179,9 @@ describe('TokenCard', () => {
       top10Pct: 65,
       liquidityUsd: 2_400_000,
       holders: 10,
+      mintAuthority: 'revoked',
+      freezeAuthority: 'active',
+      honeypot: 'unknown',
       flags: [
         { id: 'top10_concentration', tone: 'red', label: 'Top 10 wallets hold 65%' },
         { id: 'no_mint_authority', tone: 'green', label: 'No mint authority' },
@@ -186,7 +192,9 @@ describe('TokenCard', () => {
     for (const label of ['Mint authority', 'Freeze authority', 'Honeypot', 'Top 10 own', 'Liquidity', 'GT score'])
       expect(screen.getByText(label)).toBeTruthy()
     expect(screen.getByTestId('tile-mint-pass')).toBeTruthy()
-    expect(screen.getByTestId('tile-honeypot-pass')).toBeTruthy()
+    expect(screen.getByTestId('tile-freeze-fail')).toBeTruthy()
+    expect(screen.getByTestId('tile-honeypot-na')).toBeTruthy()
+    expect(screen.getByText('Unknown')).toBeTruthy()
     expect(screen.getByTestId('tile-top10-fail')).toBeTruthy()
     expect(colorOf(screen.getByText('65%'))).toBe(colors.down)
     expect(screen.getByText('$2.4M')).toBeTruthy()

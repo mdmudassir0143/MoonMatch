@@ -15,7 +15,7 @@ const red: Flag = { id: 'low_liquidity', tone: 'red', label: 'Low liq' };
 const green: Flag = { id: 'no_mint_authority', tone: 'green', label: 'ok' };
 const card = (mint: string, deck: TokenCard['deck'], gt: number | null, liq: number | null, flags: Flag[] = []): TokenCard => ({
   mint, poolAddress: `p${mint}`, deck, symbol: mint, name: mint, imageUrl: null, priceUsd: 1, change24hPct: 0,
-  liquidityUsd: liq, holders: 1, top10Pct: null, poolCreatedAt: null, gtScore: gt, volume24hUsd: null, buys24h: null, sells24h: null, buyers24h: null, sellers24h: null, flags, rwa: null,
+  liquidityUsd: liq, holders: 1, top10Pct: null, poolCreatedAt: null, gtScore: gt, mintAuthority: null, freezeAuthority: null, honeypot: null, volume24hUsd: null, buys24h: null, sells24h: null, buyers24h: null, sellers24h: null, flags, rwa: null,
 });
 
 describe('selectTopPicks', () => {
