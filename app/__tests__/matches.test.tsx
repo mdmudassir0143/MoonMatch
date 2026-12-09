@@ -306,8 +306,20 @@ describe('Hall of Flames', () => {
     expect(m.api.leaderboard).toHaveBeenCalledWith('devnet', undefined)
     await fireEvent.press(screen.getByLabelText('AI'))
     await waitFor(() => expect(m.api.leaderboard).toHaveBeenCalledWith('devnet', 'ai'))
-    await fireEvent.press(screen.getByLabelText('Real'))
+    // No separate Practice / Real selector: the board follows the app's mode, live.
+    expect(screen.queryByLabelText('Real')).toBeNull()
+    await act(async () => useStore.getState().setNetwork('mainnet'))
     await waitFor(() => expect(m.api.leaderboard).toHaveBeenCalledWith('mainnet', 'ai'))
+    await act(async () => useStore.getState().setNetwork('devnet'))
+    await waitFor(() => expect(m.api.leaderboard).toHaveBeenLastCalledWith('devnet', 'ai'))
+  })
+
+  it('shows the Real board when the app starts in Real', async () => {
+    signedIn({ network: 'mainnet' })
+    m.api.leaderboard.mockResolvedValue({ rows: [leader({})] })
+    await renderWithProviders(<Leaderboard />)
+    await waitFor(() => expect(m.api.leaderboard).toHaveBeenCalledWith('mainnet', undefined))
+    expect(m.api.leaderboard).not.toHaveBeenCalledWith('devnet', undefined)
   })
 
   it('labels the Practice score Bankroll % for all decks, Return for one deck; Real has no label', async () => {
@@ -317,7 +329,7 @@ describe('Hall of Flames', () => {
     expect(screen.getByText('Bankroll %')).toBeTruthy()
     await fireEvent.press(screen.getByLabelText('AI'))
     await waitFor(() => expect(screen.getByText('Return')).toBeTruthy())
-    await fireEvent.press(screen.getByLabelText('Real'))
+    await act(async () => useStore.getState().setNetwork('mainnet'))
     await waitFor(() => expect(screen.queryByTestId('score-label')).toBeNull())
   })
 
@@ -414,7 +426,7 @@ describe('Hall of Flames dates sheet', () => {
     m.api.walletDates.mockResolvedValue({ wallet: 'A1b2c3d4e5f6g7h8', dates: [] })
     await renderWithProviders(<Leaderboard />)
     await waitFor(() => expect(screen.getByTestId('flames-row-A1b2c3d4e5f6g7h8')).toBeTruthy())
-    await fireEvent.press(screen.getByLabelText('Real'))
+    await act(async () => useStore.getState().setNetwork('mainnet'))
     await waitFor(() => expect(m.api.leaderboard).toHaveBeenCalledWith('mainnet', undefined))
     await fireEvent.press(await waitFor(() => screen.getByTestId('flames-row-A1b2c3d4e5f6g7h8')))
     await waitFor(() => expect(m.api.walletDates).toHaveBeenCalledWith('A1b2c3d4e5f6g7h8', 'mainnet'))

@@ -19,10 +19,6 @@ import { colors, fonts, radii, spacing, typography } from '../../src/theme'
 
 const EMPTY = `No Tastemakers yet. Make ${TASTE.minPicks} picks to get on the board`
 
-const NETWORKS: SegmentOption<Network>[] = [
-  { id: 'devnet', label: copy.practice },
-  { id: 'mainnet', label: copy.real },
-]
 const DECKS: SegmentOption<DeckId | undefined>[] = [
   { id: undefined, label: copy.flames.allDecks },
   { id: 'fresh', label: 'Fresh' },
@@ -122,11 +118,12 @@ const toView = (r: LeaderRow, index: number): RowView => ({
   score: r.score,
 })
 
-/** Hall of Flames: the best taste on Moonmatch, by mode and deck; the user's own row is highlighted or pinned. */
+/** Hall of Flames: the best taste on Moonmatch, for the app's current mode, by deck; the user's own row is highlighted or pinned. */
 export default function LeaderboardScreen() {
   const wallet = useStore((s) => s.wallet)
   const me = useStore((s) => s.me)
-  const [network, setNetwork] = useState<Network>(() => useStore.getState().network)
+  // The board follows the app's mode (Practice / Real), live.
+  const network = useStore((s) => s.network)
   const [deck, setDeck] = useState<DeckId | undefined>(undefined)
   const [dates, setDates] = useState<DatesSheetTarget | null>(null)
   const openDates = useCallback(
@@ -188,7 +185,6 @@ export default function LeaderboardScreen() {
     <SafeAreaView style={styles.root} edges={['top']}>
       <Text style={styles.title}>{copy.hallOfFlames}</Text>
       <View style={styles.filters}>
-        <Segmented options={NETWORKS} value={network} onChange={setNetwork} style={styles.segment} />
         <Segmented options={DECKS} value={deck} onChange={setDeck} style={styles.segment} />
       </View>
       {scoreLabel(network, deck) ? (
