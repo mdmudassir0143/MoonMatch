@@ -8,6 +8,7 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
+  useReducedMotion,
   type SharedValue,
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -51,6 +52,8 @@ export function PracticeCard({ target, name, meta, image, onResult }: Props) {
   const tx = useSharedValue(0)
   const ty = useSharedValue(0)
   const done = useSharedValue(false)
+  // Reduced motion: the card jumps off instead of flying.
+  const fling = { duration: useReducedMotion() ? 0 : 260 }
 
   /** Animates the release; runs on the UI thread (gesture) or the JS thread (accessibility action). */
   const settle = (outcome: SwipeOutcome, dx: number, dy: number) => {
@@ -59,8 +62,8 @@ export function PracticeCard({ target, name, meta, image, onResult }: Props) {
       done.value = true
       const dist = Math.max(Math.hypot(dx, dy), 1)
       const k = (screen * 1.4) / dist
-      tx.value = withTiming(dx * k, { duration: 260 })
-      ty.value = withTiming(dy * k, { duration: 260 })
+      tx.value = withTiming(dx * k, fling)
+      ty.value = withTiming(dy * k, fling)
     } else {
       tx.value = withSpring(0, { damping: 14, stiffness: 160 })
       ty.value = withSpring(0, { damping: 14, stiffness: 160 })

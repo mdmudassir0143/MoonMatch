@@ -50,18 +50,19 @@ export function toggleDeck(selected: DeckId[], deck: DeckId): DeckId[] {
 export const firstDeck = (selected: DeckId[]): DeckId => DECK_ORDER.find((d) => selected.includes(d)) ?? DECK_ORDER[0]
 
 /**
- * "Start swiping": Commit goes through the usual Commit warning (Cancel keeps Flirt), then the deck is set and
- * onboarding is marked shown, which lets the root navigator open the app. Resolves with the mode in use.
+ * "Start swiping": Commit goes through the usual Commit warning. Cancel (button, scrim or back) changes nothing and
+ * resolves false, so the setup step stays open with Flirt re-selected. Otherwise the deck is set and onboarding
+ * is marked shown, which lets the root navigator open the app, and it resolves true.
  */
-export async function finishOnboarding({ network, decks }: { network: Network; decks: DeckId[] }): Promise<Network> {
+export async function finishOnboarding({ network, decks }: { network: Network; decks: DeckId[] }): Promise<boolean> {
   const store = useStore.getState()
   if (network === 'mainnet') {
-    if (store.network !== 'mainnet' && !(await requestNetwork('mainnet'))) store.setNetwork('devnet')
+    if (store.network !== 'mainnet' && !(await requestNetwork('mainnet'))) return false
   } else {
     store.setNetwork('devnet')
   }
   const s = useStore.getState()
   s.setDeck(firstDeck(decks))
   s.markTutorialSeen()
-  return s.network
+  return true
 }

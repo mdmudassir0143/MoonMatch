@@ -1,6 +1,12 @@
 import { useEffect } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated'
 import { Icon } from '../components/Icon'
 import { fonts, radii, type Theme } from '../theme'
 import { useTheme, useThemedStyles } from '../useTheme'
@@ -16,8 +22,11 @@ export function HintPill({ kind, text, pulse }: { kind: HintKind; text: string; 
   const styles = useThemedStyles(makeStyles)
   const scale = useSharedValue(1)
   const shift = useSharedValue(0)
+  const reduced = useReducedMotion()
 
   useEffect(() => {
+    // Reduced motion: the colour and icon change alone carry the result.
+    if (reduced) return
     if (kind === 'ok') {
       scale.value = withSequence(
         withTiming(0.85, { duration: 0 }),
@@ -32,7 +41,7 @@ export function HintPill({ kind, text, pulse }: { kind: HintKind; text: string; 
         withTiming(0, { duration: 60 }),
       )
     }
-  }, [kind, pulse, scale, shift])
+  }, [kind, pulse, reduced, scale, shift])
 
   const motion = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }, { scale: scale.value }] }))
   const fg = kind === 'ok' ? colors.onBrand : kind === 'wrong' ? colors.warn : colors.text

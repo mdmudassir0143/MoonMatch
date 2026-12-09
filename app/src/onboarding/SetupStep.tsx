@@ -35,7 +35,8 @@ export function SetupStep() {
   const start = async () => {
     setBusy(true)
     try {
-      await finishOnboarding({ network, decks })
+      // Cancelled the Commit warning: stay here, back on Flirt.
+      if (!(await finishOnboarding({ network, decks }))) setNetwork('devnet')
     } finally {
       setBusy(false)
     }

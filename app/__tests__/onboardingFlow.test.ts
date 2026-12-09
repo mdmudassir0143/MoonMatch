@@ -97,8 +97,7 @@ describe('finishOnboarding', () => {
 
   it('Flirt: sets devnet, opens the first chosen deck and marks onboarding shown', async () => {
     useStore.setState({ network: 'mainnet' })
-    const mode = await finishOnboarding({ network: 'devnet', decks: ['rwa', 'ai'] })
-    expect(mode).toBe('devnet')
+    expect(await finishOnboarding({ network: 'devnet', decks: ['rwa', 'ai'] })).toBe(true)
     expect(useDialog.getState().current).toBeNull()
     const s = useStore.getState()
     expect(s.network).toBe('devnet')
@@ -112,20 +111,20 @@ describe('finishOnboarding', () => {
     expect(useDialog.getState().current).toEqual(REAL_MODE_DIALOG)
     expect(useStore.getState().tutorialSeen).toBe(false)
     useDialog.getState().settle(true)
-    expect(await done).toBe('mainnet')
+    expect(await done).toBe(true)
     expect(useStore.getState().network).toBe('mainnet')
     expect(useStore.getState().activeDeck).toBe('fresh')
     expect(useStore.getState().tutorialSeen).toBe(true)
   })
 
-  it('Commit, Cancel: keeps Flirt and still finishes', async () => {
+  it('Commit, Cancel: changes nothing and does not finish', async () => {
     const done = finishOnboarding({ network: 'mainnet', decks: ['pq'] })
     await Promise.resolve()
     useDialog.getState().settle(false)
-    expect(await done).toBe('devnet')
+    expect(await done).toBe(false)
     const s = useStore.getState()
     expect(s.network).toBe('devnet')
-    expect(s.activeDeck).toBe('pq')
-    expect(s.tutorialSeen).toBe(true)
+    expect(s.activeDeck).toBe('fresh')
+    expect(s.tutorialSeen).toBe(false)
   })
 })

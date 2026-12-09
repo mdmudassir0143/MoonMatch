@@ -32,7 +32,6 @@ vi.mock('react-native-reanimated', async (importOriginal) => ({
   useReducedMotion: () => m.reduced,
 }))
 
-import { useDialog } from '../src/components/Dialog'
 import Tutorial from '../app/tutorial'
 import { routeGuards } from '../src/state/routeGuards'
 import { useStore } from '../src/state/store'
@@ -174,16 +173,38 @@ describe('interactive onboarding', () => {
     expect(useStore.getState().network).toBe('mainnet')
   })
 
-  it('Commit, Cancel keeps Flirt', async () => {
-    await renderWithProviders(<Tutorial />)
-    await fireEvent.press(screen.getByText('I know Tinder, skip'))
-    await fireEvent.press(screen.getByLabelText('Commit'))
-    await fireEvent.press(screen.getByText('Start swiping'))
-    await screen.findByText('Switch to Commit?')
-    await act(async () => useDialog.getState().settle(false))
-    await waitFor(() => expect(useStore.getState().tutorialSeen).toBe(true))
-    expect(useStore.getState().network).toBe('devnet')
-  })
+  for (const [how, dismiss] of [
+    ['Cancel', () => fireEvent.press(screen.getByTestId('dialog-cancel'))],
+    ['a scrim tap', () => fireEvent.press(screen.getByTestId('dialog-scrim', { includeHiddenElements: true }))],
+    ['back', () => fireEvent(screen.getByTestId('dialog'), 'requestClose')],
+  ] as const) {
+    it(`Commit, then ${how} on the warning: stays on setup with Flirt re-selected`, async () => {
+      await renderWithProviders(<Tutorial />)
+      await fireEvent.press(screen.getByText('I know Tinder, skip'))
+      await fireEvent.press(screen.getByLabelText('AI'))
+      await fireEvent.press(screen.getByLabelText('Fresh'))
+      await fireEvent.press(screen.getByLabelText('Commit'))
+      await fireEvent.press(screen.getByText('Start swiping'))
+      await screen.findByText('Switch to Commit?')
+      await act(async () => {
+        await dismiss()
+      })
+      await waitFor(() => expect(screen.getByLabelText('Flirt').props.accessibilityState.checked).toBe(true))
+      expect(screen.queryByText('Switch to Commit?')).toBeNull()
+      expect(screen.getByText('How do you want to play?')).toBeTruthy()
+      expect(screen.getByLabelText('Commit').props.accessibilityState.checked).toBe(false)
+      expect(screen.getByLabelText('AI').props.accessibilityState.checked).toBe(true)
+      expect(screen.getByLabelText('Fresh').props.accessibilityState.checked).toBe(false)
+      const st = useStore.getState()
+      expect(st.tutorialSeen).toBe(false)
+      expect(st.network).toBe('devnet')
+      expect(st.activeDeck).toBe('fresh')
+      // Starting again in Flirt finishes without the warning.
+      await fireEvent.press(screen.getByText('Start swiping'))
+      await waitFor(() => expect(useStore.getState().tutorialSeen).toBe(true))
+      expect(useStore.getState().activeDeck).toBe('ai')
+    })
+  }
 
   it('renders with reduced motion on', async () => {
     m.reduced = true
