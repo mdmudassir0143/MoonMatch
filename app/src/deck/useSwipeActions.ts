@@ -19,7 +19,7 @@ import { sendOnNetwork } from '../solana/sendTx'
 import { sleep } from '../solana/sleep'
 import { useStore } from '../state/store'
 import { useSwap } from '../swap/useSwap'
-import { celebrateMatch, type DatePosition } from './matchOverlayStore'
+import { celebrateMatch, useMatchOverlay, type DatePosition } from './matchOverlayStore'
 import { checkAllowance } from './allowance'
 import { refreshMe } from './pendingSwipes'
 import { recordSwipeDetailed } from './recordSwipe'
@@ -271,7 +271,27 @@ async function like(
       },
     })
     if (result?.bankrollShort) toast(copy.dating.bankrollShort, 'info')
-    if (outcome === 'recorded') void useMatches.getState().load('devnet')
+    if (outcome === 'recorded') {
+      const reload = useMatches.getState().load('devnet')
+      if (!result) {
+        // A retry answered already_recorded (no position in the answer): show the recorded position once loaded.
+        void reload.then(() => {
+          const e = useMatches.getState().byMint[card.mint]
+          const shown = useMatchOverlay.getState().match
+          if (!e || shown?.mint !== card.mint || !e.qty || !e.investedUsd) return
+          useMatchOverlay.setState({
+            match: {
+              ...shown,
+              position: {
+                investedUsd: e.investedUsd,
+                holding: formatQty(e.qty),
+                entryPriceUsd: e.entryPriceUsd,
+              },
+            },
+          })
+        })
+      }
+    }
     refreshBankroll()
     return 'advance'
   } catch (e) {

@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import type { DeckId, Network, SwipeKind, Tier } from '@moonmatch/shared'
+import { PRACTICE, type DeckId, type Network, type SwipeKind, type Tier } from '@moonmatch/shared'
 import { api, ApiError } from '../api'
+import { refreshBankroll } from '../dates/bankrollStore'
+import { useMatches } from '../matches/matchesStore'
 import { useStore } from '../state/store'
 
 const KEY = 'moonmatch.pendingSwipes'
@@ -53,6 +55,8 @@ const RETRYABLE_400 = new Set(['tx_not_found', 'like_account_not_found'])
 export const isTransient = (e: unknown) =>
   !(e instanceof ApiError) ||
   e.status === 401 ||
+  // 409 conflict: a concurrent bankroll change; the Worker asks for a retry.
+  e.status === 409 ||
   e.status >= 500 ||
   (e.status === 400 && e.detail !== undefined && RETRYABLE_400.has(e.detail))
 
@@ -91,7 +95,13 @@ async function doFlush(now: () => number) {
       continue
     }
     try {
-      const { createdAt: _c, wallet: _w, ...body } = e
+      const { createdAt: _c, wallet: _w, ...rest } = e
+      // Entries queued before dates had amounts: a devnet record needs one, so the like is saved as a Dinner date
+      // (the Worker records it as a like only when the bankroll cannot pay).
+      const body =
+        rest.network === 'devnet' && rest.usdAmount === undefined
+          ? { ...rest, usdAmount: PRACTICE.tiersUsd[1], tier: 'dinner' as const }
+          : rest
       await api.recordSwipe(body)
       recorded = true
     } catch (err) {
@@ -100,5 +110,11 @@ async function doFlush(now: () => number) {
     }
   }
   await save(keep)
-  if (recorded) await refreshMe()
+  if (recorded) {
+    await refreshMe()
+    // A queued date just landed: no stale cash or position.
+    refreshBankroll()
+    const network = useStore.getState().network
+    void useMatches.getState().load(network)
+  }
 }

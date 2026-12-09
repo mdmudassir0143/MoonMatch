@@ -1,4 +1,6 @@
 import { resetBankroll } from '../dates/bankrollStore'
+import { useDateSheet } from '../dates/dateSheetStore'
+import { useConfirm } from '../swap/confirmStore'
 import { chattedStore, resetChatted, useChatted } from '../matches/chattedStore'
 import { resetMatches } from '../matches/matchesStore'
 import { useStore } from './store'
@@ -18,6 +20,8 @@ export function installSessionReset(queryClient?: { clear: () => void }): () => 
     if (s.wallet !== prev.wallet || (prev.jwt !== null && s.jwt === null)) {
       resetMatches()
       resetBankroll()
+      useDateSheet.getState().request?.resolve(null)
+      useConfirm.getState().request?.resolve(false)
       resetChatted()
       queryClient?.clear()
       if (s.wallet && s.wallet !== prev.wallet) void chattedStore.load(s.wallet)

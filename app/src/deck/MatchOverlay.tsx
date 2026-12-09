@@ -103,7 +103,9 @@ export function MatchScreen({ match, onClose }: { match: MatchInfo; onClose: () 
             onPress={message}
             disabled={!!match.syncing}
           />
-          {match.syncing ? <Text style={styles.syncing}>{copy.syncingMatch}</Text> : null}
+          {match.syncing ? (
+            <Text style={styles.syncing}>{dated ? copy.dating.savingDate : copy.syncingMatch}</Text>
+          ) : null}
           <Button label={copy.keepSwiping} variant="secondary" onPress={onClose} />
         </View>
         <View style={styles.links}>

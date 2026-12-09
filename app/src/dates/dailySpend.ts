@@ -26,11 +26,13 @@ export function addSpent(spent: SpentToday | null, wallet: string, usd: number, 
 
 /** What is left of today's cap; null until `me` (the cap) is known. */
 export function dailyRemainingUsd(
-  me: Pick<Me, 'spend'> | null,
+  me: Pick<Me, 'spend' | 'spentTodayUsd'> | null,
   spent: SpentToday | null,
   wallet: string | null,
   now = Date.now(),
 ): number | null {
   if (!me) return null
-  return Math.round((me.spend.dailyCapUsd - spentTodayUsd(spent, wallet, now)) * 100) / 100
+  // The Worker's count (rent and fees included, all devices) wins over this install's when it is higher.
+  const used = Math.max(me.spentTodayUsd ?? 0, spentTodayUsd(spent, wallet, now))
+  return Math.round((me.spend.dailyCapUsd - used) * 100) / 100
 }

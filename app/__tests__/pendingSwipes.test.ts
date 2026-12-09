@@ -11,7 +11,7 @@ const m = vi.hoisted(() => {
       super(`${status} ${code}`)
     }
   }
-  return { ApiError, api: { recordSwipe: vi.fn(), me: vi.fn() } }
+  return { ApiError, api: { recordSwipe: vi.fn(), me: vi.fn(), bankroll: vi.fn(), matches: vi.fn() } }
 })
 vi.mock('expo-secure-store', () => ({
   getItemAsync: async () => null,
@@ -38,13 +38,44 @@ describe('pending swipe queue', () => {
     vi.clearAllMocks()
     await AsyncStorage.clear()
     m.api.me.mockResolvedValue({})
-    useStore.setState({ wallet: 'W1' })
+    m.api.bankroll.mockResolvedValue({ cashUsd: 950 })
+    m.api.matches.mockResolvedValue({ matches: [] })
+    useStore.setState({ wallet: 'W1', network: 'devnet' })
   })
 
   it('dedupes by signature', async () => {
     await enqueuePendingSwipe(entry('a'))
     await enqueuePendingSwipe(entry('a'))
     expect(await loadPendingSwipes()).toHaveLength(1)
+  })
+
+  it('a queued date keeps its amount; an old devnet entry without one is sent as a Dinner date', async () => {
+    await enqueuePendingSwipe({ ...entry('dated'), usdAmount: 10, tier: 'coffee', wallet: 'W1' })
+    await enqueuePendingSwipe({ ...entry('old'), wallet: 'W1' })
+    m.api.recordSwipe.mockResolvedValue({ recorded: true })
+    await flushPendingSwipes(() => NOW)
+    expect(m.api.recordSwipe).toHaveBeenCalledWith(
+      expect.objectContaining({ signature: 'dated', usdAmount: 10, tier: 'coffee' }),
+    )
+    expect(m.api.recordSwipe).toHaveBeenCalledWith(
+      expect.objectContaining({ signature: 'old', usdAmount: 50, tier: 'dinner' }),
+    )
+  })
+
+  it('a flushed date refreshes the bankroll and the matches', async () => {
+    await enqueuePendingSwipe({ ...entry('d'), usdAmount: 10, tier: 'coffee', wallet: 'W1' })
+    m.api.recordSwipe.mockResolvedValue({ recorded: true })
+    await flushPendingSwipes(() => NOW)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(m.api.bankroll).toHaveBeenCalled()
+    expect(m.api.matches).toHaveBeenCalledWith('devnet')
+  })
+
+  it('a 409 conflict is transient: the entry stays queued', async () => {
+    await enqueuePendingSwipe({ ...entry('c'), usdAmount: 10, wallet: 'W1' })
+    m.api.recordSwipe.mockRejectedValue(new m.ApiError(409, 'conflict'))
+    await flushPendingSwipes(() => NOW)
+    expect((await loadPendingSwipes()).map((e) => e.signature)).toEqual(['c'])
   })
 
   it('a queued Real sell keeps its percent when flushed', async () => {

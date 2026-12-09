@@ -8,7 +8,7 @@ interface BankrollState {
   bankroll: Bankroll | null
   status: BankrollStatus
   /** Fetches GET /me/bankroll (a load already in flight is reused); resolves null on failure. */
-  load: () => Promise<Bankroll | null>
+  load: (opts?: { force?: boolean }) => Promise<Bankroll | null>
   set: (b: Bankroll) => void
 }
 
@@ -22,8 +22,8 @@ let inFlight: Promise<Bankroll | null> | null = null
 export const useBankroll = create<BankrollState>((set) => ({
   bankroll: null,
   status: 'idle',
-  load: () => {
-    if (inFlight) return inFlight
+  load: (opts) => {
+    if (inFlight && !opts?.force) return inFlight
     const id = ++seq
     set((s) => ({ status: s.bankroll ? s.status : 'loading' }))
     const p = (async () => {
@@ -55,7 +55,7 @@ export function resetBankroll() {
   useBankroll.setState({ bankroll: null, status: 'idle' })
 }
 
-/** Reload the bankroll without waiting or failing (after a mutation). */
+/** Reload the bankroll after a mutation, never reusing a request sent before it; does not wait or fail. */
 export function refreshBankroll() {
-  void useBankroll.getState().load()
+  void useBankroll.getState().load({ force: true })
 }

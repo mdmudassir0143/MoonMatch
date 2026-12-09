@@ -131,4 +131,10 @@ describe('daily spend', () => {
     expect(dailyRemainingUsd({ spend: { dailyCapUsd: 100 } } as never, s, 'W', now)).toBe(70)
     expect(dailyRemainingUsd(null, s, 'W', now)).toBeNull()
   })
+  it("the Worker's spentTodayUsd wins when it is higher (rent, other devices)", () => {
+    const s = addSpent(null, 'W', 30, now)
+    const me = (spent: number) => ({ spend: { dailyCapUsd: 100 }, spentTodayUsd: spent }) as never
+    expect(dailyRemainingUsd(me(42.5), s, 'W', now)).toBe(57.5)
+    expect(dailyRemainingUsd(me(10), s, 'W', now)).toBe(70)
+  })
 })

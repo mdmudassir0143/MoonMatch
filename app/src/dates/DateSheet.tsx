@@ -1,6 +1,7 @@
 import type { Tier } from '@moonmatch/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { api } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { Icon, type IconName } from '../components/Icon'
@@ -73,7 +74,8 @@ export function DateSheet({ request, amounts, limits, last, cashLoading, onChoos
 
   const selected = sel.tier === 'custom' ? null : options.find((o) => o.tier === sel.tier)
   const usd = sel.tier === 'custom' ? sel.customUsd : (selected?.usd ?? null)
-  const canGo = usd !== null && (sel.tier === 'custom' || !selected?.disabled)
+  const canGo =
+    usd !== null && (sel.tier === 'custom' ? validateCustom(network, usd, limits) === null : !selected?.disabled)
 
   const cap = customCap(network, limits)
   const typed = parseAmount(text)
@@ -276,6 +278,13 @@ export function DateSheetHost() {
 
   useEffect(() => {
     if (network === 'devnet') void useBankroll.getState().load()
+    // Real tiers are the saved presets: load them if the profile is not in yet.
+    if (network === 'mainnet' && !useStore.getState().me) {
+      api.me().then(
+        (m) => useStore.getState().setMe(m),
+        () => {},
+      )
+    }
   }, [network, request])
 
   const amounts = useMemo(() => (network ? tierAmounts(network, me?.spend.presetsUsd) : []), [network, me])
