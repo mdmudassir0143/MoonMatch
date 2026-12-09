@@ -432,6 +432,33 @@ export const copy = {
     alertsFailed: "Couldn't update Ghosted alerts, try again",
   },
 
+  // Settings screen (gear on the Me tab)
+  settings: {
+    title: 'Settings',
+    back: 'Back',
+    appearance: 'Appearance',
+    theme: 'Theme',
+    themes: { system: 'System', dark: 'Dark', light: 'Light' },
+    notifications: 'Notifications',
+    ghostedAlerts: 'Ghosted alerts',
+    ghostedHint: 'When a date drops 30%',
+    alertsFailed: "Couldn't update Ghosted alerts, try again",
+    commit: 'Commit (real money)',
+    dateSizes: 'Date sizes',
+    dailyLimit: 'Daily limit',
+    maxSlippage: 'Max slippage',
+    swiping: 'Swiping',
+    dealbreakers: 'Dealbreakers',
+    account: 'Account',
+    copyWallet: 'Copy wallet address',
+    disconnect: 'Disconnect',
+    version: (version: string) => `· v${version}`,
+    // Spending limits screen (Date sizes, Daily limit, Max slippage)
+    spendTitle: 'Spending limits',
+    spendIntro: 'Commit mode only. Every buy still shows a confirm sheet first.',
+    spendSaved: 'Spending limits saved',
+  },
+
   // Tutorial
   tutorial: {
     next: 'Next',

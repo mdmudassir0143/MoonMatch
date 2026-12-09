@@ -53,6 +53,13 @@ import { WarningIcon } from 'phosphor-react-native/src/icons/Warning'
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle'
 import { XIcon } from 'phosphor-react-native/src/icons/X'
 import { XCircleIcon } from 'phosphor-react-native/src/icons/XCircle'
+import { GearSixIcon } from 'phosphor-react-native/src/icons/GearSix'
+import { MoonIcon } from 'phosphor-react-native/src/icons/Moon'
+import { CoinsIcon } from 'phosphor-react-native/src/icons/Coins'
+import { GaugeIcon } from 'phosphor-react-native/src/icons/Gauge'
+import { FunnelIcon } from 'phosphor-react-native/src/icons/Funnel'
+import { DiamondIcon } from 'phosphor-react-native/src/icons/Diamond'
+import { UserIcon } from 'phosphor-react-native/src/icons/User'
 import type { FC } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { colors } from '../theme'
@@ -62,6 +69,13 @@ import { colors } from '../theme'
  * Imported per file so the bundle only carries the icons the app uses; add new ones here.
  */
 const ICONS = {
+  user: UserIcon,
+  diamond: DiamondIcon,
+  funnel: FunnelIcon,
+  gauge: GaugeIcon,
+  coins: CoinsIcon,
+  moon: MoonIcon,
+  'gear-six': GearSixIcon,
   'airplane-tilt': AirplaneTiltIcon,
   'arrow-clockwise': ArrowClockwiseIcon,
   'arrow-counter-clockwise': ArrowCounterClockwiseIcon,

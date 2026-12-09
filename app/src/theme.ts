@@ -17,6 +17,9 @@ const cherry = {
   warn: '#FFC145',
   /** Text on a brand fill. */
   onBrand: '#FFFFFF',
+  /** Selected segment of a toggle (Flirt | Commit, Theme) and the text on it. */
+  knob: '#3A3A44',
+  onKnob: '#F5F5F7',
 } as const
 
 export const colors = {

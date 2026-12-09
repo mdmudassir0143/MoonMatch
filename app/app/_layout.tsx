@@ -51,6 +51,7 @@ function RootNavigator() {
       <Stack.Protected guard={guards.app}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="spend" />
         <Stack.Screen name="token/[mint]" />
         <Stack.Screen name="chat/[mint]" />
       </Stack.Protected>

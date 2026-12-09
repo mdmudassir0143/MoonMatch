@@ -1,15 +1,16 @@
 import type { Me } from '@moonmatch/shared'
-import { DEFAULT_DEALBREAKERS } from '@moonmatch/shared'
-import { fireEvent, screen } from '@testing-library/react-native'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
 const m = vi.hoisted(() => ({
-  api: { putSettings: vi.fn() },
+  api: { putSettings: vi.fn(), me: vi.fn(), resetBankroll: vi.fn(), matches: vi.fn() },
   toast: vi.fn(),
   disconnect: vi.fn(),
   back: vi.fn(),
-  confirmReal: vi.fn(),
+  push: vi.fn(),
+  register: vi.fn(async () => null),
+  copyAddress: vi.fn(),
 }))
 
 vi.mock('expo-secure-store', () => ({
@@ -17,94 +18,147 @@ vi.mock('expo-secure-store', () => ({
   setItemAsync: async () => {},
   deleteItemAsync: async () => {},
 }))
+vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.2.3' } } }))
 vi.mock('../src/api', () => ({ api: m.api, ApiError: class extends Error {} }))
-vi.mock('../src/push/register', () => ({ registerForPush: vi.fn(async () => null) }))
+vi.mock('../src/push/register', () => ({ registerForPush: m.register }))
 vi.mock('../src/components/Toast', () => ({ toast: m.toast }))
-vi.mock('expo-router', () => ({ router: { back: m.back, canGoBack: () => true } }))
+vi.mock('../src/components/clipboard', () => ({ copyAddress: m.copyAddress }))
+vi.mock('expo-router', () => ({ router: { back: m.back, push: m.push, canGoBack: () => true } }))
 vi.mock('../components/seeker-wallet-provider', () => ({
   useSeekerWallet: () => ({ account: null, disconnect: m.disconnect }),
 }))
 
 import Settings from '../app/settings'
+import { resetBankroll, useBankroll } from '../src/dates/bankrollStore'
 import { useStore } from '../src/state/store'
+import { useThemePref } from '../src/state/themePref'
 
-const me = {
-  wallet: 'W',
-  spend: { presetsUsd: [1, 5, 10], superMultiplier: 3, dailyCapUsd: 100, slippageBps: 500 },
-  alertsEnabled: true,
+const ME = {
+  wallet: 'Ab12cdefghijklmnopqrstuvwxyz9xYz',
+  spend: { presetsUsd: [1, 5, 25], superMultiplier: 3, dailyCapUsd: 100, slippageBps: 500 },
+  alertsEnabled: false,
 } as Me
 
-describe('settings', () => {
+describe('Settings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useStore.setState({ ...useStore.getInitialState(), me, network: 'mainnet', jwt: 'j', wallet: 'W' }, true)
+    resetBankroll()
+    useThemePref.setState({ pref: 'system' })
+    useStore.setState({ ...useStore.getInitialState(), me: ME, network: 'devnet', jwt: 'j', wallet: ME.wallet }, true)
     m.api.putSettings.mockResolvedValue({ ok: true })
+    m.api.matches.mockResolvedValue({ matches: [] })
+    m.api.me.mockReturnValue(new Promise(() => {}))
     m.disconnect.mockResolvedValue(undefined)
   })
 
-  it('a preset of 60 shows the validation error and does not call the API', async () => {
+  it('lists the sections in order, with no Daily Top Picks toggle', async () => {
     await renderWithProviders(<Settings />)
-    await fireEvent.changeText(screen.getByTestId('preset-0'), '60')
-    await fireEvent.press(screen.getByText('Save'))
-    expect(screen.getByText('Preset $60 exceeds the $50 per-buy limit')).toBeTruthy()
-    expect(m.api.putSettings).not.toHaveBeenCalled()
+    for (const t of ['Settings', 'Appearance', 'Notifications', 'Commit (real money)', 'Swiping', 'Account'])
+      expect(screen.getByText(t)).toBeTruthy()
+    expect(screen.queryByText(/Top Picks/)).toBeNull()
+    expect(screen.getByText('When a date drops 30%')).toBeTruthy()
+    expect(screen.getByText('· v1.2.3')).toBeTruthy()
+    expect(screen.getByLabelText('Data by Coingecko API')).toBeTruthy()
   })
 
-  it('labels the presets as the dating tiers; the Crush multiplier no longer applies', async () => {
+  it('Back goes back', async () => {
     await renderWithProviders(<Settings />)
-    expect(screen.getByText('Dating tiers')).toBeTruthy()
-    for (const t of ['Coffee', 'Dinner', 'Weekend away']) expect(screen.getByText(t)).toBeTruthy()
-    expect(screen.queryByText(/fixed/)).toBeNull()
-    await fireEvent.changeText(screen.getByTestId('preset-2'), '20')
-    await fireEvent.press(screen.getByText('Save'))
-    expect(m.api.putSettings).toHaveBeenCalledWith({
-      spend: { presetsUsd: [1, 5, 20], superMultiplier: 3, dailyCapUsd: 100, slippageBps: 500 },
-    })
+    await fireEvent.press(screen.getByLabelText('Back'))
+    expect(m.back).toHaveBeenCalled()
   })
 
-  it('saves valid spend limits (slippage % -> bps) and updates the store', async () => {
+  it('Theme defaults to System and stores the choice', async () => {
     await renderWithProviders(<Settings />)
-    await fireEvent.changeText(screen.getByTestId('preset-0'), '2')
-    await fireEvent.changeText(screen.getByTestId('daily-cap'), '80')
-    await fireEvent.changeText(screen.getByTestId('slippage'), '3')
-    await fireEvent.press(screen.getByText('Save'))
-    expect(m.api.putSettings).toHaveBeenCalledWith({
-      spend: { presetsUsd: [2, 5, 10], superMultiplier: 3, dailyCapUsd: 80, slippageBps: 300 },
-    })
-    const s = useStore.getState()
-    expect(s.me?.spend.slippageBps).toBe(300)
-    expect(s.dealbreakers).toEqual(DEFAULT_DEALBREAKERS)
-    expect(m.toast).toHaveBeenCalledWith('Spending limits saved', 'success')
+    expect(screen.getByLabelText('System').props.accessibilityState).toMatchObject({ checked: true })
+    await fireEvent.press(screen.getByLabelText('Light'))
+    expect(useThemePref.getState().pref).toBe('light')
+    expect(screen.getByLabelText('Light').props.accessibilityState).toMatchObject({ checked: true })
+    expect(screen.getByLabelText('System').props.accessibilityState).toMatchObject({ checked: false })
   })
 
-  it('only holds spending limits (dealbreakers, alerts and disconnect live on the You tab)', async () => {
+  it('shows the Commit limits and opens the spending limits screen from each', async () => {
     await renderWithProviders(<Settings />)
-    expect(screen.getByText('Spending limits')).toBeTruthy()
-    expect(screen.queryByTestId('min-liquidity')).toBeNull()
-    expect(screen.queryByText('Disconnect')).toBeNull()
-    expect(screen.queryByText('Ghosted alerts')).toBeNull()
+    expect(screen.getByText('$1 · $5 · $25')).toBeTruthy()
+    expect(screen.getByText('$100')).toBeTruthy()
+    expect(screen.getByText('5%')).toBeTruthy()
+    for (const l of ['Date sizes', 'Daily limit', 'Max slippage']) await fireEvent.press(screen.getByLabelText(l))
+    expect(m.push).toHaveBeenCalledTimes(3)
+    expect(m.push).toHaveBeenCalledWith('/spend')
   })
 
-  it('rejects slippage outside 1-10%', async () => {
+  it('Ghosted alerts toggle saves and forces push registration on enable', async () => {
     await renderWithProviders(<Settings />)
-    await fireEvent.changeText(screen.getByTestId('slippage'), '15')
-    await fireEvent.press(screen.getByText('Save'))
-    expect(screen.getByText('Slippage must be 100-1000 bps')).toBeTruthy()
-    expect(m.api.putSettings).not.toHaveBeenCalled()
+    await fireEvent(screen.getByTestId('alerts-toggle'), 'valueChange', true)
+    await waitFor(() => expect(m.api.putSettings).toHaveBeenCalledWith({ alertsEnabled: true }))
+    expect(m.register).toHaveBeenCalledWith({ force: true })
+    await waitFor(() => expect(useStore.getState().me?.alertsEnabled).toBe(true))
   })
 
-  it('rejects non-numeric input', async () => {
+  it('a failed alerts save reverts the toggle', async () => {
+    m.api.putSettings.mockRejectedValueOnce(new Error('down'))
     await renderWithProviders(<Settings />)
-    await fireEvent.changeText(screen.getByTestId('daily-cap'), 'abc')
-    await fireEvent.press(screen.getByText('Save'))
-    expect(m.api.putSettings).not.toHaveBeenCalled()
-    expect(screen.getByText('Enter valid numbers')).toBeTruthy()
+    await fireEvent(screen.getByTestId('alerts-toggle'), 'valueChange', true)
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith("Couldn't update Ghosted alerts, try again", 'error'))
+    await waitFor(() => expect(screen.getByTestId('alerts-toggle').props.on).toBe(false))
+    expect(useStore.getState().me?.alertsEnabled).toBe(false)
   })
 
-  it('with no loaded me, an unedited save does not send spend', async () => {
-    useStore.setState({ me: null })
+  it('Dealbreakers opens the filters sheet', async () => {
     await renderWithProviders(<Settings />)
-    await fireEvent.press(screen.getByText('Save'))
-    expect(m.api.putSettings).not.toHaveBeenCalled()
+    await fireEvent.press(screen.getByLabelText('Dealbreakers'))
+    expect(screen.getByText('Dealbreakers: never show me tokens that…')).toBeTruthy()
+  })
+
+  it('Reset date fund asks first in the branded dialog, then resets', async () => {
+    const fresh = {
+      cashUsd: 1000,
+      valueUsd: 1000,
+      startUsd: 1000 as const,
+      changePct: 0,
+      onDatesUsd: 0,
+      runStartedAt: null,
+      open: [],
+    }
+    m.api.resetBankroll.mockResolvedValue(fresh)
+    await renderWithProviders(<Settings />)
+    await fireEvent.press(screen.getByText('Reset date fund to $1,000'))
+    expect(screen.getByText('Start over with $1,000?')).toBeTruthy()
+    expect(screen.getByText('Your Flirt dates end without paying back.')).toBeTruthy()
+    expect(m.api.resetBankroll).not.toHaveBeenCalled()
+    await fireEvent.press(screen.getByTestId('confirm-reset'))
+    await waitFor(() => expect(useBankroll.getState().bankroll).toEqual(fresh))
+    expect(m.api.matches).toHaveBeenCalledWith('devnet')
+    expect(m.toast).toHaveBeenCalledWith('Date fund reset to $1,000', 'success')
+  })
+
+  it('cancelling the reset changes nothing; a failed reset toasts', async () => {
+    await renderWithProviders(<Settings />)
+    await fireEvent.press(screen.getByText('Reset date fund to $1,000'))
+    await fireEvent.press(screen.getByTestId('dialog-cancel'))
+    expect(m.api.resetBankroll).not.toHaveBeenCalled()
+    m.api.resetBankroll.mockRejectedValueOnce(new Error('down'))
+    await fireEvent.press(screen.getByText('Reset date fund to $1,000'))
+    await fireEvent.press(screen.getByTestId('confirm-reset'))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith("Couldn't reset your date fund, try again", 'error'))
+  })
+
+  it('Copy wallet address copies the full address', async () => {
+    await renderWithProviders(<Settings />)
+    await fireEvent.press(screen.getByLabelText('Copy wallet address'))
+    expect(m.copyAddress).toHaveBeenCalledWith(ME.wallet)
+  })
+
+  it('Disconnect disconnects the wallet, then logs out', async () => {
+    await renderWithProviders(<Settings />)
+    await fireEvent.press(screen.getByLabelText('Disconnect'))
+    await vi.waitFor(() => expect(useStore.getState().jwt).toBeNull())
+    expect(m.disconnect).toHaveBeenCalled()
+  })
+
+  it('loads the profile when it is missing', async () => {
+    m.api.me.mockResolvedValue(ME)
+    await act(async () => useStore.setState({ me: null }))
+    await renderWithProviders(<Settings />)
+    await waitFor(() => expect(useStore.getState().me).toEqual(ME))
   })
 })
