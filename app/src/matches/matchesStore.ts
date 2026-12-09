@@ -1,4 +1,4 @@
-import type { MatchRow, Network } from '@moonmatch/shared'
+import type { ExRow, MatchRow, Network } from '@moonmatch/shared'
 import { create } from 'zustand'
 import { api } from '../api'
 import { groupByMint } from '../deck/matchRows'
@@ -19,6 +19,8 @@ export interface MatchEntry extends Omit<MatchRow, 'entryPriceUsd'> {
  */
 interface MatchesState {
   byMint: Record<string, MatchEntry>
+  /** Closed dates of the loaded network (Matches tab "Exes"), newest first, as /matches sent them. */
+  exes: ExRow[]
   /** The network `byMint` was successfully loaded for; null until a load succeeds. */
   network: Network | null
   /** The network whose last load failed (cleared by the next successful load). */
@@ -64,6 +66,7 @@ export const MATCHES_TIMEOUT_MS = 8000
 
 export const useMatches = create<MatchesState>((set, get) => ({
   byMint: {},
+  exes: [],
   network: null,
   failedFor: null,
   load: (network) => {
@@ -74,18 +77,18 @@ export const useMatches = create<MatchesState>((set, get) => ({
     if (existing) return existing
     const seq = loadSeq
     // Never show the other network's matches while this one loads.
-    if (get().network !== null && get().network !== network) set({ byMint: {}, network: null })
+    if (get().network !== null && get().network !== network) set({ byMint: {}, exes: [], network: null })
     const current = () => seq === loadSeq && latest === network
     let timer: ReturnType<typeof setTimeout> | undefined
     const self: { p?: Promise<void> } = {}
     const p = (async () => {
       const fetched = Promise.resolve()
         .then(() => api.matches(network))
-        .then(({ matches }) => {
+        .then(({ matches, exes }) => {
           if (!current()) return
           const byMint: Record<string, MatchEntry> = {}
           for (const r of toEntries(matches)) byMint[r.mint] = r
-          set({ byMint, network, failedFor: null })
+          set({ byMint, exes: exes ?? [], network, failedFor: null })
         })
         .catch(() => {
           // Keep what we have; the next focus retries.
@@ -151,7 +154,7 @@ export function resetMatches() {
   loadSeq++
   latest = null
   inFlight.clear()
-  useMatches.setState({ byMint: {}, network: null, failedFor: null })
+  useMatches.setState({ byMint: {}, exes: [], network: null, failedFor: null })
 }
 
 export type MatchedSwipe = 'swipe' | 'profile'

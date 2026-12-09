@@ -1,4 +1,4 @@
-import type { LeaderRow, MatchRow, Me } from '@moonmatch/shared'
+import type { ExRow, LeaderRow, MatchRow, Me } from '@moonmatch/shared'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
@@ -102,7 +102,59 @@ describe('matches', () => {
     m.api.walletPnl.mockResolvedValue([])
   })
 
-  it('splits New matches (no chat yet) from Messages (chatted) with status lines', async () => {
+  const ex = (o: Partial<ExRow>): ExRow => ({
+    mint: 'X1',
+    symbol: 'BONK',
+    imageUrl: null,
+    tier: 'dinner',
+    investedUsd: 25,
+    realizedPnlUsd: 6.2,
+    realizedPnlPct: 24.8,
+    closedAt: new Date(Date.now() - 3 * 86_400_000 - 60_000).toISOString(),
+    reason: 'breakup',
+    ...o,
+  })
+
+  it('lists Exes after Dating: reason line, realized P&L in up / down colour or n/a; a tap opens the profile', async () => {
+    m.api.matches.mockResolvedValue({
+      matches: [row({})],
+      exes: [
+        ex({}),
+        ex({ mint: 'X2', symbol: 'PIPMAS', reason: 'reset', realizedPnlUsd: null, realizedPnlPct: null }),
+        ex({ mint: 'X3', symbol: 'WEN', realizedPnlUsd: -1.5, realizedPnlPct: -6 }),
+      ],
+    })
+    await renderWithProviders(<Matches />)
+    await waitFor(() => expect(screen.getByText('Exes')).toBeTruthy())
+    const x1 = within(screen.getByTestId('ex-X1'))
+    expect(x1.getByText('BONK')).toBeTruthy()
+    expect(x1.getByText('Broke up \u00b7 3 days ago')).toBeTruthy()
+    expect(color(x1.getByText('+$6.20'))).toBe(colors.up)
+    const x2 = within(screen.getByTestId('ex-X2'))
+    expect(x2.getByText('Closed by reset')).toBeTruthy()
+    expect(color(x2.getByText('n/a'))).toBe(colors.muted)
+    const x3 = within(screen.getByTestId('ex-X3'))
+    expect(color(x3.getByText('-$1.50'))).toBe(colors.down)
+    expect(screen.getByLabelText('Open BONK profile')).toBeTruthy()
+
+    await fireEvent.press(screen.getByTestId('ex-X2'))
+    expect(m.push).toHaveBeenCalledWith('/token/X2?network=devnet')
+  })
+
+  it('Commit exes read "Sold"; the Exes section shows even with no current matches', async () => {
+    signedIn({ network: 'mainnet' })
+    m.api.matches.mockResolvedValue({
+      matches: [],
+      exes: [ex({ reason: 'sold', closedAt: new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString() })],
+    })
+    await renderWithProviders(<Matches />)
+    await waitFor(() => expect(screen.getByText('Sold \u00b7 2 days ago')).toBeTruthy())
+    expect(screen.getByText('Exes')).toBeTruthy()
+    await fireEvent.press(screen.getByTestId('ex-X1'))
+    expect(m.push).toHaveBeenCalledWith('/token/X1?network=mainnet')
+  })
+
+  it('splits New matches (no chat yet) from Dating (chatted) with status lines', async () => {
     useChatted.setState({ wallet: 'W', mints: { M2: true, M3: true } })
     m.api.matches.mockResolvedValue({
       matches: [
@@ -115,7 +167,9 @@ describe('matches', () => {
     await waitFor(() => expect(screen.getByTestId('new-match-M1')).toBeTruthy())
     expect(screen.getByText('Matches')).toBeTruthy()
     expect(screen.getByText('New matches')).toBeTruthy()
-    expect(screen.getByText('Messages')).toBeTruthy()
+    expect(screen.getByText('Dating')).toBeTruthy()
+    expect(screen.queryByText('Messages')).toBeNull()
+    expect(screen.queryByText('Exes')).toBeNull()
     expect(screen.queryByTestId('message-M1')).toBeNull()
     expect(screen.queryByTestId('new-match-M2')).toBeNull()
     expect(screen.getByTestId('message-M2')).toBeTruthy()

@@ -5,6 +5,7 @@ import type {
   DeckId,
   DeckPage,
   LeaderRow,
+  ExRow,
   MatchRow,
   Me,
   Network,
@@ -218,7 +219,8 @@ export function createApi(baseUrl: string, getJwt: () => string | null, opts: Ap
       req<SwapBuild>('POST', '/swap/build', body),
     tradable: (mint: string) => req<{ tradable: boolean }>('GET', `/swap/tradable/${m(mint)}`),
     recordSwipe: (body: SwipeBody) => req<SwipeResult>('POST', '/swipes', body),
-    matches: (network: Network) => req<{ matches: MatchRow[] }>('GET', `/matches${q({ network })}`),
+    /** `exes` (closed dates, newest first) is missing from older workers: read it as empty. */
+    matches: (network: Network) => req<{ matches: MatchRow[]; exes?: ExRow[] }>('GET', `/matches${q({ network })}`),
     /**
      * Practice break-up: closes the paper position at the live price, credits the bankroll and hides the match
      * (the on-chain like stays).

@@ -1,4 +1,4 @@
-import type { Network } from '@moonmatch/shared'
+import type { ExRow, Network } from '@moonmatch/shared'
 import { tasteScore } from '@moonmatch/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router'
@@ -10,6 +10,7 @@ import { Attribution } from '../../src/components/Attribution'
 import { Avatar } from '../../src/components/Avatar'
 import { Icon } from '../../src/components/Icon'
 import { copy, relationshipStatus } from '../../src/copy'
+import { formatSignedUsd, longAge } from '../../src/dates/money'
 import { useChatted } from '../../src/matches/chattedStore'
 import type { MatchEntry } from '../../src/matches/matchesStore'
 import { statusLine } from '../../src/matches/relationship'
@@ -81,6 +82,35 @@ function NewMatchBubble({ item, network, highlighted }: { item: MatchItem; netwo
   )
 }
 
+/** One closed date: opens the token profile (no longer a match there, unless it was dated again). */
+function ExRowItem({ ex, network }: { ex: ExRow; network: Network }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
+  return (
+    <Pressable
+      testID={`ex-${ex.mint}`}
+      accessibilityRole="button"
+      accessibilityLabel={copy.openProfile(ex.symbol)}
+      onPress={() => router.push(profileHref(ex.mint, network))}
+      style={styles.exRow}
+    >
+      <Avatar name={ex.symbol} uri={ex.imageUrl} size={40} />
+      <View style={styles.mid}>
+        <Text style={styles.symbol} numberOfLines={1}>
+          {ex.symbol}
+        </Text>
+        <Text style={styles.status} numberOfLines={1}>
+          {copy.matchesTab.exLine(ex.reason, longAge(ex.closedAt))}
+        </Text>
+      </View>
+      <Text style={[styles.exPnl, { color: changeColor(colors, ex.realizedPnlUsd) }]}>
+        {formatSignedUsd(ex.realizedPnlUsd)}
+      </Text>
+    </Pressable>
+  )
+}
+
 export default function MatchesScreen() {
   const { colors } = useTheme()
   const styles = useThemedStyles(makeStyles)
@@ -99,7 +129,7 @@ export default function MatchesScreen() {
   const [linkAnswered, setLinkAnswered] = useState<string | null>(null)
 
   // One source of truth: the matches store (reloaded on every focus); another mode's link loads read-only.
-  const { items, status, reload } = useNetworkMatches(network, { focused })
+  const { items, exes, status, reload } = useNetworkMatches(network, { focused })
   const [refreshing, setRefreshing] = useState(false)
   const qc = useQueryClient()
   const newMatches = useMemo(() => items.filter((i) => !(i.mint in chatted)), [items, chatted])
@@ -165,7 +195,7 @@ export default function MatchesScreen() {
           </ScrollView>
         </>
       ) : null}
-      {items.length > 0 ? <Text style={styles.eyebrow}>{copy.messages}</Text> : null}
+      {items.length > 0 ? <Text style={styles.eyebrow}>{copy.datingSection}</Text> : null}
       {items.length > 0 && messages.length === 0 ? <Text style={styles.hint}>{copy.matchesTab.sayHi}</Text> : null}
     </>
   )
@@ -181,7 +211,19 @@ export default function MatchesScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} />}
         onScrollToIndexFailed={() => {}}
         ListHeaderComponent={header}
-        ListFooterComponent={<Attribution style={styles.footer} />}
+        ListFooterComponent={
+          <>
+            {exes.length > 0 ? (
+              <View testID="exes">
+                <Text style={styles.eyebrow}>{copy.matchesTab.exes}</Text>
+                {exes.map((x) => (
+                  <ExRowItem key={`${x.mint}:${x.closedAt}`} ex={x} network={network} />
+                ))}
+              </View>
+            ) : null}
+            <Attribution style={styles.footer} />
+          </>
+        }
         ListFooterComponentStyle={styles.footerWrap}
         ListEmptyComponent={
           status === 'loading' || items.length > 0 ? undefined : (
@@ -292,8 +334,9 @@ const makeStyles = ({ colors, typography }: Theme) =>
     bubbleText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 12, maxWidth: 72 },
     emptyWrap: { alignItems: 'center', gap: 12, paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
     empty: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
-    footerWrap: { marginTop: 'auto' },
-    footer: { paddingVertical: spacing.md },
+    // The footer fills the rest of the list: Exes sit right after Dating, the attribution at the bottom.
+    footerWrap: { flexGrow: 1 },
+    footer: { paddingVertical: spacing.md, marginTop: 'auto' },
     pnl: {
       flexDirection: 'row',
       backgroundColor: colors.surface,
@@ -331,4 +374,13 @@ const makeStyles = ({ colors, typography }: Theme) =>
     status: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, flexShrink: 1 },
     right: { alignItems: 'flex-end' },
     actions: { flexDirection: 'row', gap: 14 },
+    exRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginHorizontal: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+    },
+    exPnl: { fontFamily: fonts.uiBold, fontSize: 14 },
   })

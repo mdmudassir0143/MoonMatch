@@ -52,6 +52,30 @@ describe('matchesStore', () => {
     expect(Object.keys(useMatches.getState().byMint)).toEqual(['c'])
   })
 
+  it('keeps the exes of the loaded network; an older worker without exes reads as none; reset clears them', async () => {
+    const ex = {
+      mint: 'x',
+      symbol: 'X',
+      imageUrl: null,
+      tier: null,
+      investedUsd: 5,
+      realizedPnlUsd: 1,
+      realizedPnlPct: 20,
+      closedAt: '2026-12-01T00:00:00Z',
+      reason: 'breakup' as const,
+    }
+    m.api.matches.mockResolvedValueOnce({ matches: [row('a')], exes: [ex] })
+    await useMatches.getState().load('devnet')
+    expect(useMatches.getState().exes).toEqual([ex])
+    m.api.matches.mockResolvedValueOnce({ matches: [row('c', { network: 'mainnet' })] })
+    await useMatches.getState().load('mainnet')
+    expect(useMatches.getState().exes).toEqual([])
+    m.api.matches.mockResolvedValueOnce({ matches: [], exes: [ex] })
+    await useMatches.getState().load('devnet')
+    resetMatches()
+    expect(useMatches.getState().exes).toEqual([])
+  })
+
   it('a failed load keeps what was there', async () => {
     useMatches.getState().add(row('a'))
     m.api.matches.mockRejectedValueOnce(new Error('offline'))

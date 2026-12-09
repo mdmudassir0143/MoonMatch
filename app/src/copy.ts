@@ -95,7 +95,8 @@ export const copy = {
   passport: 'Passport',
   dealbreakers: 'Dealbreakers',
   newMatches: 'New matches',
-  messages: 'Messages',
+  /** Matches tab section of the matches you are chatting with. */
+  datingSection: 'Dating',
   status,
 
   // Tabs
@@ -391,6 +392,13 @@ export const copy = {
     realized: 'Realized',
     shareLabel: (symbol: string) => `Share ${symbol}`,
     breakUpLabel: (symbol: string) => `Break up with ${symbol}`,
+    /** Closed dates, after Dating. */
+    exes: 'Exes',
+    /** Ex row lines: "Broke up · 3 days ago", "Closed by reset", "Sold · 2 days ago". */
+    exLine: (reason: 'breakup' | 'reset' | 'sold', ago: string | null) =>
+      reason === 'reset'
+        ? 'Closed by reset'
+        : `${reason === 'sold' ? 'Sold' : 'Broke up'}${ago ? ` \u00b7 ${ago}` : ''}`,
   },
 
   // Hall of Flames tab
