@@ -1,4 +1,5 @@
 import type { IconProps, IconWeight } from 'phosphor-react-native'
+import { useTheme } from '../useTheme'
 import { AirplaneTiltIcon } from 'phosphor-react-native/src/icons/AirplaneTilt'
 import { ArrowClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowClockwise'
 import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise'
@@ -62,7 +63,6 @@ import { DiamondIcon } from 'phosphor-react-native/src/icons/Diamond'
 import { UserIcon } from 'phosphor-react-native/src/icons/User'
 import type { FC } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
-import { colors } from '../theme'
 
 /**
  * Phosphor icons by their kebab-case Phosphor name (as in the mockups, e.g. `crown-simple`).
@@ -144,7 +144,9 @@ export interface Props {
   testID?: string
 }
 
-export function Icon({ name, size = 20, color = colors.text, weight = 'bold', style, testID }: Props) {
+/** Defaults to the theme's text colour. */
+export function Icon({ name, size = 20, color, weight = 'bold', style, testID }: Props) {
+  const { colors } = useTheme()
   const Glyph = ICONS[name]
-  return <Glyph size={size} color={color} weight={weight} style={style} testID={testID} />
+  return <Glyph size={size} color={color ?? colors.text} weight={weight} style={style} testID={testID} />
 }

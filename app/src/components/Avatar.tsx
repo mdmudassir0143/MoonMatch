@@ -1,7 +1,8 @@
 import { Image } from 'expo-image'
 import { useState } from 'react'
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
-import { colors, fonts } from '../theme'
+import { fonts, type Theme } from '../theme'
+import { useThemedStyles } from '../useTheme'
 
 interface Props {
   /** Token symbol / wallet; its first character is the fallback initial. */
@@ -17,6 +18,8 @@ interface Props {
 
 /** Round avatar: image when available (and loadable), otherwise the initial on surface-2. */
 export function Avatar({ name, uri, size = 48, ring, label, style }: Props) {
+  const styles = useThemedStyles(makeStyles)
+
   const [failedUri, setFailedUri] = useState<string | null>(null)
   const showImage = !!uri && uri !== failedUri
   const text = label ?? (name.trim().charAt(0).toUpperCase() || '?')
@@ -45,14 +48,15 @@ export function Avatar({ name, uri, size = 48, ring, label, style }: Props) {
   )
 }
 
-const styles = StyleSheet.create({
-  base: {
-    backgroundColor: colors.surface2,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  ring: { borderColor: colors.brand },
-  initial: { color: colors.text, fontFamily: fonts.display, includeFontPadding: false },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    base: {
+      backgroundColor: colors.surface2,
+      borderColor: colors.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    ring: { borderColor: colors.brand },
+    initial: { color: colors.text, fontFamily: fonts.display, includeFontPadding: false },
+  })

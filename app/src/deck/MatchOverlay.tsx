@@ -7,12 +7,15 @@ import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { copy } from '../copy'
 import { openShare } from '../share/shareStore'
-import { colors, fonts, radii, typography } from '../theme'
+import { fonts, radii, type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { formatEntryPrice, formatUsd } from '../dates/money'
 import { formatPrice } from './format'
 import { solscanUrl, useMatchOverlay, type DatePosition, type MatchInfo } from './matchOverlayStore'
 
 function PositionRow({ label, value }: { label: string; value: string }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.posRow}>
       <Text style={styles.posLabel}>{label}</Text>
@@ -21,13 +24,19 @@ function PositionRow({ label, value }: { label: string; value: string }) {
   )
 }
 
-/** "Your position" / "Practice position · Paper": invested, holding, entry (and Bankroll left in Practice). */
+/** "Your position" / "Practice position · Flirt": invested, holding, entry (and Bankroll left in Practice). */
 function PositionBlock({ position, symbol, practice }: { position: DatePosition; symbol: string; practice: boolean }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.pos} testID="date-position">
       <View style={styles.posHead}>
         <Text style={styles.eyebrow}>{practice ? copy.dating.practicePosition : copy.dating.yourPosition}</Text>
-        {practice ? <Text style={styles.paper}>{copy.dating.paper}</Text> : null}
+        {practice ? (
+          <Text testID="flirt-badge" style={styles.paper}>
+            {copy.dating.paper}
+          </Text>
+        ) : null}
       </View>
       <PositionRow label={copy.dating.invested} value={formatUsd(position.investedUsd)} />
       <PositionRow
@@ -48,6 +57,9 @@ function PositionBlock({ position, symbol, practice }: { position: DatePosition;
  * (or Android back). Solscan and Share keep it open.
  */
 export function MatchScreen({ match, onClose }: { match: MatchInfo; onClose: () => void }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const pop = useSharedValue(0.6)
   useEffect(() => {
     pop.value = withSpring(1, { damping: 10, stiffness: 140 })
@@ -133,49 +145,50 @@ export function MatchOverlayHost() {
   return <MatchScreen key={match.signature} match={match} onClose={hide} />
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 28,
-  },
-  title: { ...typography.display, color: colors.brand, fontSize: 64, lineHeight: 64, textAlign: 'center' },
-  pair: { flexDirection: 'row', marginTop: 36, marginBottom: 20 },
-  pairAvatar: { borderColor: colors.text },
-  you: { marginRight: -18, zIndex: 1 },
-  line: { ...typography.muted, fontSize: 15, textAlign: 'center', marginBottom: 20 },
-  lineSymbol: { fontFamily: fonts.uiBold, color: colors.text },
-  pos: {
-    alignSelf: 'stretch',
-    backgroundColor: colors.surface2,
-    borderRadius: radii.md,
-    padding: 14,
-    gap: 6,
-    marginBottom: 20,
-  },
-  posHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
-  eyebrow: { ...typography.eyebrow },
-  paper: {
-    fontFamily: fonts.uiBold,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.crush,
-    backgroundColor: '#7C8CFF22',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
-  posRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  posLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 14 },
-  posValue: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
-  short: { ...typography.muted, fontSize: 13, textAlign: 'center', marginBottom: 20, color: colors.warn },
-  actions: { alignSelf: 'stretch', gap: 10 },
-  syncing: { ...typography.muted, fontSize: 13, textAlign: 'center', marginTop: -2 },
-  links: { flexDirection: 'row', gap: 28, marginTop: 22 },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
-  linkText: { fontFamily: fonts.uiSemiBold, fontSize: 14, color: colors.text },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.ink,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 28,
+    },
+    title: { ...typography.display, color: colors.brand, fontSize: 64, lineHeight: 64, textAlign: 'center' },
+    pair: { flexDirection: 'row', marginTop: 36, marginBottom: 20 },
+    pairAvatar: { borderColor: colors.text },
+    you: { marginRight: -18, zIndex: 1 },
+    line: { ...typography.muted, fontSize: 15, textAlign: 'center', marginBottom: 20 },
+    lineSymbol: { fontFamily: fonts.uiBold, color: colors.text },
+    pos: {
+      alignSelf: 'stretch',
+      backgroundColor: colors.surface2,
+      borderRadius: radii.md,
+      padding: 14,
+      gap: 6,
+      marginBottom: 20,
+    },
+    posHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
+    eyebrow: { ...typography.eyebrow },
+    paper: {
+      fontFamily: fonts.uiBold,
+      fontSize: 11,
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+      color: colors.crush,
+      backgroundColor: colors.crushTint,
+      borderRadius: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      overflow: 'hidden',
+    },
+    posRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    posLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 14 },
+    posValue: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
+    short: { ...typography.muted, fontSize: 13, textAlign: 'center', marginBottom: 20, color: colors.warn },
+    actions: { alignSelf: 'stretch', gap: 10 },
+    syncing: { ...typography.muted, fontSize: 13, textAlign: 'center', marginTop: -2 },
+    links: { flexDirection: 'row', gap: 28, marginTop: 22 },
+    link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+    linkText: { fontFamily: fonts.uiSemiBold, fontSize: 14, color: colors.text },
+  })

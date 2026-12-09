@@ -9,7 +9,8 @@ import { copyAddress } from '../components/clipboard'
 import { Icon } from '../components/Icon'
 import { copy } from '../copy'
 import { formatSincePct, relativeAge, shortWallet } from '../deck/format'
-import { colors, fonts, radii, spacing, typography } from '../theme'
+import { fonts, radii, spacing, type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 
 /** The Hall of Flames row the sheet was opened from. */
 export interface DatesSheetTarget {
@@ -38,6 +39,9 @@ export function WalletDatesSheet({
 }
 
 function Sheet({ target, network, onClose }: { target: DatesSheetTarget; network: Network; onClose: () => void }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const q = useQuery({
     queryKey: ['wallet-dates', target.wallet, network],
     queryFn: () => api.walletDates(target.wallet, network),
@@ -121,6 +125,9 @@ function Sheet({ target, network, onClose }: { target: DatesSheetTarget; network
 }
 
 function DateRow({ d, onPress }: { d: WalletDate; onPress: () => void }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const p = d.changePct
   const known = p !== null && Number.isFinite(p)
   const tint = !known ? colors.muted : p < 0 ? colors.down : colors.up
@@ -154,6 +161,8 @@ function DateRow({ d, onPress }: { d: WalletDate; onPress: () => void }) {
 }
 
 function DatesSkeleton() {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View testID="dates-skeleton" style={styles.skeleton}>
       {[0, 1, 2, 3].map((i) => (
@@ -169,61 +178,62 @@ function DatesSkeleton() {
   )
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,15,17,0.6)', justifyContent: 'flex-end' },
-  dismissArea: { flex: 1 },
-  sheet: {
-    maxHeight: '80%',
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginTop: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: 14 },
-  grow: { flex: 1, minWidth: 0 },
-  title: { fontFamily: fonts.mono, fontSize: 22, color: colors.text },
-  stats: { ...typography.muted, fontSize: 13, marginTop: 4 },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  eyebrow: { ...typography.eyebrow, fontSize: 11, marginTop: spacing.md, marginBottom: spacing.xs },
-  list: { flexGrow: 0 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 56,
-    paddingVertical: spacing.sm,
-    marginHorizontal: -spacing.sm,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.md,
-  },
-  pressed: { backgroundColor: colors.surface2 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  symbol: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
-  when: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
-  change: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  changeText: { fontFamily: fonts.uiSemiBold, fontSize: 14, fontVariant: ['tabular-nums'] },
-  state: { alignItems: 'center', gap: 12, paddingVertical: spacing.lg },
-  stateText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
-  retry: {
-    borderWidth: 1,
-    borderColor: colors.brand,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  retryText: { color: colors.brand, fontFamily: fonts.uiBold },
-  skeleton: { gap: spacing.sm, paddingVertical: spacing.sm },
-  skRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
-  skAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface2 },
-  skLines: { flex: 1, gap: 6 },
-  skLine: { height: 12, borderRadius: radii.sm, backgroundColor: colors.surface2 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    backdrop: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' },
+    dismissArea: { flex: 1 },
+    sheet: {
+      maxHeight: '80%',
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+    },
+    handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginTop: 10 },
+    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: 14 },
+    grow: { flex: 1, minWidth: 0 },
+    title: { fontFamily: fonts.mono, fontSize: 22, color: colors.text },
+    stats: { ...typography.muted, fontSize: 13, marginTop: 4 },
+    iconButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    eyebrow: { ...typography.eyebrow, fontSize: 11, marginTop: spacing.md, marginBottom: spacing.xs },
+    list: { flexGrow: 0 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 56,
+      paddingVertical: spacing.sm,
+      marginHorizontal: -spacing.sm,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radii.md,
+    },
+    pressed: { backgroundColor: colors.surface2 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    symbol: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
+    when: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
+    change: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    changeText: { fontFamily: fonts.uiSemiBold, fontSize: 14, fontVariant: ['tabular-nums'] },
+    state: { alignItems: 'center', gap: 12, paddingVertical: spacing.lg },
+    stateText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
+    retry: {
+      borderWidth: 1,
+      borderColor: colors.brand,
+      borderRadius: radii.pill,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs,
+    },
+    retryText: { color: colors.brand, fontFamily: fonts.uiBold },
+    skeleton: { gap: spacing.sm, paddingVertical: spacing.sm },
+    skRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+    skAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface2 },
+    skLines: { flex: 1, gap: 6 },
+    skLine: { height: 12, borderRadius: radii.sm, backgroundColor: colors.surface2 },
+  })

@@ -4,7 +4,8 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { copy } from '../copy'
 import { Icon } from './Icon'
 import { useStore } from '../state/store'
-import { colors, fonts, radii } from '../theme'
+import { fonts, radii, type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { requestNetwork } from './NetworkToggle'
 
 const OPTIONS = [
@@ -20,6 +21,9 @@ const PAD = 2
  * locks it while a swipe is in progress. `block` is the full-width version with icons (Me tab's Mode card).
  */
 export function ModeSwitch({ disabled = false, block = false }: { disabled?: boolean; block?: boolean }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const network = useStore((s) => s.network)
   const [half, setHalf] = useState(0)
   const x = useSharedValue(network === 'mainnet' ? 1 : 0)
@@ -68,19 +72,28 @@ export function ModeSwitch({ disabled = false, block = false }: { disabled?: boo
   )
 }
 
-const styles = StyleSheet.create({
-  track: {
-    flexDirection: 'row',
-    padding: PAD,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-  },
-  thumb: { position: 'absolute', top: PAD, bottom: PAD, left: PAD, borderRadius: radii.pill },
-  side: { minHeight: 28, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-  label: { fontFamily: fonts.uiSemiBold, fontSize: 13 },
-  blockTrack: { padding: PAD + 1, borderRadius: radii.md },
-  blockThumb: { top: PAD + 1, bottom: PAD + 1, left: PAD + 1, borderRadius: radii.md - 3 },
-  blockSide: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 40 },
-  blockLabel: { fontFamily: fonts.uiBold, fontSize: 15 },
-  locked: { opacity: 0.45 },
-})
+const makeStyles = ({ colors, mode }: Theme) =>
+  StyleSheet.create({
+    track: {
+      flexDirection: 'row',
+      padding: PAD,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surface2,
+    },
+    thumb: {
+      position: 'absolute',
+      top: PAD,
+      bottom: PAD,
+      left: PAD,
+      borderRadius: radii.pill,
+      // The light knob is white on a light track: a small shadow lifts it.
+      ...(mode === 'light' ? { elevation: 1, shadowColor: colors.shadow } : null),
+    },
+    side: { minHeight: 28, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+    label: { fontFamily: fonts.uiSemiBold, fontSize: 13 },
+    blockTrack: { padding: PAD + 1, borderRadius: radii.md },
+    blockThumb: { top: PAD + 1, bottom: PAD + 1, left: PAD + 1, borderRadius: radii.md - 3 },
+    blockSide: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 40 },
+    blockLabel: { fontFamily: fonts.uiBold, fontSize: 15 },
+    locked: { opacity: 0.45 },
+  })

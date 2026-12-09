@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { Icon, type IconName } from '../components/Icon'
 import { Segmented } from '../components/Segmented'
 import { copy } from '../copy'
-import { colors } from '../theme'
+import { type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 
 export const DECK_LABELS: Record<DeckId, string> = { fresh: 'Fresh', ai: 'AI', rwa: 'RWAs', pq: 'PQ' }
 /** Deck icons (empty states); the tabs themselves are text only. */
@@ -24,6 +25,9 @@ export function PassportTabs({
   onChange: (d: DeckId) => void
   onFilters?: () => void
 }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.row}>
       {/* The pills scroll on narrow phones (4 decks on 360dp) while the filters button stays pinned. */}
@@ -49,16 +53,17 @@ export function PassportTabs({
   )
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tabs: { flex: 1, minWidth: 0 },
-  filters: {
-    minHeight: 36,
-    minWidth: 44,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    tabs: { flex: 1, minWidth: 0 },
+    filters: {
+      minHeight: 36,
+      minWidth: 44,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  })

@@ -12,7 +12,8 @@ import { isVerified } from '../../src/deck/cardFacts'
 import { cacheCard } from '../../src/deck/cardCache'
 import { pickLine, refreshesInHours, admirersToday } from '../../src/picks/pickFacts'
 import { useStore } from '../../src/state/store'
-import { colors, fonts, radii, spacing, typography } from '../../src/theme'
+import { fonts, radii, spacing, type Theme } from '../../src/theme'
+import { useTheme, useThemedStyles } from '../../src/useTheme'
 
 const PICK_SLOTS = 6
 const TRENDING_SLOTS = 3
@@ -23,6 +24,9 @@ function openPick(card: TokenCard) {
 }
 
 function PickTile({ card }: { card: TokenCard }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const verified = isVerified(card)
   return (
     <Pressable
@@ -47,6 +51,9 @@ function PickTile({ card }: { card: TokenCard }) {
 }
 
 function TrendingItem({ row }: { row: TrendingRow }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -67,6 +74,9 @@ function TrendingItem({ row }: { row: TrendingRow }) {
 }
 
 function ErrorState({ message, retryLabel, onRetry }: { message: string; retryLabel: string; onRetry: () => void }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.state}>
       <Icon name="warning-circle" size={28} color={colors.muted} />
@@ -80,6 +90,9 @@ function ErrorState({ message, retryLabel, onRetry }: { message: string; retryLa
 
 /** Top Picks tab: 6 daily curated dates (2-col grid) + Trending crushes (most right-swiped today). */
 export default function PicksScreen() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const network = useStore((s) => s.network)
   const picks = useQuery({ queryKey: ['picks'], queryFn: () => api.picks() })
   const trending = useQuery({ queryKey: ['trending', network], queryFn: () => api.trending(network) })
@@ -161,38 +174,45 @@ export default function PicksScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  body: { paddingBottom: spacing.lg, flexGrow: 1 },
-  title: { ...typography.title, paddingHorizontal: 20, paddingTop: spacing.md },
-  sub: { ...typography.muted, paddingHorizontal: 20, marginTop: 4, marginBottom: spacing.md },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, paddingHorizontal: 14 },
-  tile: {
-    width: '48.5%',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 16,
-    paddingHorizontal: 10,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-  },
-  pressed: { opacity: 0.8 },
-  tileSymbol: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, marginTop: 4 },
-  tileLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  tileLineText: { fontFamily: fonts.uiMedium, color: colors.muted, fontSize: 13 },
-  skeletonTile: { minHeight: 132 },
-  skeletonAvatar: { width: 64, height: 64, borderRadius: 999, backgroundColor: colors.surface2 },
-  skeletonLine: { width: 72, height: 12, borderRadius: 6, backgroundColor: colors.surface2 },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingTop: 28 },
-  eyebrow: { ...typography.eyebrow },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 },
-  grow: { flex: 1, minWidth: 0 },
-  rowTitle: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15 },
-  rowSub: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
-  state: { alignItems: 'center', gap: 10, paddingVertical: spacing.lg, paddingHorizontal: 20 },
-  stateText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
-  inlineEmpty: { paddingVertical: spacing.md },
-  retry: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: radii.pill, backgroundColor: colors.surface2 },
-  retryText: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
-  attr: { marginTop: 'auto', paddingTop: spacing.lg },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    body: { paddingBottom: spacing.lg, flexGrow: 1 },
+    title: { ...typography.title, paddingHorizontal: 20, paddingTop: spacing.md },
+    sub: { ...typography.muted, paddingHorizontal: 20, marginTop: 4, marginBottom: spacing.md },
+    grid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      rowGap: 10,
+      paddingHorizontal: 14,
+    },
+    tile: {
+      width: '48.5%',
+      alignItems: 'center',
+      gap: 6,
+      paddingVertical: 16,
+      paddingHorizontal: 10,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+    },
+    pressed: { opacity: 0.8 },
+    tileSymbol: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, marginTop: 4 },
+    tileLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    tileLineText: { fontFamily: fonts.uiMedium, color: colors.muted, fontSize: 13 },
+    skeletonTile: { minHeight: 132 },
+    skeletonAvatar: { width: 64, height: 64, borderRadius: 999, backgroundColor: colors.surface2 },
+    skeletonLine: { width: 72, height: 12, borderRadius: 6, backgroundColor: colors.surface2 },
+    sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingTop: 28 },
+    eyebrow: { ...typography.eyebrow },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 },
+    grow: { flex: 1, minWidth: 0 },
+    rowTitle: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15 },
+    rowSub: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
+    state: { alignItems: 'center', gap: 10, paddingVertical: spacing.lg, paddingHorizontal: 20 },
+    stateText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
+    inlineEmpty: { paddingVertical: spacing.md },
+    retry: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: radii.pill, backgroundColor: colors.surface2 },
+    retryText: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
+    attr: { marginTop: 'auto', paddingTop: spacing.lg },
+  })

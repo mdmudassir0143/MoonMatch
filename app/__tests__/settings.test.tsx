@@ -1,5 +1,6 @@
 import type { Me } from '@moonmatch/shared'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { StyleSheet } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
@@ -32,6 +33,7 @@ import Settings from '../app/settings'
 import { resetBankroll, useBankroll } from '../src/dates/bankrollStore'
 import { useStore } from '../src/state/store'
 import { useThemePref } from '../src/state/themePref'
+import { palettes } from '../src/theme'
 
 const ME = {
   wallet: 'Ab12cdefghijklmnopqrstuvwxyz9xYz',
@@ -74,6 +76,22 @@ describe('Settings', () => {
     expect(useThemePref.getState().pref).toBe('light')
     expect(screen.getByLabelText('Light').props.accessibilityState).toMatchObject({ checked: true })
     expect(screen.getByLabelText('System').props.accessibilityState).toMatchObject({ checked: false })
+  })
+
+  it('applies the Theme choice instantly, with the selected segment on the knob colours', async () => {
+    await renderWithProviders(<Settings />)
+    const bg = () => StyleSheet.flatten(screen.getByTestId('settings-root').props.style).backgroundColor
+    // System on a light test phone.
+    expect(bg()).toBe(palettes.light.ink)
+    await fireEvent.press(screen.getByLabelText('Dark'))
+    expect(bg()).toBe(palettes.dark.ink)
+    const darkOn = StyleSheet.flatten(screen.getByLabelText('Dark').props.style)
+    expect(darkOn.backgroundColor).toBe(palettes.dark.knob)
+    expect(StyleSheet.flatten(screen.getByText('Dark').props.style).color).toBe(palettes.dark.onKnob)
+    await fireEvent.press(screen.getByLabelText('Light'))
+    expect(bg()).toBe(palettes.light.ink)
+    expect(StyleSheet.flatten(screen.getByLabelText('Light').props.style).backgroundColor).toBe(palettes.light.knob)
+    expect(StyleSheet.flatten(screen.getByText('Light').props.style).color).toBe(palettes.light.onKnob)
   })
 
   it('shows the Commit limits and opens the spending limits screen from each', async () => {

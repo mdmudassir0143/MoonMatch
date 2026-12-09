@@ -20,11 +20,14 @@ import { FONT_TIMEOUT_MS, fontsSettled } from '../src/fontsReady'
 import { routeGuards } from '../src/state/routeGuards'
 import { installSessionReset } from '../src/state/sessionReset'
 import { useStore } from '../src/state/store'
-import { colors } from '../src/theme'
+import { type Theme } from '../src/theme'
+import { useTheme, useThemedStyles } from '../src/useTheme'
 
 SplashScreen.preventAutoHideAsync()
 
 function RootNavigator() {
+  const { colors } = useTheme()
+
   const hydrated = useStore((s) => s.hydrated)
   const signedIn = useStore((s) => s.jwt !== null)
   const tutorialSeen = useStore((s) => s.tutorialSeen)
@@ -67,6 +70,8 @@ function RootNavigator() {
 
 /** Release build without EXPO_PUBLIC_API_URL: block the app instead of failing every request silently. */
 export function BackendNotConfigured() {
+  const styles = useThemedStyles(makeStyles)
+
   useEffect(() => {
     SplashScreen.hideAsync()
   }, [])
@@ -98,15 +103,16 @@ export default function RootLayout() {
   )
 }
 
-const styles = StyleSheet.create({
-  blocked: {
-    flex: 1,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 12,
-  },
-  blockedTitle: { color: colors.text, fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  blockedBody: { color: colors.muted, fontSize: 14, textAlign: 'center' },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    blocked: {
+      flex: 1,
+      backgroundColor: colors.ink,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+      gap: 12,
+    },
+    blockedTitle: { color: colors.text, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+    blockedBody: { color: colors.muted, fontSize: 14, textAlign: 'center' },
+  })

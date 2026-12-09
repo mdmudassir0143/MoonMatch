@@ -10,6 +10,10 @@ vi.mock('expo-image', async () => {
 
 import { ConfirmSheet, ConfirmSheetHost, PracticeConfirmSheet } from '../src/swap/ConfirmSheet'
 import { requestConfirm, requestPracticeConfirm } from '../src/swap/confirmStore'
+import { palettes } from '../src/theme'
+
+// The test phone reports a light colour scheme and the theme preference defaults to System.
+const colors = palettes.light
 
 const quote = { usd: 5, outAmount: '0.00121' as string | null, symbol: 'PAXG', priceImpactPct: 0.02, slippageBps: 500 }
 const date = { tier: 'dinner' as const, imageUrl: null }
@@ -28,7 +32,7 @@ describe('ConfirmSheet (Real date, mockup step 4)', () => {
     expect(screen.getByText('0.02%')).toBeTruthy()
     expect(screen.getByText('5%')).toBeTruthy()
     expect(screen.getByText('If it drops 30%')).toBeTruthy()
-    expect(color('-$1.50')).toBe('#FF3B5C')
+    expect(color('-$1.50')).toBe(colors.down)
     expect(screen.getByText('Confirm in wallet')).toBeTruthy()
     expect(screen.getByText('Change amount')).toBeTruthy()
     expect(screen.getByLabelText('Data by Coingecko API')).toBeTruthy()
@@ -57,7 +61,7 @@ describe('ConfirmSheet (Real date, mockup step 4)', () => {
         onCancel={vi.fn()}
       />,
     )
-    expect(color('6%')).toBe('#FF3B5C')
+    expect(color('6%')).toBe(colors.down)
     await unmount()
     await renderWithProviders(
       <ConfirmSheet
@@ -68,7 +72,7 @@ describe('ConfirmSheet (Real date, mockup step 4)', () => {
         onCancel={vi.fn()}
       />,
     )
-    expect(color('4%')).not.toBe('#FF3B5C')
+    expect(color('4%')).not.toBe(colors.down)
   })
 
   it('Confirm in wallet confirms; Change amount goes back to the tiers', async () => {
@@ -119,7 +123,7 @@ describe('PracticeConfirmSheet (mockup Practice step 3)', () => {
     expect(screen.getByText('~0.0121 PAXG')).toBeTruthy()
     expect(screen.getByText('$4,132 (live)')).toBeTruthy()
     expect(screen.getByText('-$15.00')).toBeTruthy()
-    expect(color('Free (devnet)')).toBe('#7C8CFF')
+    expect(color('Free (devnet)')).toBe(colors.crush)
     expect(screen.getByText('Sign to save the date')).toBeTruthy()
     expect(
       screen.getByText('Your wallet signs a free devnet record, so this pick is timestamped and provable.'),

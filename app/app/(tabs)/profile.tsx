@@ -17,13 +17,17 @@ import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { MyDatesCard } from '../../src/me/MyDatesCard'
 import { useStore } from '../../src/state/store'
 import { useRefetchOnFocus } from '../../src/state/useRefetchOnFocus'
-import { colors, fonts, radii, spacing, typography } from '../../src/theme'
+import { fonts, radii, spacing, type Theme } from '../../src/theme'
+import { useTheme, useThemedStyles } from '../../src/useTheme'
 
-function Stat({ value, label, color = colors.text }: { value: string; label: string; color?: string }) {
+function Stat({ value, label, color }: { value: string; label: string; color?: string }) {
+  const styles = useThemedStyles(makeStyles)
+  const { colors } = useTheme()
+
   return (
     <View style={styles.stat}>
       <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, { color }]} numberOfLines={1}>
+      <Text style={[styles.statValue, { color: color ?? colors.text }]} numberOfLines={1}>
         {value}
       </Text>
     </View>
@@ -31,6 +35,9 @@ function Stat({ value, label, color = colors.text }: { value: string; label: str
 }
 
 function Badge({ label, seal }: { label: string; seal?: boolean }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.badge}>
       {seal ? <Icon name="seal-check" size={12} color={colors.crush} /> : null}
@@ -41,6 +48,9 @@ function Badge({ label, seal }: { label: string; seal?: boolean }) {
 
 /** Me tab: wallet header (gear opens Settings), Mode (Flirt | Commit), Taste, My dates. */
 export default function MeScreen() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const address = useStore((s) => s.wallet)
   const network = useStore((s) => s.network)
   const me = useStore((s) => s.me)
@@ -164,67 +174,75 @@ export default function MeScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  body: { paddingBottom: spacing.lg, flexGrow: 1 },
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: spacing.md,
-  },
-  title: { ...typography.title, fontSize: 30 },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconPressed: { backgroundColor: colors.surface2 },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 6 },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { fontFamily: fonts.display, color: colors.onBrand, fontSize: 19 },
-  grow: { flex: 1, minWidth: 0 },
-  walletRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
-  wallet: { flexShrink: 1, fontFamily: fonts.mono, color: colors.text, fontSize: 17 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radii.sm,
-    // Crush at ~18% over the page: the badge tint follows the palette.
-    backgroundColor: `${colors.crush}2E`,
-  },
-  badgeText: { fontFamily: fonts.uiBold, color: colors.crush, fontSize: 11 },
-  card: { marginHorizontal: 14, marginTop: 10, padding: 14, borderRadius: radii.md, backgroundColor: colors.surface },
-  eyebrow: { ...typography.eyebrow },
-  modeGap: { marginTop: 10 },
-  modeHint: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 8 },
-  stats: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  stat: {
-    flex: 1,
-    gap: 2,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: radii.sm + 2,
-    backgroundColor: colors.surface2,
-  },
-  statLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12 },
-  statValue: { fontFamily: fonts.display, fontSize: 22, letterSpacing: -0.4 },
-  hint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
-  hintText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 13 },
-  attr: { marginTop: 'auto', paddingTop: spacing.lg },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    body: { paddingBottom: spacing.lg, flexGrow: 1 },
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 18,
+      paddingTop: spacing.md,
+    },
+    title: { ...typography.title, fontSize: 30 },
+    iconButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconPressed: { backgroundColor: colors.surface2 },
+    who: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 18,
+      paddingTop: 12,
+      paddingBottom: 6,
+    },
+    avatar: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: colors.brand,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarText: { fontFamily: fonts.display, color: colors.onBrand, fontSize: 19 },
+    grow: { flex: 1, minWidth: 0 },
+    walletRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+    wallet: { flexShrink: 1, fontFamily: fonts.mono, color: colors.text, fontSize: 17 },
+    badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+    badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: radii.sm,
+      // Tinted badge: full-colour crush text on a wash of crush.
+      backgroundColor: colors.crushTint,
+    },
+    badgeText: { fontFamily: fonts.uiBold, color: colors.crush, fontSize: 11 },
+    card: { marginHorizontal: 14, marginTop: 10, padding: 14, borderRadius: radii.md, backgroundColor: colors.surface },
+    eyebrow: { ...typography.eyebrow },
+    modeGap: { marginTop: 10 },
+    modeHint: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 8 },
+    stats: { flexDirection: 'row', gap: 8, marginTop: 10 },
+    stat: {
+      flex: 1,
+      gap: 2,
+      paddingVertical: 10,
+      paddingHorizontal: 10,
+      borderRadius: radii.sm + 2,
+      backgroundColor: colors.surface2,
+    },
+    statLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12 },
+    statValue: { fontFamily: fonts.display, fontSize: 22, letterSpacing: -0.4 },
+    hint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+    hintText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 13 },
+    attr: { marginTop: 'auto', paddingTop: spacing.lg },
+  })

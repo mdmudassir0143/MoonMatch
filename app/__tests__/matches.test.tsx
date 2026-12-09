@@ -58,7 +58,10 @@ import { useSwipeProgress } from '../src/deck/swipeProgress'
 import { useChatted } from '../src/matches/chattedStore'
 import { resetMatches, useMatches } from '../src/matches/matchesStore'
 import { useStore } from '../src/state/store'
-import { colors } from '../src/theme'
+import { palettes } from '../src/theme'
+
+// The test phone reports a light colour scheme and the theme preference defaults to System.
+const colors = palettes.light
 
 const row = (o: Partial<MatchRow>): MatchRow => ({
   mint: 'M1',
@@ -132,7 +135,7 @@ describe('matches', () => {
     await renderWithProviders(<Matches />)
     await waitFor(() => expect(screen.getByText('WIF')).toBeTruthy())
     // One since-match figure per row: the status line (red for a Situationship), no right-hand %.
-    expect(color(screen.getByText('Situationship · \u221212.0%'))).toBe('#FF3B5C')
+    expect(color(screen.getByText('Situationship · \u221212.0%'))).toBe(colors.down)
     expect(screen.queryByText('\u221212.0%')).toBeNull()
     expect(screen.queryByLabelText('Break up with WIF')).toBeNull()
     expect(screen.getByLabelText('Share WIF')).toBeTruthy()

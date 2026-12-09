@@ -131,7 +131,7 @@ describe('Match screen', () => {
       expect(screen.getByText('$5.00')).toBeTruthy()
       expect(screen.getByText('0.00121 PAXG')).toBeTruthy()
       expect(screen.getByText('$4,132')).toBeTruthy()
-      expect(screen.queryByText('Paper')).toBeNull()
+      expect(screen.queryByTestId('flirt-badge')).toBeNull()
       expect(screen.getByText('Solscan receipt')).toBeTruthy()
     })
 
@@ -147,7 +147,7 @@ describe('Match screen', () => {
       await render(<MatchOverlayHost />)
       expect(screen.getByText(/Flirt dinner with/)).toBeTruthy()
       expect(screen.getByText('Flirt position')).toBeTruthy()
-      expect(screen.getByText('Paper')).toBeTruthy()
+      expect(screen.getByTestId('flirt-badge').props.children).toBe('Flirt')
       expect(screen.getByText('Date fund left')).toBeTruthy()
       expect(screen.getByText('$950.00')).toBeTruthy()
       expect(screen.getByText('Devnet receipt on Solscan')).toBeTruthy()

@@ -2,7 +2,7 @@ import type { ChartPoint } from '../api/client'
 import { memo } from 'react'
 import { View } from 'react-native'
 import Svg, { Circle, Polygon, Polyline } from 'react-native-svg'
-import { colors } from '../theme'
+import { useTheme } from '../useTheme'
 
 export function sparklinePath(points: ChartPoint[], width: number, height: number) {
   const pad = 3
@@ -62,10 +62,12 @@ interface Props {
 }
 
 export const Sparkline = memo(function Sparkline({ points, width = 280, height = 56, area }: Props) {
+  const { colors } = useTheme()
+
   if (area) return <AreaSparkline points={points} width={width} height={height} />
   const { points: pts, up } = sparklinePath(points, width, height)
   const placeholder = points.length < 2
-  const stroke = placeholder ? colors.border : up ? colors.green : colors.red
+  const stroke = placeholder ? colors.line : up ? colors.up : colors.down
   return (
     <View style={{ height, width: '100%' }}>
       <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
@@ -87,8 +89,10 @@ export const Sparkline = memo(function Sparkline({ points, width = 280, height =
 export const AREA_OPACITY = 0.1
 
 function AreaSparkline({ points, width, height }: { points: ChartPoint[]; width: number; height: number }) {
+  const { colors } = useTheme()
+
   const a = sparklineArea(points, width, height)
-  const stroke = a.end === null ? colors.border : a.up ? colors.up : colors.down
+  const stroke = a.end === null ? colors.line : a.up ? colors.up : colors.down
   return (
     <View style={{ height, width: '100%' }} testID="sparkline-area">
       <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">

@@ -7,10 +7,12 @@ import { useBankroll } from '../dates/bankrollStore'
 import { formatSignedPct, formatSignedUsd, formatUsd } from '../dates/money'
 import { realPosition } from '../dates/position'
 import type { MatchEntry } from '../matches/matchesStore'
-import { colors, fonts, radii, spacing, typography } from '../theme'
+import { fonts, radii, spacing, type Theme, type Palette } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 
 const TIER_SHORT: Record<Tier, string> = { coffee: 'Coffee', dinner: 'Dinner', weekend: 'Weekend', custom: 'Custom' }
-const tone = (n: number | null) => (n === null || n === 0 ? colors.muted : n < 0 ? colors.down : colors.up)
+const tone = (colors: Palette, n: number | null) =>
+  n === null || n === 0 ? colors.muted : n < 0 ? colors.down : colors.up
 
 export interface DatingRow {
   mint: string
@@ -22,6 +24,9 @@ export interface DatingRow {
 
 /** "Dating": who you're on a date with right now, with the change since the date started. */
 function DatingList({ rows }: { rows: DatingRow[] }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.list}>
       <Text style={styles.listTitle}>{copy.bankroll.openDates}</Text>
@@ -40,7 +45,7 @@ function DatingList({ rows }: { rows: DatingRow[] }) {
               {p.symbol}
             </Text>
             <Text style={styles.tier}>{TIER_SHORT[p.tier ?? 'custom']}</Text>
-            <Text style={[styles.pct, { color: tone(p.pnlPct) }]}>{formatSignedPct(p.pnlPct)}</Text>
+            <Text style={[styles.pct, { color: tone(colors, p.pnlPct) }]}>{formatSignedPct(p.pnlPct)}</Text>
           </View>
         ))
       )}
@@ -49,6 +54,8 @@ function DatingList({ rows }: { rows: DatingRow[] }) {
 }
 
 function Header() {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.header}>
       <Text style={styles.eyebrow}>{copy.me.myDates}</Text>
@@ -66,6 +73,9 @@ function Header() {
 
 /** Flirt: the date fund (value and change vs its $1,000 start), dating vs free, and who you're dating. */
 function FlirtDates() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const bankroll = useBankroll((s) => s.bankroll)
   const status = useBankroll((s) => s.status)
 
@@ -90,7 +100,7 @@ function FlirtDates() {
       <Text style={styles.label}>{copy.me.dateFund}</Text>
       <View style={styles.valueRow}>
         <Text style={styles.value}>{formatUsd(bankroll.valueUsd)}</Text>
-        <Text style={[styles.change, { color: tone(Math.round(bankroll.changePct * 10) / 10) }]}>
+        <Text style={[styles.change, { color: tone(colors, Math.round(bankroll.changePct * 10) / 10) }]}>
           {formatSignedPct(bankroll.changePct)}
         </Text>
       </View>
@@ -124,6 +134,9 @@ export function commitTotals(items: MatchEntry[]) {
 
 /** Commit: what the real positions are worth now, their P&L, and who you're dating. */
 function CommitDates({ items }: { items: MatchEntry[] }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const { valueUsd, pnlUsd, rows } = commitTotals(items)
   return (
     <>
@@ -131,7 +144,7 @@ function CommitDates({ items }: { items: MatchEntry[] }) {
       <View style={styles.valueRow}>
         <Text style={styles.value}>{formatUsd(valueUsd)}</Text>
         {rows.length > 0 ? (
-          <Text style={[styles.change, { color: tone(pnlUsd) }]}>{formatSignedUsd(pnlUsd)}</Text>
+          <Text style={[styles.change, { color: tone(colors, pnlUsd) }]}>{formatSignedUsd(pnlUsd)}</Text>
         ) : null}
       </View>
       <DatingList rows={rows} />
@@ -141,6 +154,8 @@ function CommitDates({ items }: { items: MatchEntry[] }) {
 
 /** Me tab "My dates" card. Flirt reads the date fund; Commit reads the real matches (`items`). */
 export function MyDatesCard({ network, items }: { network: 'devnet' | 'mainnet'; items: MatchEntry[] }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.card} testID="my-dates">
       <Header />
@@ -149,33 +164,34 @@ export function MyDatesCard({ network, items }: { network: 'devnet' | 'mainnet';
   )
 }
 
-const styles = StyleSheet.create({
-  card: { marginHorizontal: 14, marginTop: 10, padding: 14, borderRadius: radii.md, backgroundColor: colors.surface },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  eyebrow: { ...typography.eyebrow },
-  seeAll: { fontFamily: fonts.uiSemiBold, color: colors.crush, fontSize: 13 },
-  label: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 10 },
-  valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 2 },
-  value: { fontFamily: fonts.display, color: colors.text, fontSize: 34, letterSpacing: -0.6 },
-  change: { fontFamily: fonts.uiBold, fontSize: 14 },
-  bar: {
-    flexDirection: 'row',
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
-    backgroundColor: colors.surface2,
-    marginTop: 10,
-    marginBottom: 6,
-  },
-  split: { flexDirection: 'row', justifyContent: 'space-between' },
-  small: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12 },
-  muted: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, paddingVertical: spacing.sm },
-  skeleton: { height: 64, marginTop: 10, borderRadius: radii.sm, backgroundColor: colors.surface2 },
-  list: { marginTop: 12 },
-  listTitle: { ...typography.eyebrow, fontSize: 11, marginBottom: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  symbol: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
-  tier: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, flex: 1 },
-  pct: { fontFamily: fonts.uiBold, fontSize: 15 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    card: { marginHorizontal: 14, marginTop: 10, padding: 14, borderRadius: radii.md, backgroundColor: colors.surface },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    eyebrow: { ...typography.eyebrow },
+    seeAll: { fontFamily: fonts.uiSemiBold, color: colors.crush, fontSize: 13 },
+    label: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 10 },
+    valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 2 },
+    value: { fontFamily: fonts.display, color: colors.text, fontSize: 34, letterSpacing: -0.6 },
+    change: { fontFamily: fonts.uiBold, fontSize: 14 },
+    bar: {
+      flexDirection: 'row',
+      height: 8,
+      borderRadius: 4,
+      overflow: 'hidden',
+      backgroundColor: colors.surface2,
+      marginTop: 10,
+      marginBottom: 6,
+    },
+    split: { flexDirection: 'row', justifyContent: 'space-between' },
+    small: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12 },
+    muted: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, paddingVertical: spacing.sm },
+    skeleton: { height: 64, marginTop: 10, borderRadius: radii.sm, backgroundColor: colors.surface2 },
+    list: { marginTop: 12 },
+    listTitle: { ...typography.eyebrow, fontSize: 11, marginBottom: 2 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9 },
+    divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    symbol: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
+    tier: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, flex: 1 },
+    pct: { fontFamily: fonts.uiBold, fontSize: 15 },
+  })

@@ -6,7 +6,8 @@ import { Button } from '../components/Button'
 import { copy } from '../copy'
 import { formatEntryPrice, formatQty, formatSignedUsd } from '../dates/money'
 import { dropLossUsd } from '../dates/tiers'
-import { colors, fonts, radii, spacing } from '../theme'
+import { fonts, radii, spacing, type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { useConfirm, type ConfirmDate, type ConfirmQuote, type PracticeConfirm } from './confirmStore'
 
 interface Props {
@@ -24,6 +25,9 @@ interface Props {
 const HIGH_IMPACT_PCT = 5
 
 function Row({ label, value, tone }: { label: string; value: string; tone?: 'down' | 'crush' }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
@@ -41,6 +45,8 @@ function Row({ label, value, tone }: { label: string; value: string; tone?: 'dow
 }
 
 function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -64,6 +70,8 @@ function Head({
   title: string
   sub: ReactNode
 }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.head}>
       <Avatar name={symbol} uri={imageUrl} size={44} />
@@ -77,6 +85,8 @@ function Head({
 
 /** Real confirm sheet. A buy is a date (mockup step 4); a sell keeps the plain Cancel / Confirm sheet. */
 export function ConfirmSheet({ quote, side, percent, date, onConfirm, onCancel, onChange }: Props) {
+  const styles = useThemedStyles(makeStyles)
+
   const impactHigh = quote.priceImpactPct > HIGH_IMPACT_PCT
   if (side === 'buy') {
     const back = onChange ?? onCancel
@@ -141,6 +151,8 @@ export function PracticeConfirmSheet({
   onConfirm: () => void
   onChange: () => void
 }) {
+  const styles = useThemedStyles(makeStyles)
+
   const { symbol, imageUrl, tier, usd, priceUsd } = practice
   const qty = priceUsd !== null && priceUsd > 0 ? usd / priceUsd : null
   return (
@@ -198,53 +210,54 @@ export function ConfirmSheetHost() {
   )
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,15,17,0.78)' },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.card,
-    borderTopRightRadius: radii.card,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: spacing.lg,
-    gap: 12,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.line,
-    marginBottom: 6,
-  },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  grow: { flex: 1, minWidth: 0 },
-  title: { fontFamily: fonts.display, color: colors.text, fontSize: 24, letterSpacing: -0.5 },
-  bigTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 28, letterSpacing: -0.5 },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  sub: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13 },
-  tag: {
-    fontFamily: fonts.uiBold,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.crush,
-    backgroundColor: '#7C8CFF22',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
-  receipt: { backgroundColor: colors.surface2, borderRadius: 16, padding: 16, gap: 10 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
-  rowLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 15 },
-  rowValue: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1, textAlign: 'right' },
-  line: { color: colors.text, fontFamily: fonts.uiSemiBold, fontSize: 16 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: 4 },
-  meta: { color: colors.muted, fontFamily: fonts.mono, fontSize: 13 },
-  danger: { color: colors.down },
-  buttons: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  btn: { flex: 1 },
-  link: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 14, textAlign: 'center', padding: spacing.xs },
-  note: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center' },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radii.card,
+      borderTopRightRadius: radii.card,
+      paddingHorizontal: 20,
+      paddingTop: 10,
+      paddingBottom: spacing.lg,
+      gap: 12,
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.line,
+      marginBottom: 6,
+    },
+    head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    grow: { flex: 1, minWidth: 0 },
+    title: { fontFamily: fonts.display, color: colors.text, fontSize: 24, letterSpacing: -0.5 },
+    bigTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 28, letterSpacing: -0.5 },
+    subRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+    sub: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13 },
+    tag: {
+      fontFamily: fonts.uiBold,
+      fontSize: 11,
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+      color: colors.crush,
+      backgroundColor: colors.crushTint,
+      borderRadius: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      overflow: 'hidden',
+    },
+    receipt: { backgroundColor: colors.surface2, borderRadius: 16, padding: 16, gap: 10 },
+    row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+    rowLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 15 },
+    rowValue: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1, textAlign: 'right' },
+    line: { color: colors.text, fontFamily: fonts.uiSemiBold, fontSize: 16 },
+    divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginVertical: 4 },
+    meta: { color: colors.muted, fontFamily: fonts.mono, fontSize: 13 },
+    danger: { color: colors.down },
+    buttons: { flexDirection: 'row', gap: 12, marginTop: 4 },
+    btn: { flex: 1 },
+    link: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 14, textAlign: 'center', padding: spacing.xs },
+    note: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center' },
+  })

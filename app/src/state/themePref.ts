@@ -15,8 +15,8 @@ interface ThemePrefState {
 }
 
 /**
- * The user's theme choice (System / Dark / Light), persisted in AsyncStorage. Only stored for now: the palette
- * still follows the dark Cherry theme until theming reads this.
+ * The user's theme choice (System / Dark / Light), persisted in AsyncStorage. `useTheme()` resolves it into the
+ * active palette.
  */
 export const useThemePref = create<ThemePrefState>()(
   persist(

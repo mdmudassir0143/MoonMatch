@@ -15,7 +15,8 @@ import { INITIAL_VISIBLE_ROWS, ownRowPin } from '../../src/flames/ownRow'
 import { WalletDatesSheet, type DatesSheetTarget } from '../../src/flames/WalletDatesSheet'
 import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { useStore } from '../../src/state/store'
-import { colors, fonts, radii, spacing, typography } from '../../src/theme'
+import { fonts, radii, spacing, type Theme } from '../../src/theme'
+import { useTheme, useThemedStyles } from '../../src/useTheme'
 
 const EMPTY = `No Tastemakers yet. Make ${TASTE.minPicks} picks to get on the board`
 
@@ -64,6 +65,9 @@ function FlamesRow({
   testID?: string
   onPress: (v: RowView) => void
 }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <Pressable
       testID={testID}
@@ -120,6 +124,9 @@ const toView = (r: LeaderRow, index: number): RowView => ({
 
 /** Hall of Flames: the best taste on Moonmatch, for the app's current mode, by deck; the user's own row is highlighted or pinned. */
 export default function LeaderboardScreen() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const wallet = useStore((s) => s.wallet)
   const me = useStore((s) => s.me)
   // The board follows the app's mode (Practice / Real), live.
@@ -235,33 +242,34 @@ export default function LeaderboardScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  title: { ...typography.title, paddingHorizontal: 20, paddingTop: spacing.md },
-  filters: { gap: spacing.sm, paddingVertical: spacing.md },
-  segment: { paddingHorizontal: 14 },
-  list: { flexGrow: 1, paddingBottom: spacing.sm },
-  emptyWrap: { alignItems: 'center', gap: 12, paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
-  empty: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: radii.md,
-    borderWidth: 2,
-  },
-  mine: { backgroundColor: colors.surface },
-  pressed: { backgroundColor: colors.surface2 },
-  rank: { width: 28, fontFamily: fonts.display, fontSize: 17, color: colors.muted, textAlign: 'center' },
-  grow: { flex: 1, minWidth: 0 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  name: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
-  skr: { fontFamily: fonts.uiBold, color: colors.muted, fontSize: 11, letterSpacing: 0.6 },
-  line: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
-  score: { fontFamily: fonts.display, fontSize: 17 },
-  scoreLabel: { ...typography.eyebrow, textAlign: 'right', paddingHorizontal: 22, paddingBottom: 4 },
-  pinned: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 6 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    title: { ...typography.title, paddingHorizontal: 20, paddingTop: spacing.md },
+    filters: { gap: spacing.sm, paddingVertical: spacing.md },
+    segment: { paddingHorizontal: 14 },
+    list: { flexGrow: 1, paddingBottom: spacing.sm },
+    emptyWrap: { alignItems: 'center', gap: 12, paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
+    empty: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginHorizontal: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: radii.md,
+      borderWidth: 2,
+    },
+    mine: { backgroundColor: colors.surface },
+    pressed: { backgroundColor: colors.surface2 },
+    rank: { width: 28, fontFamily: fonts.display, fontSize: 17, color: colors.muted, textAlign: 'center' },
+    grow: { flex: 1, minWidth: 0 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    name: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
+    skr: { fontFamily: fonts.uiBold, color: colors.muted, fontSize: 11, letterSpacing: 0.6 },
+    line: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
+    score: { fontFamily: fonts.display, fontSize: 17 },
+    scoreLabel: { ...typography.eyebrow, textAlign: 'right', paddingHorizontal: 22, paddingBottom: 4 },
+    pinned: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 6 },
+  })

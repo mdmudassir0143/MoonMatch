@@ -39,7 +39,8 @@ import { changeSinceMatch, markerX } from '../../src/matches/relationship'
 import { useStore } from '../../src/state/store'
 import { SellPicker, type SellPercent } from '../../src/swap/SellPicker'
 import { useSwap } from '../../src/swap/useSwap'
-import { colors, fonts, radii, spacing, typography } from '../../src/theme'
+import { fonts, radii, spacing, type Theme, type Palette } from '../../src/theme'
+import { useTheme, useThemedStyles } from '../../src/useTheme'
 
 const TFS = [
   { label: '1H', tf: 'minute' },
@@ -128,6 +129,9 @@ function useProfileMode(
 }
 
 function Block({ title, icon, children }: { title: string; icon?: IconName; children: ReactNode }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.block}>
       <View style={styles.eyebrowRow}>
@@ -139,15 +143,18 @@ function Block({ title, icon, children }: { title: string; icon?: IconName; chil
   )
 }
 
-const PROMPT_ICON: Record<Prompt['id'], { name: IconName; color: string }> = {
+const PROMPT_ICON = (colors: Palette): Record<Prompt['id'], { name: IconName; color: string }> => ({
   red: { name: 'flag', color: colors.down },
   green: { name: 'shield-check', color: colors.up },
   smart: { name: 'brain', color: colors.crush },
   admirers: { name: 'users-three', color: colors.muted },
-}
+})
 
 function PromptBlock({ prompt, loading }: { prompt: Prompt; loading?: boolean }) {
-  const icon = PROMPT_ICON[prompt.id]
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
+  const icon = PROMPT_ICON(colors)[prompt.id]
   return (
     <View style={styles.block} testID={`prompt-${prompt.id}`}>
       <View style={styles.eyebrowRow}>
@@ -171,10 +178,17 @@ function PositionBlock({
   symbol: string
   practice: boolean
 }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const head = (
     <View style={styles.eyebrowRow}>
       <Text style={styles.eyebrow}>{practice ? copy.dating.practicePosition : copy.dating.yourPosition}</Text>
-      {practice ? <Text style={styles.paper}>{copy.dating.paper}</Text> : null}
+      {practice ? (
+        <Text testID="flirt-badge" style={styles.paper}>
+          {copy.dating.paper}
+        </Text>
+      ) : null}
     </View>
   )
   if (!position) {
@@ -221,6 +235,9 @@ function PositionBlock({
 
 /** "Last 24h": buys vs sells from the pool, a two-colour bar and who traded; nothing when the pool has no counts. */
 function TradesBlock({ card }: { card: TokenCardData }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const t = trades24h(card)
   if (!t) return null
   return (
@@ -248,6 +265,8 @@ function TradesBlock({ card }: { card: TokenCardData }) {
 }
 
 function Skeleton({ rows = 3 }: { rows?: number }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={{ gap: spacing.sm }}>
       {Array.from({ length: rows }, (_, i) => (
@@ -258,6 +277,8 @@ function Skeleton({ rows = 3 }: { rows?: number }) {
 }
 
 function SectionError({ onRetry, what }: { onRetry: () => void; what: string }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.errorRow}>
       <Text style={styles.dim}>{`Couldn't load ${what}`}</Text>
@@ -269,6 +290,9 @@ function SectionError({ onRetry, what }: { onRetry: () => void; what: string }) 
 }
 
 function Trend({ pct, size = 15 }: { pct: number | null; size?: number }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   if (pct === null || !Number.isFinite(pct)) return <Text style={[styles.trendText, { fontSize: size }]}>n/a</Text>
   const up = pct >= 0
   const color = up ? colors.up : colors.down
@@ -281,6 +305,9 @@ function Trend({ pct, size = 15 }: { pct: number | null; size?: number }) {
 }
 
 function ProfileChart({ points, matchedAtSec }: { points: ChartPoint[]; matchedAtSec: number | null }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const W = 320
   const H = 140
   const { points: pts, up } = sparklinePath(points, W, H)
@@ -324,6 +351,9 @@ function RoundAction({
   disabled: boolean
   onPress: () => void
 }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -350,6 +380,9 @@ function RoundAction({
 }
 
 export default function TokenProfile() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const params = useLocalSearchParams<{ mint: string; network?: string; from?: string }>()
   const mint = params.mint
   const network = useStore((s) => s.network)
@@ -690,98 +723,99 @@ export default function TokenProfile() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  grow: { flex: 1, minWidth: 0 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { ...typography.display, fontSize: 28, flexShrink: 1 },
-  subtitle: { ...typography.muted, fontSize: 13, marginTop: 2 },
-  scroll: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: 10 },
-  priceRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: 4 },
-  price: { ...typography.display, fontSize: 30 },
-  trend: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  trendText: { fontFamily: fonts.uiSemiBold, color: colors.muted },
-  chartWrap: { gap: spacing.sm },
-  block: { backgroundColor: colors.surface, borderRadius: radii.md, padding: 14, gap: 6 },
-  sinceCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  status: { ...typography.display, fontSize: 24 },
-  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  eyebrow: { ...typography.eyebrow },
-  promptBody: { fontFamily: fonts.ui, color: colors.text, fontSize: 16, lineHeight: 22 },
-  monoBody: { fontFamily: fonts.mono, fontSize: 13 },
-  axis: { ...typography.muted, fontSize: 12, textAlign: 'center' },
-  tradesLine: { fontFamily: fonts.uiSemiBold, fontSize: 16, lineHeight: 22 },
-  tradesSep: { color: colors.muted },
-  tradesBar: {
-    flexDirection: 'row',
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-    backgroundColor: colors.surface2,
-    marginTop: 2,
-  },
-  tradesDetail: { ...typography.muted, fontSize: 13 },
-  skeleton: { height: 24, borderRadius: radii.sm, backgroundColor: colors.surface2 },
-  errorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  retry: {
-    borderWidth: 1,
-    borderColor: colors.brand,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  retryText: { color: colors.brand, fontFamily: fonts.uiBold },
-  dim: { ...typography.muted },
-  text: { ...typography.body },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 28 },
-  when: { width: 64 },
-  mono: { ...typography.mono },
-  label: { color: colors.crush, fontFamily: fonts.uiBold, fontSize: 12, flex: 1 },
-  rowEnd: { marginLeft: 'auto', color: colors.text, fontFamily: fonts.uiBold, fontSize: 14 },
-  side: { fontFamily: fonts.uiBold, fontSize: 13, textTransform: 'uppercase', width: 40 },
-  swipeBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 18,
-    paddingVertical: 14,
-    paddingHorizontal: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    minHeight: 92,
-  },
-  matchedBar: { gap: 10, padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
-  dateRow: { flexDirection: 'row', gap: 10 },
-  paper: {
-    fontFamily: fonts.uiBold,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.crush,
-    backgroundColor: '#7C8CFF22',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
-  posTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 4 },
-  posValue: { ...typography.display, fontSize: 30 },
-  posPnl: { alignItems: 'flex-end' },
-  pnl: { fontFamily: fonts.uiBold, fontSize: 17 },
-  pnlPct: { fontFamily: fonts.uiBold, fontSize: 14 },
-  posRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
-  posStrong: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
-  round: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  roundFill: { backgroundColor: colors.brand },
-  pressed: { transform: [{ scale: 0.94 }] },
-  off: { opacity: 0.45 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.sm,
+    },
+    grow: { flex: 1, minWidth: 0 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    name: { ...typography.display, fontSize: 28, flexShrink: 1 },
+    subtitle: { ...typography.muted, fontSize: 13, marginTop: 2 },
+    scroll: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: 10 },
+    priceRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: 4 },
+    price: { ...typography.display, fontSize: 30 },
+    trend: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    trendText: { fontFamily: fonts.uiSemiBold, color: colors.muted },
+    chartWrap: { gap: spacing.sm },
+    block: { backgroundColor: colors.surface, borderRadius: radii.md, padding: 14, gap: 6 },
+    sinceCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+    status: { ...typography.display, fontSize: 24 },
+    eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    eyebrow: { ...typography.eyebrow },
+    promptBody: { fontFamily: fonts.ui, color: colors.text, fontSize: 16, lineHeight: 22 },
+    monoBody: { fontFamily: fonts.mono, fontSize: 13 },
+    axis: { ...typography.muted, fontSize: 12, textAlign: 'center' },
+    tradesLine: { fontFamily: fonts.uiSemiBold, fontSize: 16, lineHeight: 22 },
+    tradesSep: { color: colors.muted },
+    tradesBar: {
+      flexDirection: 'row',
+      height: 6,
+      borderRadius: 3,
+      overflow: 'hidden',
+      backgroundColor: colors.surface2,
+      marginTop: 2,
+    },
+    tradesDetail: { ...typography.muted, fontSize: 13 },
+    skeleton: { height: 24, borderRadius: radii.sm, backgroundColor: colors.surface2 },
+    errorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+    retry: {
+      borderWidth: 1,
+      borderColor: colors.brand,
+      borderRadius: radii.pill,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs,
+    },
+    retryText: { color: colors.brand, fontFamily: fonts.uiBold },
+    dim: { ...typography.muted },
+    text: { ...typography.body },
+    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 28 },
+    when: { width: 64 },
+    mono: { ...typography.mono },
+    label: { color: colors.crush, fontFamily: fonts.uiBold, fontSize: 12, flex: 1 },
+    rowEnd: { marginLeft: 'auto', color: colors.text, fontFamily: fonts.uiBold, fontSize: 14 },
+    side: { fontFamily: fonts.uiBold, fontSize: 13, textTransform: 'uppercase', width: 40 },
+    swipeBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 18,
+      paddingVertical: 14,
+      paddingHorizontal: spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+      minHeight: 92,
+    },
+    matchedBar: { gap: 10, padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
+    dateRow: { flexDirection: 'row', gap: 10 },
+    paper: {
+      fontFamily: fonts.uiBold,
+      fontSize: 11,
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+      color: colors.crush,
+      backgroundColor: colors.crushTint,
+      borderRadius: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      overflow: 'hidden',
+    },
+    posTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 4 },
+    posValue: { ...typography.display, fontSize: 30 },
+    posPnl: { alignItems: 'flex-end' },
+    pnl: { fontFamily: fonts.uiBold, fontSize: 17 },
+    pnlPct: { fontFamily: fonts.uiBold, fontSize: 14 },
+    posRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+    posStrong: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
+    round: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+    roundFill: { backgroundColor: colors.brand },
+    pressed: { transform: [{ scale: 0.94 }] },
+    off: { opacity: 0.45 },
+  })

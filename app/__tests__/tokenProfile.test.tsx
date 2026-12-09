@@ -143,7 +143,7 @@ describe('token profile', () => {
       m.api.token.mockResolvedValue(busy)
       await render()
       await waitFor(() => expect(screen.getByText('Last 24h')).toBeTruthy())
-      const { colors } = await import('../src/theme')
+      const colors = (await import('../src/theme')).palettes.light
       const { StyleSheet } = await import('react-native')
       const color = (t: string) => StyleSheet.flatten(screen.getByText(t).props.style).color
       expect(screen.getByText('1,400 buys')).toBeTruthy()
@@ -307,7 +307,7 @@ describe('token profile', () => {
         await render()
         await waitFor(() => expect(screen.getByText('$52.10')).toBeTruthy())
         expect(screen.getByText('Flirt position')).toBeTruthy()
-        expect(screen.getByText('Paper')).toBeTruthy()
+        expect(screen.getByTestId('flirt-badge').props.children).toBe('Flirt')
         expect(screen.getByText('invested $50.00')).toBeTruthy()
         expect(screen.getByText('+$2.10')).toBeTruthy()
         expect(screen.getByText('+4.2%')).toBeTruthy()
@@ -375,7 +375,7 @@ describe('token profile', () => {
         expect(screen.getByText('+$2.50')).toBeTruthy()
         expect(screen.getByText('+50.0%')).toBeTruthy()
         expect(screen.getByText('Dinner date · 2 days ago')).toBeTruthy()
-        expect(screen.queryByText('Paper')).toBeNull()
+        expect(screen.queryByTestId('flirt-badge')).toBeNull()
         await fireEvent.press(screen.getByLabelText('Another date'))
         await waitFor(() => expect(m.anotherDate).toHaveBeenCalledWith(expect.objectContaining({ mint: 'MINT1' })))
       })

@@ -6,11 +6,15 @@ import { Chip } from '../src/components/Chip'
 import { Icon } from '../src/components/Icon'
 import { copy } from '../src/copy'
 import { useStore } from '../src/state/store'
-import { colors, fonts, radii, typography } from '../src/theme'
+import { fonts, radii, type Theme } from '../src/theme'
+import { useTheme, useThemedStyles } from '../src/useTheme'
 
 const t = copy.tutorial
 
 function SwipeArt() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.art}>
       <View style={[styles.action, { backgroundColor: colors.surface }]}>
@@ -24,6 +28,9 @@ function SwipeArt() {
 }
 
 function IntroArt() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.artColumn}>
       <View style={styles.logo}>
@@ -36,6 +43,9 @@ function IntroArt() {
 }
 
 function ModesArt() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.art}>
       <View style={[styles.mode, styles.modeOn]}>
@@ -59,6 +69,8 @@ const CARDS: { title: string; body: string; art: ReactNode }[] = [
  * the root navigator's guards then move on to the deck.
  */
 export default function Tutorial() {
+  const styles = useThemedStyles(makeStyles)
+
   const [index, setIndex] = useState(0)
   const done = () => useStore.getState().markTutorialSeen()
   const last = index === CARDS.length - 1
@@ -84,34 +96,35 @@ export default function Tutorial() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink, paddingHorizontal: 20 },
-  segments: { flexDirection: 'row', gap: 6, paddingTop: 16 },
-  segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surface2 },
-  segmentOn: { backgroundColor: colors.text },
-  content: { flex: 1, justifyContent: 'center', paddingHorizontal: 4 },
-  art: { flexDirection: 'row', gap: 12, marginBottom: 28 },
-  artColumn: { gap: 10, marginBottom: 28, alignItems: 'flex-start' },
-  logo: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: colors.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  action: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-  mode: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-  },
-  modeOn: { backgroundColor: colors.text },
-  modeText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 14 },
-  title: { ...typography.title, fontSize: 36, lineHeight: 40 },
-  body: { fontFamily: fonts.ui, color: colors.muted, fontSize: 16, lineHeight: 24, marginTop: 14 },
-  skip: { alignItems: 'center', paddingVertical: 16 },
-  skipText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink, paddingHorizontal: 20 },
+    segments: { flexDirection: 'row', gap: 6, paddingTop: 16 },
+    segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surface2 },
+    segmentOn: { backgroundColor: colors.text },
+    content: { flex: 1, justifyContent: 'center', paddingHorizontal: 4 },
+    art: { flexDirection: 'row', gap: 12, marginBottom: 28 },
+    artColumn: { gap: 10, marginBottom: 28, alignItems: 'flex-start' },
+    logo: {
+      width: 56,
+      height: 56,
+      borderRadius: 18,
+      backgroundColor: colors.brand,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    action: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+    mode: {
+      minHeight: 40,
+      justifyContent: 'center',
+      paddingHorizontal: 16,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surface2,
+    },
+    modeOn: { backgroundColor: colors.text },
+    modeText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 14 },
+    title: { ...typography.title, fontSize: 36, lineHeight: 40 },
+    body: { fontFamily: fonts.ui, color: colors.muted, fontSize: 16, lineHeight: 24, marginTop: 14 },
+    skip: { alignItems: 'center', paddingVertical: 16 },
+    skipText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15 },
+  })

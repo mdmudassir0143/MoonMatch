@@ -24,9 +24,13 @@ import { useUndoStack } from '../../src/deck/useUndoStack'
 import { resolveMatchedSwipeTracked, useMatches } from '../../src/matches/matchesStore'
 import { modeSwitchLocked, useSwipeProgress } from '../../src/deck/swipeProgress'
 import { useStore } from '../../src/state/store'
-import { colors, fonts, radii, spacing, typography } from '../../src/theme'
+import { fonts, radii, spacing, type Theme } from '../../src/theme'
+import { useTheme, useThemedStyles } from '../../src/useTheme'
 
 export default function DeckScreen() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const activeDeck = useStore((s) => s.activeDeck)
   const setDeck = useStore((s) => s.setDeck)
   const dealbreakers = useStore((s) => s.dealbreakers)
@@ -226,10 +230,15 @@ export default function DeckScreen() {
 }
 
 function Centered({ children }: { children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles)
+
   return <View style={styles.centered}>{children}</View>
 }
 
 function SkeletonCard() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.skeleton}>
       <View style={styles.skAvatar} />
@@ -242,47 +251,54 @@ function SkeletonCard() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-  },
-  brand: { fontFamily: fonts.display, color: colors.brand, fontSize: 28, letterSpacing: -0.6 },
-  modeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  likes: { fontFamily: fonts.uiMedium, fontSize: 12, color: colors.muted },
-  passport: { paddingHorizontal: spacing.md, paddingVertical: 12 },
-  bank: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-  },
-  bankPressed: { backgroundColor: colors.surface2 },
-  bankLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13 },
-  bankValue: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
-  body: { flex: 1 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
-  title: { ...typography.display, fontSize: 22, textAlign: 'center' },
-  skeleton: {
-    flex: 1,
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.md,
-    borderRadius: radii.card,
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    gap: spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  skAvatar: { width: 148, height: 148, borderRadius: 74, backgroundColor: colors.surface2 },
-  skLine: { height: 20, borderRadius: radii.sm, backgroundColor: colors.surface2 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm,
+    },
+    brand: { fontFamily: fonts.display, color: colors.brand, fontSize: 28, letterSpacing: -0.6 },
+    modeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    likes: { fontFamily: fonts.uiMedium, fontSize: 12, color: colors.muted },
+    passport: { paddingHorizontal: spacing.md, paddingVertical: 12 },
+    bank: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginHorizontal: spacing.md,
+      marginTop: spacing.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+    },
+    bankPressed: { backgroundColor: colors.surface2 },
+    bankLabel: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13 },
+    bankValue: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 14 },
+    body: { flex: 1 },
+    centered: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+    },
+    title: { ...typography.display, fontSize: 22, textAlign: 'center' },
+    skeleton: {
+      flex: 1,
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.md,
+      borderRadius: radii.card,
+      backgroundColor: colors.surface,
+      padding: spacing.md,
+      gap: spacing.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    skAvatar: { width: 148, height: 148, borderRadius: 74, backgroundColor: colors.surface2 },
+    skLine: { height: 20, borderRadius: radii.sm, backgroundColor: colors.surface2 },
+  })

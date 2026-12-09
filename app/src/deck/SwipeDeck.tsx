@@ -18,7 +18,8 @@ import type { ChartPoint } from '../api/client'
 import { Attribution } from '../components/Attribution'
 import { Icon, type IconName } from '../components/Icon'
 import { copy } from '../copy'
-import { colors, fonts, spacing } from '../theme'
+import { fonts, spacing, type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { createCommitGuard, type CommitGuard } from './commitGuard'
 import { PendingOverlay } from './PendingOverlay'
 import { TokenCard } from './TokenCard'
@@ -80,6 +81,9 @@ const StackCard = memo(function StackCard({
   onTap,
   ref,
 }: StackCardProps) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const { width } = useWindowDimensions()
   const tx = useSharedValue(0)
   const ty = useSharedValue(0)
@@ -253,6 +257,9 @@ export function SwipeDeck({
   onCommitStart = noop,
   onCommitEnd = noop,
 }: Props) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const guard = useRef(createCommitGuard()).current
   const progress = useSharedValue(0)
   const busy = useRef(false)
@@ -354,6 +361,8 @@ function RoundButton({
   fill?: boolean
   onPress: () => void
 }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <Pressable
       onPress={onPress}
@@ -372,30 +381,31 @@ function RoundButton({
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  stack: { flex: 1, marginHorizontal: spacing.md, marginBottom: spacing.sm },
-  cardWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  buttons: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 18,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-  },
-  round: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
-  roundFill: { backgroundColor: colors.brand },
-  pressed: { opacity: 0.75, transform: [{ scale: 0.94 }] },
-  stamp: {
-    position: 'absolute',
-    zIndex: 2,
-    borderWidth: 4,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-  },
-  stampLike: { top: 44, left: 22, transform: [{ rotate: '-14deg' }], borderColor: colors.up },
-  stampNope: { top: 44, right: 22, transform: [{ rotate: '14deg' }], borderColor: colors.down },
-  stampCrush: { top: 150, alignSelf: 'center', transform: [{ rotate: '-8deg' }], borderColor: colors.crush },
-  stampText: { fontFamily: fonts.display, fontSize: 40, lineHeight: 48, letterSpacing: 1 },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1 },
+    stack: { flex: 1, marginHorizontal: spacing.md, marginBottom: spacing.sm },
+    cardWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+    buttons: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 18,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.xs,
+    },
+    round: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+    roundFill: { backgroundColor: colors.brand },
+    pressed: { opacity: 0.75, transform: [{ scale: 0.94 }] },
+    stamp: {
+      position: 'absolute',
+      zIndex: 2,
+      borderWidth: 4,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+    },
+    stampLike: { top: 44, left: 22, transform: [{ rotate: '-14deg' }], borderColor: colors.up },
+    stampNope: { top: 44, right: 22, transform: [{ rotate: '14deg' }], borderColor: colors.down },
+    stampCrush: { top: 150, alignSelf: 'center', transform: [{ rotate: '-8deg' }], borderColor: colors.crush },
+    stampText: { fontFamily: fonts.display, fontSize: 40, lineHeight: 48, letterSpacing: 1 },
+  })

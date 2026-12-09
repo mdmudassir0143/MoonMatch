@@ -1,6 +1,7 @@
 import { DEFAULT_DEALBREAKERS, type FlagId, type TokenCard } from '@moonmatch/shared'
 import type { ChartPoint, Holder } from '../api/client'
-import { colors, crushShades } from '../theme'
+import type { Palette } from '../theme'
+
 import { VERIFIED_MIN_GT_SCORE, top10IsRed } from './cardFacts'
 import { formatCompact, formatCount, formatPrice, shortWallet } from './format'
 
@@ -96,10 +97,12 @@ export function safetyTiles(card: TokenCard): SafetyTile[] {
 // ---------------------------------------------------------------------------------------------------------------
 // Admirers donut
 
-/** Crush shades for the top 3 wallets, then the rest of the top 10, then everyone else. */
-export const WALLET_SHADES = [colors.crush, crushShades.light, crushShades.lighter] as const
-export const REST_OF_TOP10 = crushShades.dim
-export const EVERYONE_ELSE = colors.line
+/** Crush shades for the top 3 wallets, then the rest of the top 10, then everyone else (from the active palette). */
+export const donutShades = (colors: Palette) => ({
+  wallets: [colors.crush, colors.crushLight, colors.crushLighter] as const,
+  restOfTop10: colors.crushDim,
+  everyoneElse: colors.line,
+})
 
 export interface DonutSlice {
   key: string
@@ -122,12 +125,14 @@ export interface LegendRow {
 export function admirerDonut(
   holders: Holder[] | null | undefined,
   top10Pct: number | null | undefined,
+  colors: Palette,
 ): { slices: DonutSlice[]; legend: LegendRow[] } {
   const top = (holders ?? [])
     .filter((h): h is Holder & { pct: number } => finite(h.pct))
     .slice(0, 3)
     .map((h) => ({ address: h.address, pct: clampPct(h.pct) }))
   const t10 = finite(top10Pct) ? clampPct(top10Pct) : null
+  const { wallets: WALLET_SHADES, restOfTop10: REST_OF_TOP10, everyoneElse: EVERYONE_ELSE } = donutShades(colors)
 
   if (top.length === 0) {
     if (t10 === null) return { slices: [{ key: 'else', pct: 100, color: EVERYONE_ELSE }], legend: [] }

@@ -2,7 +2,8 @@ import type { Network } from '@moonmatch/shared'
 import { StyleSheet, Text, View } from 'react-native'
 import { copy } from '../copy'
 import { useSwipeProgress } from '../deck/swipeProgress'
-import { colors, fonts, radii, spacing } from '../theme'
+import { fonts, radii, spacing, type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { Button } from './Button'
 import { Icon } from './Icon'
 import { requestNetwork } from './NetworkToggle'
@@ -13,6 +14,9 @@ import { requestNetwork } from './NetworkToggle'
  * acknowledgement still applies.
  */
 export function CrossModeBanner({ network }: { network: Network }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const mode = network === 'devnet' ? copy.practice : copy.real
   const swipeInFlight = useSwipeProgress((s) => s.mint !== null)
   return (
@@ -31,21 +35,22 @@ export function CrossModeBanner({ network }: { network: Network }) {
   )
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    gap: 10,
-    padding: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    backgroundColor: colors.ink,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-  },
-  text: { flex: 1, fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 14 },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    wrap: {
+      gap: 10,
+      padding: spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+      backgroundColor: colors.ink,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      padding: 12,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+    },
+    text: { flex: 1, fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 14 },
+  })

@@ -31,7 +31,8 @@ import { useMatches } from '../../src/matches/matchesStore'
 import { useNetworkMatches } from '../../src/matches/useNetworkMatches'
 import { changeSinceMatch, formatMatchDate } from '../../src/matches/relationship'
 import { useStore } from '../../src/state/store'
-import { colors, fonts, radii, spacing } from '../../src/theme'
+import { fonts, radii, spacing, type Theme } from '../../src/theme'
+import { useTheme, useThemedStyles } from '../../src/useTheme'
 
 const SUGGESTIONS = ['Why are you pumping?', 'Who holds you?', 'Any red flags?']
 const MAX_CONTEXT = 10
@@ -75,6 +76,9 @@ function useChatGate(mint: string, viewNetwork: Network) {
 }
 
 export default function ChatScreen() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const params = useLocalSearchParams<{ mint: string; network?: string; from?: string }>()
   const mint = params.mint
   const storeNetwork = useStore((s) => s.network)
@@ -375,79 +379,80 @@ export default function ChatScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  flex: { flex: 1 },
-  grow: { flex: 1, minWidth: 0 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-  },
-  title: { color: colors.text, fontFamily: fonts.uiBold, fontSize: 17 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  status: { color: colors.muted, fontFamily: fonts.uiSemiBold, fontSize: 13 },
-  matchedOn: { flexDirection: 'row', justifyContent: 'center', paddingBottom: spacing.sm },
-  matchedOnText: { color: colors.muted, fontFamily: fonts.ui, fontSize: 12 },
-  link: { fontFamily: fonts.uiSemiBold },
-  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  list: { padding: spacing.md, gap: spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
-  chip: { backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
-  chipText: { color: colors.text, fontFamily: fonts.uiSemiBold, fontSize: 13 },
-  bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-  userBubble: { alignSelf: 'flex-end', backgroundColor: colors.brand, borderBottomRightRadius: 5 },
-  userText: { color: colors.onBrand, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21 },
-  botWrap: { alignSelf: 'flex-start', maxWidth: '100%' },
-  botBubble: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderBottomLeftRadius: 5 },
-  botText: { color: colors.text, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21 },
-  attr: { paddingVertical: 4, paddingLeft: 4 },
-  noticeBox: { gap: spacing.sm },
-  notice: { color: colors.down, fontFamily: fonts.uiBold, fontSize: 14 },
-  retry: {
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderColor: colors.down,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  retryText: { color: colors.down, fontFamily: fonts.uiBold },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    fontFamily: fonts.ui,
-    fontSize: 15,
-    borderRadius: radii.pill,
-    paddingHorizontal: 16,
-    height: 46,
-  },
-  send: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: colors.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendOff: { opacity: 0.4 },
-  stop: { backgroundColor: colors.surface2 },
-  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: 12 },
-  gateTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 28 },
-  gateBody: { color: colors.muted, fontFamily: fonts.ui, fontSize: 15, textAlign: 'center', lineHeight: 21 },
-  gateButton: { alignSelf: 'stretch', marginTop: spacing.sm },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    flex: { flex: 1 },
+    grow: { flex: 1, minWidth: 0 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
+    },
+    title: { color: colors.text, fontFamily: fonts.uiBold, fontSize: 17 },
+    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+    status: { color: colors.muted, fontFamily: fonts.uiSemiBold, fontSize: 13 },
+    matchedOn: { flexDirection: 'row', justifyContent: 'center', paddingBottom: spacing.sm },
+    matchedOnText: { color: colors.muted, fontFamily: fonts.ui, fontSize: 12 },
+    link: { fontFamily: fonts.uiSemiBold },
+    linkRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+    list: { padding: spacing.md, gap: spacing.sm },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
+    chip: { backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+    chipText: { color: colors.text, fontFamily: fonts.uiSemiBold, fontSize: 13 },
+    bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+    userBubble: { alignSelf: 'flex-end', backgroundColor: colors.brand, borderBottomRightRadius: 5 },
+    userText: { color: colors.onBrand, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21 },
+    botWrap: { alignSelf: 'flex-start', maxWidth: '100%' },
+    botBubble: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderBottomLeftRadius: 5 },
+    botText: { color: colors.text, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21 },
+    attr: { paddingVertical: 4, paddingLeft: 4 },
+    noticeBox: { gap: spacing.sm },
+    notice: { color: colors.down, fontFamily: fonts.uiBold, fontSize: 14 },
+    retry: {
+      alignSelf: 'flex-start',
+      borderWidth: 1,
+      borderColor: colors.down,
+      borderRadius: radii.pill,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs,
+    },
+    retryText: { color: colors.down, fontFamily: fonts.uiBold },
+    inputRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+    },
+    input: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      color: colors.text,
+      fontFamily: fonts.ui,
+      fontSize: 15,
+      borderRadius: radii.pill,
+      paddingHorizontal: 16,
+      height: 46,
+    },
+    send: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      backgroundColor: colors.brand,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sendOff: { opacity: 0.4 },
+    stop: { backgroundColor: colors.surface2 },
+    gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: 12 },
+    gateTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 28 },
+    gateBody: { color: colors.muted, fontFamily: fonts.ui, fontSize: 15, textAlign: 'center', lineHeight: 21 },
+    gateButton: { alignSelf: 'stretch', marginTop: spacing.sm },
+  })

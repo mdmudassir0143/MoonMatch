@@ -185,7 +185,7 @@ export const copy = {
       network === 'devnet' ? `Flirt ${TIER_PRACTICE[tier]} with` : `You're having ${TIER_HAVING[tier]} with`,
     yourPosition: 'Your position',
     practicePosition: 'Flirt position',
-    paper: 'Paper',
+    paper: 'Flirt',
     invested: 'Invested',
     holding: 'Holding',
     entryPrice: 'Entry price',

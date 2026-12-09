@@ -11,11 +11,14 @@ import { toast } from '../src/components/Toast'
 import { copy } from '../src/copy'
 import { tierAmounts } from '../src/dates/tiers'
 import { useStore } from '../src/state/store'
-import { colors, fonts, radii, spacing, typography } from '../src/theme'
+import { fonts, radii, spacing, type Theme } from '../src/theme'
+import { useTheme, useThemedStyles } from '../src/useTheme'
 
 const toNum = (s: string) => (s.trim() === '' ? NaN : Number(s))
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.section}>
       <Text style={styles.eyebrow}>{title}</Text>
@@ -25,6 +28,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -34,6 +39,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Num({ value, onChange, testID }: { value: string; onChange: (v: string) => void; testID: string }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <TextInput
       testID={testID}
@@ -48,6 +56,9 @@ function Num({ value, onChange, testID }: { value: string; onChange: (v: string)
 
 /** Commit spending limits: the date sizes (tier amounts), daily limit, slippage. Opened from Settings. */
 export default function SpendScreen() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const me = useStore((s) => s.me)
   const spend0 = me?.spend ?? DEFAULT_SPEND
   const spendLoaded = me !== null
@@ -156,30 +167,31 @@ export default function SpendScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: spacing.md },
-  title: { ...typography.title, fontSize: 28 },
-  scroll: { padding: 14, gap: 10, paddingBottom: spacing.xl },
-  intro: { ...typography.muted, paddingHorizontal: 6, paddingBottom: 4 },
-  section: { backgroundColor: colors.surface, borderRadius: radii.md, padding: 14, gap: 10 },
-  eyebrow: { ...typography.eyebrow },
-  hint: { ...typography.muted, fontSize: 13 },
-  value: { ...typography.body, fontSize: 15 },
-  row: { flexDirection: 'row', gap: spacing.sm },
-  presetCell: { flex: 1, gap: spacing.xs, alignItems: 'center' },
-  tierLabel: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 12 },
-  field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
-  label: { ...typography.body, flex: 1 },
-  input: {
-    minWidth: 80,
-    color: colors.text,
-    fontFamily: fonts.mono,
-    backgroundColor: colors.surface2,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 8,
-    textAlign: 'right',
-  },
-  error: { color: colors.down, fontFamily: fonts.uiBold, fontSize: 14, paddingHorizontal: 6 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: spacing.md },
+    title: { ...typography.title, fontSize: 28 },
+    scroll: { padding: 14, gap: 10, paddingBottom: spacing.xl },
+    intro: { ...typography.muted, paddingHorizontal: 6, paddingBottom: 4 },
+    section: { backgroundColor: colors.surface, borderRadius: radii.md, padding: 14, gap: 10 },
+    eyebrow: { ...typography.eyebrow },
+    hint: { ...typography.muted, fontSize: 13 },
+    value: { ...typography.body, fontSize: 15 },
+    row: { flexDirection: 'row', gap: spacing.sm },
+    presetCell: { flex: 1, gap: spacing.xs, alignItems: 'center' },
+    tierLabel: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 12 },
+    field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+    label: { ...typography.body, flex: 1 },
+    input: {
+      minWidth: 80,
+      color: colors.text,
+      fontFamily: fonts.mono,
+      backgroundColor: colors.surface2,
+      borderRadius: radii.sm,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 8,
+      textAlign: 'right',
+    },
+    error: { color: colors.down, fontFamily: fonts.uiBold, fontSize: 14, paddingHorizontal: 6 },
+  })

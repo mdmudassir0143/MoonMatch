@@ -7,7 +7,8 @@ import { Button } from '../components/Button'
 import { Icon, type IconName } from '../components/Icon'
 import { copy } from '../copy'
 import { useStore } from '../state/store'
-import { colors, fonts, radii, spacing } from '../theme'
+import { fonts, radii, spacing, type Theme, type Palette } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { useBankroll } from './bankrollStore'
 import { dailyRemainingUsd } from './dailySpend'
 import { useDateSheet, type DateRequest } from './dateSheetStore'
@@ -25,12 +26,12 @@ import {
   type DateLimits,
 } from './tiers'
 
-const TIER_ICON: Record<Tier, { name: IconName; color: string }> = {
+const TIER_ICON = (colors: Palette): Record<Tier, { name: IconName; color: string }> => ({
   coffee: { name: 'coffee', color: colors.warn },
   dinner: { name: 'fork-knife', color: colors.brand },
   weekend: { name: 'airplane-tilt', color: colors.crush },
   custom: { name: 'pencil-simple', color: colors.muted },
-}
+})
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'] as const
 
@@ -50,6 +51,9 @@ const amountText = (usd: number) => String(Math.round(usd * 100) / 100)
 
 /** "How serious are you?": Coffee / Dinner / Weekend away / Custom, then "Go on a $X date". */
 export function DateSheet({ request, amounts, limits, last, cashLoading, onChoose, onPass }: Props) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const { network } = request
   const options = useMemo(() => tierOptions(network, amounts, limits), [network, amounts, limits])
 
@@ -241,7 +245,10 @@ function TierTile({
   muted?: boolean
   onPress: () => void
 }) {
-  const icon = TIER_ICON[tier]
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
+  const icon = TIER_ICON(colors)[tier]
   const name = copy.dating.tierNames[tier]
   return (
     <Pressable
@@ -312,63 +319,64 @@ export function DateSheetHost() {
   )
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,15,17,0.62)' },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.card,
-    borderTopRightRadius: radii.card,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: spacing.lg,
-    gap: 12,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.line,
-    marginBottom: 4,
-  },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  grow: { flex: 1, minWidth: 0 },
-  title: { fontFamily: fonts.display, color: colors.text, fontSize: 24, letterSpacing: -0.5 },
-  sub: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    backgroundColor: colors.surface2,
-    borderRadius: radii.md,
-    padding: 14,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    gap: 2,
-  },
-  tileOn: { borderColor: colors.brand, backgroundColor: '#FF3B5C14' },
-  tierName: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, marginTop: 6 },
-  tierAmount: { fontFamily: fonts.display, color: colors.text, fontSize: 24 },
-  tierMuted: { color: colors.muted, fontSize: 18 },
-  reason: { fontFamily: fonts.uiMedium, color: colors.muted, fontSize: 12 },
-  center: { textAlign: 'center' },
-  off: { opacity: 0.45 },
-  left: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, textAlign: 'center' },
-  link: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 14, textAlign: 'center', padding: spacing.xs },
-  amount: { fontFamily: fonts.display, color: colors.text, fontSize: 52, textAlign: 'center', letterSpacing: -1 },
-  quick: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radii.pill, backgroundColor: colors.surface2 },
-  chipText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 13 },
-  keys: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  key: {
-    flexBasis: '31%',
-    flexGrow: 1,
-    minHeight: 50,
-    borderRadius: radii.sm + 4,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyPressed: { backgroundColor: colors.line },
-  keyText: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 20 },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radii.card,
+      borderTopRightRadius: radii.card,
+      paddingHorizontal: 20,
+      paddingTop: 10,
+      paddingBottom: spacing.lg,
+      gap: 12,
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.line,
+      marginBottom: 4,
+    },
+    head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    grow: { flex: 1, minWidth: 0 },
+    title: { fontFamily: fonts.display, color: colors.text, fontSize: 24, letterSpacing: -0.5 },
+    sub: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, marginTop: 2 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    tile: {
+      flexBasis: '47%',
+      flexGrow: 1,
+      backgroundColor: colors.surface2,
+      borderRadius: radii.md,
+      padding: 14,
+      borderWidth: 2,
+      borderColor: 'transparent',
+      gap: 2,
+    },
+    tileOn: { borderColor: colors.brand, backgroundColor: colors.brandTint },
+    tierName: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, marginTop: 6 },
+    tierAmount: { fontFamily: fonts.display, color: colors.text, fontSize: 24 },
+    tierMuted: { color: colors.muted, fontSize: 18 },
+    reason: { fontFamily: fonts.uiMedium, color: colors.muted, fontSize: 12 },
+    center: { textAlign: 'center' },
+    off: { opacity: 0.45 },
+    left: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, textAlign: 'center' },
+    link: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 14, textAlign: 'center', padding: spacing.xs },
+    amount: { fontFamily: fonts.display, color: colors.text, fontSize: 52, textAlign: 'center', letterSpacing: -1 },
+    quick: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
+    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radii.pill, backgroundColor: colors.surface2 },
+    chipText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 13 },
+    keys: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    key: {
+      flexBasis: '31%',
+      flexGrow: 1,
+      minHeight: 50,
+      borderRadius: radii.sm + 4,
+      backgroundColor: colors.surface2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    keyPressed: { backgroundColor: colors.line },
+    keyText: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 20 },
+  })

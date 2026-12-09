@@ -18,7 +18,10 @@ vi.mock('expo-linear-gradient', async () => {
 })
 
 import { TokenCard } from '../src/deck/TokenCard'
-import { colors } from '../src/theme'
+import { palettes } from '../src/theme'
+
+// The test phone reports a light colour scheme and the theme preference defaults to System.
+const colors = palettes.light
 
 const base: TokenCardData = {
   mint: 'Mint1',

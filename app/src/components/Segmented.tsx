@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { colors, fonts } from '../theme'
+import { fonts, type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { Icon, type IconName } from './Icon'
 
 export interface SegmentOption<T> {
@@ -10,7 +11,7 @@ export interface SegmentOption<T> {
   accessibilityLabel?: string
 }
 
-/** Pill tabs (Passport tabs, Practice / Real): the active pill is light on dark. */
+/** Pill tabs (Passport tabs, deck tabs): the active pill is inverted (text colour fill, background-colour label). */
 export function Segmented<T>({
   options,
   value,
@@ -22,6 +23,9 @@ export function Segmented<T>({
   onChange: (next: T) => void
   style?: StyleProp<ViewStyle>
 }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, style]}>
       {options.map((o, i) => {
@@ -45,17 +49,18 @@ export function Segmented<T>({
   )
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8 },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-  },
-  active: { backgroundColor: colors.text },
-  label: { fontFamily: fonts.uiSemiBold, fontSize: 14 },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    row: { flexDirection: 'row', gap: 8 },
+    pill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 36,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+    },
+    active: { backgroundColor: colors.text },
+    label: { fontFamily: fonts.uiSemiBold, fontSize: 14 },
+  })

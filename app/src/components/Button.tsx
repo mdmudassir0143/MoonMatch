@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { colors, fonts, radii } from '../theme'
+import { fonts, radii, type Theme, type Palette } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import type { IconWeight } from 'phosphor-react-native'
 import { Icon, type IconName } from './Icon'
 
@@ -19,7 +20,11 @@ interface Props {
   testID?: string
 }
 
-const fg: Record<ButtonVariant, string> = { primary: colors.onBrand, secondary: colors.text, danger: colors.down }
+const fg = (colors: Palette): Record<ButtonVariant, string> => ({
+  primary: colors.onBrand,
+  secondary: colors.text,
+  danger: colors.down,
+})
 
 export function Button({
   label,
@@ -32,6 +37,9 @@ export function Button({
   style,
   testID,
 }: Props) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const inactive = disabled || loading
   return (
     <Pressable
@@ -50,28 +58,29 @@ export function Button({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={fg[variant]} />
+        <ActivityIndicator color={fg(colors)[variant]} />
       ) : icon ? (
-        <Icon name={icon} size={20} color={fg[variant]} weight={iconWeight} />
+        <Icon name={icon} size={20} color={fg(colors)[variant]} weight={iconWeight} />
       ) : null}
-      <Text style={[styles.label, { color: fg[variant] }]}>{label}</Text>
+      <Text style={[styles.label, { color: fg(colors)[variant] }]}>{label}</Text>
     </Pressable>
   )
 }
 
-const styles = StyleSheet.create({
-  base: {
-    minHeight: 54,
-    borderRadius: radii.button,
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  primary: { backgroundColor: colors.brand },
-  secondary: { backgroundColor: colors.surface2 },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
-  disabled: { opacity: 0.45 },
-  label: { fontFamily: fonts.uiBold, fontSize: 16 },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    base: {
+      minHeight: 54,
+      borderRadius: radii.button,
+      paddingHorizontal: 20,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    primary: { backgroundColor: colors.brand },
+    secondary: { backgroundColor: colors.surface2 },
+    pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
+    disabled: { opacity: 0.45 },
+    label: { fontFamily: fonts.uiBold, fontSize: 16 },
+  })

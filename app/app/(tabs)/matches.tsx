@@ -20,18 +20,22 @@ import { useStore } from '../../src/state/store'
 import { useRefetchOnFocus } from '../../src/state/useRefetchOnFocus'
 import { SellPicker } from '../../src/swap/SellPicker'
 import { useSwap } from '../../src/swap/useSwap'
-import { colors, fonts, radii, spacing, typography } from '../../src/theme'
+import { fonts, radii, spacing, type Theme, type Palette } from '../../src/theme'
+import { useTheme, useThemedStyles } from '../../src/useTheme'
 
 const NO_CHATS: Record<string, true> = {}
 
 const usd = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`
-const pnlColor = (n: number) => (n < 0 ? colors.down : colors.up)
-const changeColor = (n: number | null) => (n === null ? colors.muted : n < 0 ? colors.down : colors.up)
+const pnlColor = (colors: Palette, n: number) => (n < 0 ? colors.down : colors.up)
+const changeColor = (colors: Palette, n: number | null) => (n === null ? colors.muted : n < 0 ? colors.down : colors.up)
 
 type MatchItem = MatchEntry
 
 /** Real P&L, the only react-query data on this tab; refetched on every focus. */
 function PnlHeader({ focused }: { focused: boolean }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const q = useQuery({ queryKey: ['wallet-pnl'], queryFn: () => api.walletPnl() })
   useRefetchOnFocus(focused, q.refetch)
   const data = q.data
@@ -43,11 +47,11 @@ function PnlHeader({ focused }: { focused: boolean }) {
     <View style={styles.pnl}>
       <View style={styles.pnlCol}>
         <Text style={styles.pnlLabel}>{copy.matchesTab.unrealized}</Text>
-        <Text style={[styles.pnlValue, { color: pnlColor(un) }]}>{usd(un)}</Text>
+        <Text style={[styles.pnlValue, { color: pnlColor(colors, un) }]}>{usd(un)}</Text>
       </View>
       <View style={styles.pnlCol}>
         <Text style={styles.pnlLabel}>{copy.matchesTab.realized}</Text>
-        <Text style={[styles.pnlValue, { color: pnlColor(re) }]}>{usd(re)}</Text>
+        <Text style={[styles.pnlValue, { color: pnlColor(colors, re) }]}>{usd(re)}</Text>
       </View>
     </View>
   )
@@ -58,6 +62,9 @@ const profileHref = (mint: string, network: Network) => `/token/${mint}?network=
 const chatHref = (mint: string, network: Network) => `/chat/${mint}?network=${network}` as const
 
 function NewMatchBubble({ item, network, highlighted }: { item: MatchItem; network: Network; highlighted: boolean }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <Pressable
       testID={`new-match-${item.mint}`}
@@ -75,6 +82,9 @@ function NewMatchBubble({ item, network, highlighted }: { item: MatchItem; netwo
 }
 
 export default function MatchesScreen() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const storeNetwork = useStore((s) => s.network)
   const wallet = useStore((s) => s.wallet)
   const chatted = useChatted((s) => (s.wallet === wallet ? s.mints : NO_CHATS))
@@ -218,7 +228,7 @@ export default function MatchesScreen() {
                     <Icon
                       name={i.changePct < 0 ? 'trend-down' : 'trend-up'}
                       size={13}
-                      color={changeColor(i.changePct)}
+                      color={changeColor(colors, i.changePct)}
                     />
                   ) : null}
                   <Text style={[styles.status, status === 'Situationship' && { color: colors.down }]} numberOfLines={1}>
@@ -270,54 +280,55 @@ export default function MatchesScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  list: { paddingBottom: spacing.md, flexGrow: 1 },
-  title: { ...typography.title, paddingHorizontal: 20, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  eyebrow: { ...typography.eyebrow, paddingHorizontal: 20, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  hint: { ...typography.muted, paddingHorizontal: 20, paddingVertical: spacing.sm },
-  newRow: { paddingHorizontal: 14, gap: 6 },
-  bubble: { alignItems: 'center', gap: 6, width: 80, paddingVertical: 6, borderRadius: radii.md, borderWidth: 2 },
-  bubbleText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 12, maxWidth: 72 },
-  emptyWrap: { alignItems: 'center', gap: 12, paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
-  empty: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
-  footerWrap: { marginTop: 'auto' },
-  footer: { paddingVertical: spacing.md },
-  pnl: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    marginHorizontal: 14,
-    marginBottom: spacing.xs,
-  },
-  pnlCol: { flex: 1 },
-  pnlLabel: { ...typography.eyebrow },
-  pnlValue: { fontFamily: fonts.display, fontSize: 22, marginTop: 4 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: radii.md,
-    borderWidth: 2,
-  },
-  ghost: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    opacity: 0.6,
-  },
-  mid: { flex: 1, minWidth: 0, gap: 3 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  symbol: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  status: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, flexShrink: 1 },
-  right: { alignItems: 'flex-end' },
-  actions: { flexDirection: 'row', gap: 14 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    list: { paddingBottom: spacing.md, flexGrow: 1 },
+    title: { ...typography.title, paddingHorizontal: 20, paddingTop: spacing.md, paddingBottom: spacing.sm },
+    eyebrow: { ...typography.eyebrow, paddingHorizontal: 20, paddingTop: spacing.md, paddingBottom: spacing.sm },
+    hint: { ...typography.muted, paddingHorizontal: 20, paddingVertical: spacing.sm },
+    newRow: { paddingHorizontal: 14, gap: 6 },
+    bubble: { alignItems: 'center', gap: 6, width: 80, paddingVertical: 6, borderRadius: radii.md, borderWidth: 2 },
+    bubbleText: { fontFamily: fonts.uiSemiBold, color: colors.text, fontSize: 12, maxWidth: 72 },
+    emptyWrap: { alignItems: 'center', gap: 12, paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
+    empty: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15, textAlign: 'center' },
+    footerWrap: { marginTop: 'auto' },
+    footer: { paddingVertical: spacing.md },
+    pnl: {
+      flexDirection: 'row',
+      backgroundColor: colors.surface,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      marginHorizontal: 14,
+      marginBottom: spacing.xs,
+    },
+    pnlCol: { flex: 1 },
+    pnlLabel: { ...typography.eyebrow },
+    pnlValue: { fontFamily: fonts.display, fontSize: 22, marginTop: 4 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginHorizontal: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: radii.md,
+      borderWidth: 2,
+    },
+    ghost: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.surface2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      opacity: 0.6,
+    },
+    mid: { flex: 1, minWidth: 0, gap: 3 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    symbol: { fontFamily: fonts.uiBold, color: colors.text, fontSize: 15, flexShrink: 1 },
+    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    status: { fontFamily: fonts.ui, color: colors.muted, fontSize: 13, flexShrink: 1 },
+    right: { alignItems: 'flex-end' },
+    actions: { flexDirection: 'row', gap: 14 },
+  })

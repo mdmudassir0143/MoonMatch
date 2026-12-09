@@ -19,11 +19,14 @@ import { FiltersSheet } from '../src/deck/FiltersSheet'
 import { registerForPush } from '../src/push/register'
 import { useStore } from '../src/state/store'
 import { THEME_PREFS, useThemePref, type ThemePref } from '../src/state/themePref'
-import { colors, fonts, radii, spacing, typography } from '../src/theme'
+import { fonts, radii, spacing, type Theme } from '../src/theme'
+import { useTheme, useThemedStyles } from '../src/useTheme'
 
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.section}>
       <Text style={styles.eyebrow}>{title}</Text>
@@ -55,6 +58,9 @@ function Row({
   last?: boolean
   testID?: string
 }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const tint = danger ? colors.down : colors.text
   const body = (
     <>
@@ -89,6 +95,9 @@ function Row({
 
 /** System / Dark / Light: the selected segment sits on the knob colour with its own text colour. */
 function ThemeSegment() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const pref = useThemePref((s) => s.pref)
   const setPref = useThemePref((s) => s.setPref)
   return (
@@ -120,6 +129,9 @@ function ThemeSegment() {
  * CoinGecko credit and app version.
  */
 export default function SettingsScreen() {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const wallet = useSeekerWallet()
   const address = useStore((s) => s.wallet)
   const me = useStore((s) => s.me)
@@ -173,7 +185,7 @@ export default function SettingsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} testID="settings-root">
       <View style={styles.header}>
         <Pressable
           onPress={() => router.back()}
@@ -202,7 +214,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={copy.settings.ghostedAlerts}
                 value={alerts}
                 onValueChange={(on) => void toggleAlerts(on)}
-                trackColor={{ false: colors.surface2, true: colors.up }}
+                trackColor={{ false: colors.line, true: colors.up }}
                 thumbColor={colors.onBrand}
               />
             }
@@ -254,25 +266,30 @@ export default function SettingsScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: spacing.md },
-  title: { ...typography.title, fontSize: 28 },
-  scroll: { paddingHorizontal: 14, paddingBottom: spacing.xl },
-  section: { marginTop: spacing.md, gap: 6 },
-  eyebrow: { ...typography.eyebrow, paddingHorizontal: 6 },
-  group: { backgroundColor: colors.surface, borderRadius: radii.md, paddingHorizontal: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 10 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  pressed: { opacity: 0.6 },
-  rowText: { flex: 1, minWidth: 0 },
-  rowLabel: { fontFamily: fonts.uiSemiBold, fontSize: 15 },
-  rowHint: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12, marginTop: 2 },
-  rowValue: { fontFamily: fonts.uiMedium, color: colors.muted, fontSize: 14, flexShrink: 1 },
-  seg: { flexDirection: 'row', backgroundColor: colors.surface2, borderRadius: radii.sm + 2, padding: 2 },
-  segItem: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.sm },
-  segOn: { backgroundColor: colors.knob },
-  segText: { fontFamily: fonts.uiBold, fontSize: 12 },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: spacing.lg },
-  version: { fontFamily: fonts.ui, color: colors.muted, fontSize: 11, paddingBottom: 4 },
-})
+const makeStyles = ({ colors, typography, mode }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.ink },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: spacing.md },
+    title: { ...typography.title, fontSize: 28 },
+    scroll: { paddingHorizontal: 14, paddingBottom: spacing.xl },
+    section: { marginTop: spacing.md, gap: 6 },
+    eyebrow: { ...typography.eyebrow, paddingHorizontal: 6 },
+    group: { backgroundColor: colors.surface, borderRadius: radii.md, paddingHorizontal: 14 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 10 },
+    divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    pressed: { opacity: 0.6 },
+    rowText: { flex: 1, minWidth: 0 },
+    rowLabel: { fontFamily: fonts.uiSemiBold, fontSize: 15 },
+    rowHint: { fontFamily: fonts.ui, color: colors.muted, fontSize: 12, marginTop: 2 },
+    rowValue: { fontFamily: fonts.uiMedium, color: colors.muted, fontSize: 14, flexShrink: 1 },
+    seg: { flexDirection: 'row', backgroundColor: colors.surface2, borderRadius: radii.sm + 2, padding: 2 },
+    segItem: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.sm },
+    // The light knob is white on a light track: a small shadow lifts it.
+    segOn: {
+      backgroundColor: colors.knob,
+      ...(mode === 'light' ? { elevation: 1, shadowColor: colors.shadow } : null),
+    },
+    segText: { fontFamily: fonts.uiBold, fontSize: 12 },
+    footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: spacing.lg },
+    version: { fontFamily: fonts.ui, color: colors.muted, fontSize: 11, paddingBottom: 4 },
+  })

@@ -1,6 +1,9 @@
 import type { Flag, TokenCard } from '@moonmatch/shared'
 import { describe, expect, it } from 'vitest'
 import { admirerDonut, arcPath, gtStatus, priceStats, safetyTiles, trades24h } from '../src/deck/cardPages'
+import { palettes } from '../src/theme'
+
+const colors = palettes.dark
 import { sparklineArea } from '../src/deck/Sparkline'
 
 const base: TokenCard = {
@@ -159,7 +162,7 @@ describe('admirerDonut', () => {
   ]
 
   it('top 3, the rest of the top 10, everyone else; legend skips the rest', () => {
-    const d = admirerDonut(holders, 65)
+    const d = admirerDonut(holders, 65, colors)
     expect(d.slices.map((s) => s.key)).toEqual(['w0', 'w1', 'w2', 'rest', 'else'])
     const sum = d.slices.reduce((s, x) => s + x.pct, 0)
     expect(sum).toBeCloseTo(100)
@@ -173,25 +176,32 @@ describe('admirerDonut', () => {
   })
 
   it('without a top 10 share: top 3 and everyone else', () => {
-    const d = admirerDonut(holders, null)
+    const d = admirerDonut(holders, null, colors)
     expect(d.slices.map((s) => s.key)).toEqual(['w0', 'w1', 'w2', 'else'])
     expect(d.legend.at(-1)!.value).toBe('65%')
   })
 
   it('top 3 larger than the top 10 share (pool wallet in the list) never goes negative', () => {
-    const d = admirerDonut([{ address: 'poolpoolpoolpool', pct: 80, label: null }], 30)
+    const d = admirerDonut([{ address: 'poolpoolpoolpool', pct: 80, label: null }], 30, colors)
     expect(d.slices.every((s) => s.pct >= 0)).toBe(true)
     expect(d.slices.reduce((s, x) => s + x.pct, 0)).toBeCloseTo(100)
   })
 
   it('no holder list: top 10 vs everyone else, no legend', () => {
-    const d = admirerDonut(null, 30)
+    const d = admirerDonut(null, 30, colors)
     expect(d.slices.map((s) => [s.key, s.pct])).toEqual([
       ['top10', 30],
       ['else', 70],
     ])
     expect(d.legend).toEqual([])
-    expect(admirerDonut([], null).slices.map((s) => [s.key, s.pct])).toEqual([['else', 100]])
+    expect(admirerDonut([], null, colors).slices.map((s) => [s.key, s.pct])).toEqual([['else', 100]])
+  })
+
+  it('colours slices from the palette it is given (dark and light)', () => {
+    for (const p of [palettes.dark, palettes.light]) {
+      const d = admirerDonut(holders, 65, p)
+      expect(d.slices.map((x) => x.color)).toEqual([p.crush, p.crushLight, p.crushLighter, p.crushDim, p.line])
+    }
   })
 
   it('skips holders with an unknown share and clamps', () => {
@@ -201,6 +211,7 @@ describe('admirerDonut', () => {
         { address: 'bbbbbbbbbbbbbbbb', pct: 140, label: null },
       ],
       null,
+      colors,
     )
     expect(d.slices.map((s) => [s.key, s.pct])).toEqual([
       ['w0', 100],

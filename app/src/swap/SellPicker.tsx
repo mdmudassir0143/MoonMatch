@@ -1,7 +1,8 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Button } from '../components/Button'
 import { copy } from '../copy'
-import { colors, fonts, radii, spacing } from '../theme'
+import { fonts, radii, spacing, type Theme } from '../theme'
+import { useThemedStyles } from '../useTheme'
 
 export const SELL_PERCENTS = [25, 50, 100] as const
 export type SellPercent = (typeof SELL_PERCENTS)[number]
@@ -18,6 +19,8 @@ export function SellPicker({
   onPick: (percent: SellPercent) => void
   onCancel: () => void
 }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onCancel}>
       <View style={styles.backdrop}>
@@ -43,11 +46,18 @@ export function SellPicker({
   )
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,15,17,0.8)', justifyContent: 'center', padding: spacing.lg },
-  sheet: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.md },
-  title: { color: colors.text, fontFamily: fonts.display, fontSize: 22, textAlign: 'center' },
-  row: { flexDirection: 'row', gap: spacing.sm },
-  pct: { flex: 1, paddingHorizontal: 0 },
-  cancel: { color: colors.muted, fontFamily: fonts.uiSemiBold, fontSize: 15, textAlign: 'center', padding: spacing.sm },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    backdrop: { flex: 1, backgroundColor: colors.scrimStrong, justifyContent: 'center', padding: spacing.lg },
+    sheet: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.md },
+    title: { color: colors.text, fontFamily: fonts.display, fontSize: 22, textAlign: 'center' },
+    row: { flexDirection: 'row', gap: spacing.sm },
+    pct: { flex: 1, paddingHorizontal: 0 },
+    cancel: {
+      color: colors.muted,
+      fontFamily: fonts.uiSemiBold,
+      fontSize: 15,
+      textAlign: 'center',
+      padding: spacing.sm,
+    },
+  })

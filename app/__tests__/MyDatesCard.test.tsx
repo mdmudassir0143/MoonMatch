@@ -2,7 +2,10 @@ import type { Bankroll } from '@moonmatch/shared'
 import { fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { colors } from '../src/theme'
+import { palettes } from '../src/theme'
+
+// The test phone reports a light colour scheme and the theme preference defaults to System.
+const colors = palettes.light
 import { renderWithProviders } from '../test/test-utils'
 
 const m = vi.hoisted(() => ({

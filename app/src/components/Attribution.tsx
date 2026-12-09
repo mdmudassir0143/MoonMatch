@@ -1,6 +1,7 @@
 import { ATTRIBUTION_TEXT } from '@moonmatch/shared'
 import { Image, Linking, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { colors, fonts } from '../theme'
+import { fonts, type Theme } from '../theme'
+import { useThemedStyles } from '../useTheme'
 
 // The gecko mark, cropped (no other change) from the official CoinGecko lockup in assets/images/coingecko-logo.png,
 // taken from the CoinGecko Brand Kit: https://brand.coingecko.com/resources/brand-kit
@@ -18,6 +19,8 @@ export function Attribution({
   compact?: boolean
   style?: StyleProp<ViewStyle>
 }) {
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <Pressable
       accessibilityRole="link"
@@ -41,13 +44,14 @@ export function Attribution({
   )
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 },
-  start: { justifyContent: 'flex-start' },
-  by: { color: colors.muted, fontFamily: fonts.ui, fontSize: 13 },
-  mark: { width: MARK_SIZE, height: MARK_SIZE },
-  name: { color: colors.text, fontFamily: fonts.uiBold, fontSize: 13 },
-  compactRow: { gap: 4, paddingTop: 2, paddingBottom: 6 },
-  compactText: { fontSize: 11 },
-  compactMark: { width: 12, height: 12 },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 },
+    start: { justifyContent: 'flex-start' },
+    by: { color: colors.muted, fontFamily: fonts.ui, fontSize: 13 },
+    mark: { width: MARK_SIZE, height: MARK_SIZE },
+    name: { color: colors.text, fontFamily: fonts.uiBold, fontSize: 13 },
+    compactRow: { gap: 4, paddingTop: 2, paddingBottom: 6 },
+    compactText: { fontSize: 11 },
+    compactMark: { width: 12, height: 12 },
+  })

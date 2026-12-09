@@ -1,6 +1,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { create } from 'zustand'
-import { colors, fonts, radii, spacing } from '../theme'
+import { fonts, radii, spacing, type Theme, type Palette } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { Button } from './Button'
 import { Icon, type IconName } from './Icon'
 
@@ -47,7 +48,7 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
   })
 }
 
-const accent: Record<DialogTone, string> = { default: colors.brand, danger: colors.down }
+const accent = (colors: Palette): Record<DialogTone, string> => ({ default: colors.brand, danger: colors.down })
 
 /** The themed card itself: surface card on an ink scrim, Bricolage title, Inter body, stacked buttons. */
 export function Dialog({
@@ -59,6 +60,9 @@ export function Dialog({
   onConfirm: () => void
   onCancel: () => void
 }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const tone = options.tone ?? 'default'
   return (
     <Modal transparent animationType="fade" visible statusBarTranslucent onRequestClose={onCancel}>
@@ -69,7 +73,7 @@ export function Dialog({
         <View style={styles.card} accessibilityViewIsModal testID="dialog">
           {options.icon ? (
             <View style={styles.badge}>
-              <Icon name={options.icon} size={28} color={accent[tone]} weight="bold" />
+              <Icon name={options.icon} size={28} color={accent(colors)[tone]} weight="bold" />
             </View>
           ) : null}
           <Text style={styles.title} accessibilityRole="header">
@@ -80,7 +84,7 @@ export function Dialog({
             <Button
               label={options.confirmLabel}
               onPress={onConfirm}
-              style={{ backgroundColor: accent[tone] }}
+              style={{ backgroundColor: accent(colors)[tone] }}
               testID={options.confirmTestID ?? 'dialog-confirm'}
             />
             <Button label={options.cancelLabel} variant="secondary" onPress={onCancel} testID="dialog-cancel" />
@@ -99,44 +103,45 @@ export function DialogHost() {
   return <Dialog options={current} onConfirm={() => settle(true)} onCancel={() => settle(false)} />
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  scrim: { flex: 1, backgroundColor: colors.ink, opacity: 0.78 },
-  card: {
-    width: '100%',
-    maxWidth: 400,
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: 20,
-    alignItems: 'center',
-  },
-  badge: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  title: {
-    fontFamily: fonts.display,
-    color: colors.text,
-    fontSize: 24,
-    letterSpacing: -0.5,
-    textAlign: 'center',
-  },
-  message: {
-    fontFamily: fonts.ui,
-    color: colors.muted,
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-    marginTop: 10,
-  },
-  actions: { alignSelf: 'stretch', gap: 10, marginTop: spacing.lg },
-})
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
+    scrim: { flex: 1, backgroundColor: colors.ink, opacity: 0.78 },
+    card: {
+      width: '100%',
+      maxWidth: 400,
+      backgroundColor: colors.surface,
+      borderRadius: radii.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+      paddingBottom: 20,
+      alignItems: 'center',
+    },
+    badge: {
+      width: 56,
+      height: 56,
+      borderRadius: 18,
+      backgroundColor: colors.surface2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.md,
+    },
+    title: {
+      fontFamily: fonts.display,
+      color: colors.text,
+      fontSize: 24,
+      letterSpacing: -0.5,
+      textAlign: 'center',
+    },
+    message: {
+      fontFamily: fonts.ui,
+      color: colors.muted,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: 'center',
+      marginTop: 10,
+    },
+    actions: { alignSelf: 'stretch', gap: 10, marginTop: spacing.lg },
+  })

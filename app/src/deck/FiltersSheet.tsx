@@ -15,7 +15,8 @@ import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { copy } from '../copy'
 import { useStore } from '../state/store'
-import { colors, fonts, radii, typography } from '../theme'
+import { fonts, radii, type Theme } from '../theme'
+import { useTheme, useThemedStyles } from '../useTheme'
 import { formatCompact } from './format'
 
 const LIQUIDITY_STEPS = [0, 1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000]
@@ -48,6 +49,9 @@ export function FiltersSheet({ visible, onClose }: { visible: boolean; onClose: 
 }
 
 function Sheet({ onClose }: { onClose: () => void }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   const [draft, setDraft] = useState<Dealbreakers>(() => useStore.getState().dealbreakers)
   const patch = (p: Partial<Dealbreakers>) => setDraft((d) => ({ ...d, ...p }))
 
@@ -122,6 +126,9 @@ function Sheet({ onClose }: { onClose: () => void }) {
 }
 
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  const { colors } = useTheme()
+  const styles = useThemedStyles(makeStyles)
+
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
@@ -129,8 +136,8 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
         accessibilityLabel={label}
         value={value}
         onValueChange={onChange}
-        trackColor={{ true: colors.brand, false: colors.surface2 }}
-        thumbColor={colors.text}
+        trackColor={{ true: colors.brand, false: colors.line }}
+        thumbColor={colors.onBrand}
       />
     </View>
   )
@@ -151,6 +158,8 @@ function StepSlider<T>({
   onChange: (v: T) => void
   last?: boolean
 }) {
+  const styles = useThemedStyles(makeStyles)
+
   const [width, setWidth] = useState(0)
   /** Track's left edge in page coordinates, captured at touch start (children ignore touches). */
   const trackPageX = useRef(0)
@@ -197,44 +206,45 @@ function StepSlider<T>({
   )
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,15,17,0.6)', justifyContent: 'flex-end' },
-  dismissArea: { flex: 1 },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginTop: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14 },
-  title: { ...typography.display, fontSize: 26 },
-  subtitle: { ...typography.muted, marginTop: 4, marginBottom: 8 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 52,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
-  },
-  rowLabel: { ...typography.body, fontSize: 15 },
-  sliderRow: { paddingVertical: 14 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  sliderHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  value: { fontFamily: fonts.uiBold, fontSize: 15, color: colors.text },
-  track: { height: 28, justifyContent: 'center', marginTop: 6 },
-  trackOff: { opacity: 0.5 },
-  rail: { height: 4, borderRadius: 2, backgroundColor: colors.surface2 },
-  fill: { position: 'absolute', left: 0, height: 4, borderRadius: 2, backgroundColor: colors.brand },
-  thumb: {
-    position: 'absolute',
-    width: 20,
-    height: 20,
-    marginLeft: -10,
-    borderRadius: 10,
-    backgroundColor: colors.text,
-  },
-  cta: { marginTop: 16 },
-})
+const makeStyles = ({ colors, typography }: Theme) =>
+  StyleSheet.create({
+    backdrop: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' },
+    dismissArea: { flex: 1 },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+    },
+    handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginTop: 10 },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14 },
+    title: { ...typography.display, fontSize: 26 },
+    subtitle: { ...typography.muted, marginTop: 4, marginBottom: 8 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      minHeight: 52,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.line,
+    },
+    rowLabel: { ...typography.body, fontSize: 15 },
+    sliderRow: { paddingVertical: 14 },
+    divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    sliderHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    value: { fontFamily: fonts.uiBold, fontSize: 15, color: colors.text },
+    track: { height: 28, justifyContent: 'center', marginTop: 6 },
+    trackOff: { opacity: 0.5 },
+    rail: { height: 4, borderRadius: 2, backgroundColor: colors.surface2 },
+    fill: { position: 'absolute', left: 0, height: 4, borderRadius: 2, backgroundColor: colors.brand },
+    thumb: {
+      position: 'absolute',
+      width: 20,
+      height: 20,
+      marginLeft: -10,
+      borderRadius: 10,
+      backgroundColor: colors.text,
+    },
+    cta: { marginTop: 16 },
+  })
