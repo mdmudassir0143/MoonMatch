@@ -205,6 +205,153 @@ describe('GET /matches sold-out Real positions', () => {
   });
 });
 
+describe('GET /matches exes (Flirt)', () => {
+  const exes = async (wallet = W) => {
+    const { a } = build({});
+    const body = (await (await get(a, '/matches?network=devnet', wallet)).json()) as { matches: { mint: string }[]; exes: any[] };
+    return body;
+  };
+  /** A devnet like row with a paper position (cost `usd`, `qty` tokens), optionally closed. */
+  const dated = async (mint: string, o: { usd?: number; qty?: number | null; closedAt?: number | null; exit?: number | null; hidden?: number; tier?: string | null; wallet?: string }) => {
+    await insert(o.wallet ?? W, mint, { network: 'devnet', usd: o.usd ?? 50 });
+    await e.DB.prepare('UPDATE swipes SET qty = ?, closed_at = ?, exit_price_usd = ?, hidden = ?, tier = ? WHERE signature = ?')
+      .bind(o.qty === undefined ? 10 : o.qty, o.closedAt ?? null, o.exit ?? null, o.hidden ?? 0, o.tier ?? null, `sig${n - 1}`)
+      .run();
+  };
+
+  it('lists broken-up and reset-closed dates newest first with realized P&L; open dates and like-only break ups are not exes', async () => {
+    await dated('BROKE', { usd: 50, qty: 10, closedAt: 2000, exit: 6, hidden: 1, tier: 'dinner' });
+    await dated('RESET', { usd: 25, qty: 5, closedAt: 3000, exit: null, hidden: 0, tier: 'coffee' });
+    await dated('OPEN', { usd: 10, qty: 1 });
+    await dated('LIKEONLY', { usd: undefined, qty: null, closedAt: 2500, hidden: 1 });
+    await e.DB.prepare("UPDATE swipes SET usd_amount = NULL WHERE mint = 'LIKEONLY'").run();
+    await dated('OTHERS', { closedAt: 4000, exit: 1, hidden: 1, wallet: 'other' });
+    await insert(W, 'MAINNET', { usd: 5 });
+    const body = await exes();
+    expect(body.exes).toEqual([
+      {
+        mint: 'RESET',
+        symbol: 'RESET',
+        imageUrl: null,
+        tier: 'coffee',
+        investedUsd: 25,
+        realizedPnlUsd: null,
+        realizedPnlPct: null,
+        closedAt: new Date(3000 * 1000).toISOString(),
+        reason: 'reset',
+      },
+      {
+        mint: 'BROKE',
+        symbol: 'BROKE',
+        imageUrl: null,
+        tier: 'dinner',
+        investedUsd: 50,
+        realizedPnlUsd: 10,
+        realizedPnlPct: 20,
+        closedAt: new Date(2000 * 1000).toISOString(),
+        reason: 'breakup',
+      },
+    ]);
+    expect(body.matches.map((m) => m.mint).sort()).toEqual(['OPEN', 'RESET']);
+  });
+
+  it('a reset-closed date broken up later stays a reset ex (no credit); a losing break up is negative', async () => {
+    await dated('RB', { usd: 40, qty: 4, closedAt: 3000, exit: null, hidden: 1 });
+    await dated('LOSS', { usd: 40, qty: 4, closedAt: 2000, exit: 7.5, hidden: 1 });
+    const { exes: list } = await exes();
+    expect(list.map((x: any) => [x.mint, x.reason, x.realizedPnlUsd, x.realizedPnlPct])).toEqual([
+      ['RB', 'reset', null, null],
+      ['LOSS', 'breakup', -10, -25],
+    ]);
+  });
+
+  it('a re-dated token (open again) is a match, not an ex', async () => {
+    await dated('REDATE', { usd: 20, qty: 2 });
+    const body = await exes();
+    expect(body.exes).toEqual([]);
+    expect(body.matches.map((m) => m.mint)).toEqual(['REDATE']);
+  });
+
+  it('keeps at most 30 exes', async () => {
+    for (let i = 0; i < 35; i++) await dated(`X${i}`, { closedAt: 2000 + i, exit: 5, hidden: 1 });
+    const { exes: list } = await exes();
+    expect(list).toHaveLength(30);
+    expect(list[0].mint).toBe('X34');
+    expect(list[29].mint).toBe('X5');
+  });
+});
+
+describe('GET /matches exes (Commit)', () => {
+  const body = async () => {
+    const { a } = build({});
+    return (await (await get(a, '/matches?network=mainnet')).json()) as { matches: { mint: string }[]; exes: any[] };
+  };
+  const setBuy = (t: number, o: { dateUsd?: number | null; qty?: number | null; tier?: string | null }) =>
+    e.DB.prepare('UPDATE swipes SET date_usd = ?, qty = ?, tier = ? WHERE block_time = ?')
+      .bind(o.dateUsd ?? null, o.qty ?? null, o.tier ?? null, t)
+      .run();
+
+  it('a sold-out position is an ex: proceeds of every sell in the period minus the chosen amounts', async () => {
+    await insert(W, 'AAA', { usd: 25.4, t: 1000 });
+    await setBuy(1000, { dateUsd: 25, qty: 50, tier: 'dinner' });
+    await insert(W, 'AAA', { usd: -15, t: 2000, pct: 50 });
+    await insert(W, 'AAA', { usd: -20, t: 3000, pct: 100 });
+    await insert(W, 'BBB', { usd: 5, t: 1500 });
+    const b = await body();
+    expect(b.matches.map((m) => m.mint)).toEqual(['BBB']);
+    expect(b.exes).toEqual([
+      {
+        mint: 'AAA',
+        symbol: 'AAA',
+        imageUrl: null,
+        tier: 'dinner',
+        investedUsd: 25,
+        realizedPnlUsd: 10,
+        realizedPnlPct: 40,
+        closedAt: new Date(3000 * 1000).toISOString(),
+        reason: 'sold',
+      },
+    ]);
+  });
+
+  it('one ex per closed period: a re-bought token keeps its earlier period once, a second full sell adds another', async () => {
+    await insert(W, 'AAA', { usd: 10, t: 1000 });
+    await insert(W, 'AAA', { usd: -8, t: 2000, pct: 100 });
+    await insert(W, 'AAA', { usd: 4, t: 3000 });
+    await setBuy(3000, { dateUsd: 4 });
+    let b = await body();
+    expect([...new Set(b.matches.map((m) => m.mint))]).toEqual(['AAA']);
+    expect(b.exes.map((x: any) => [x.closedAt, x.investedUsd, x.realizedPnlUsd])).toEqual([
+      [new Date(2000 * 1000).toISOString(), 10, -2],
+    ]);
+    await insert(W, 'AAA', { usd: -6, t: 4000, pct: 100 });
+    b = await body();
+    expect(b.matches).toEqual([]);
+    expect(b.exes.map((x: any) => [x.closedAt, x.investedUsd, x.realizedPnlUsd, x.realizedPnlPct])).toEqual([
+      [new Date(4000 * 1000).toISOString(), 4, 2, 50],
+      [new Date(2000 * 1000).toISOString(), 10, -2, -20],
+    ]);
+  });
+
+  it('partial sells and old sells without a percent are not exes; a full sell with no recorded buy is skipped', async () => {
+    await insert(W, 'PART', { usd: 5, t: 1000 });
+    await insert(W, 'PART', { usd: -3, t: 2000, pct: 50 });
+    await insert(W, 'OLD', { usd: 5, t: 1000 });
+    await insert(W, 'OLD', { usd: -6, t: 2000 });
+    await insert(W, 'NOBUY', { usd: -6, t: 2000, pct: 100 });
+    await insert('other', 'THEIRS', { usd: 5, t: 1000 });
+    await insert('other', 'THEIRS', { usd: -6, t: 2000, pct: 100 });
+    expect((await body()).exes).toEqual([]);
+  });
+
+  it('P&L is null when the buy recorded no amount (never guessed)', async () => {
+    await insert(W, 'NULLBUY', { usd: null, t: 1000 });
+    await insert(W, 'NULLBUY', { usd: -6, t: 2000, pct: 100 });
+    const [x] = (await body()).exes;
+    expect([x.mint, x.investedUsd, x.realizedPnlUsd, x.realizedPnlPct, x.reason]).toEqual(['NULLBUY', null, null, null, 'sold']);
+  });
+});
+
 describe('GET /leaderboard', () => {
   it('excludes <5 picks, sorts by score, applies cached perks only, filters deck', async () => {
     for (let i = 0; i < 5; i++) await insert('winner', 'up');
@@ -284,6 +431,32 @@ describe('D1 query budget', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('D1 query budget with exes', () => {
+  it('GET /matches costs the same few queries with many exes on either network', async () => {
+    for (let i = 0; i < 60; i++) {
+      await insert(W, `dv${i}`, { network: 'devnet', usd: 10 });
+      if (i % 2) await e.DB.prepare('UPDATE swipes SET qty = 1, closed_at = ?, exit_price_usd = 12, hidden = 1 WHERE signature = ?').bind(2000 + i, `sig${n - 1}`).run();
+    }
+    for (let i = 0; i < 60; i++) {
+      await insert(W, `mn${i}`, { usd: 10, t: 1000 });
+      if (i % 2) await insert(W, `mn${i}`, { usd: -12, t: 2000, pct: 100 });
+    }
+    const { a } = build({});
+    const token = await signJwt(e, W);
+    const counts: number[] = [];
+    for (const network of ['devnet', 'mainnet']) {
+      const q = countQueries(e);
+      const res = await a.request(`/matches?network=${network}`, { headers: { authorization: `Bearer ${token}` } }, q.env);
+      const b = (await res.json()) as { matches: unknown[]; exes: unknown[] };
+      expect(b.matches).toHaveLength(30);
+      expect(b.exes).toHaveLength(30);
+      counts.push(q.count());
+    }
+    console.log(`D1 queries for /matches with exes (devnet, mainnet): ${counts.join(', ')}`);
+    for (const c of counts) expect(c).toBeLessThanOrEqual(5);
   });
 });
 

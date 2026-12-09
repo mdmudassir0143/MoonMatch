@@ -104,6 +104,34 @@ export interface MatchRow {
   investedUsd?: number | null;
 }
 
+/** Why a date ended: a Flirt break up, a Flirt date fund reset (no credit), or a Commit full sell. */
+export type ExReason = 'breakup' | 'reset' | 'sold';
+
+/** One closed date (an "ex"): a closed position period of the wallet on one network. */
+export interface ExRow {
+  mint: string;
+  symbol: string;
+  imageUrl: string | null;
+  tier: Tier | null;
+  /** Dollars put on the date in that period; null when no amount was recorded. */
+  investedUsd: number | null;
+  /**
+   * Realized P&L in dollars: Flirt qty x exit price - cost; Commit sell proceeds - chosen amounts.
+   * null when it is not known (a reset closes without credit, or nothing was recorded). Never guessed.
+   */
+  realizedPnlUsd: number | null;
+  realizedPnlPct: number | null;
+  /** ISO time the period closed. */
+  closedAt: string;
+  reason: ExReason;
+}
+
+/** GET /matches. `exes` is newest first, at most 30 (older workers omit it). */
+export interface MatchesResponse {
+  matches: MatchRow[];
+  exes: ExRow[];
+}
+
 /** One open Practice (paper) position. */
 export interface PracticePosition {
   mint: string;

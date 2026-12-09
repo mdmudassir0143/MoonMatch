@@ -1,4 +1,4 @@
-import { PRACTICE, TASTE, isDeckId, isTier, tasteScore, type DeckId, type LeaderRow, type MatchRow, type Network, type SwipeKind, type Tier, type WalletDate, type WalletDatesResponse } from '@moonmatch/shared';
+import { PRACTICE, TASTE, isDeckId, isTier, tasteScore, type DeckId, type ExRow, type LeaderRow, type MatchRow, type MatchesResponse, type Network, type SwipeKind, type Tier, type WalletDate, type WalletDatesResponse } from '@moonmatch/shared';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import { tokenPrices, walletPnl } from '../coingecko/endpoints';
@@ -7,7 +7,7 @@ import { getCachedPerks } from '../solana/perks';
 import { cacheGet, cachePrefetch, cachePut } from '../cache';
 import { defaultSwipeChain, type SwipeChain } from '../solana/verifySwipe';
 import { NOT_SELL, notSoldOut, soldOutCte } from '../swipes/soldOut';
-import { realPositions } from '../swipes/realPosition';
+import { realHistory } from '../swipes/realPosition';
 import { cashOf, closePosition, isOpen, parseUsd, positionFields, positionOf, practiceTier, reopenPosition, type PositionRow } from '../practice/positions';
 
 export interface MatchDeps {
@@ -23,6 +23,8 @@ const MAX_LEADER_MINTS = 3000;
 const LEADER_TTL = 60;
 const DATES_TTL = 60;
 const MAX_DATES = 50;
+/** Exes (closed dates) returned with /matches, newest first. */
+const MAX_EXES = 30;
 const VISIBLE = `${NOT_SELL} AND hidden = 0`;
 
 interface DbRow {
@@ -64,6 +66,48 @@ function toMatchRow(x: DbRow, cur: number | null): MatchRow {
     usdAmount: x.network === 'devnet' && !isOpen(x as PositionRow) ? null : x.usd_amount,
     ...(x.network === 'devnet' ? positionFields(x as PositionRow) : { tier: x.tier ?? null }),
   };
+}
+
+/**
+ * Flirt exes: devnet paper positions that closed, newest first. One row per wallet + mint, so a re-dated token
+ * (open again) has no closed period left to show, and each closed one shows once. A break up closes at the live
+ * price (realized = qty x exit - cost, credited); a reset closes without an exit price and without credit
+ * (realized null, reason `reset`, also when the reset-closed row was broken up afterwards). Likes that never
+ * held a position are not exes.
+ */
+async function practiceExes(db: D1Database, wallet: string): Promise<ExRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT mint, symbol, image_url, tier, qty, usd_amount, exit_price_usd, closed_at FROM swipes
+       WHERE wallet = ? AND network = 'devnet' AND closed_at IS NOT NULL AND qty > 0 AND usd_amount > 0
+       ORDER BY closed_at DESC, rowid DESC LIMIT ?`,
+    )
+    .bind(wallet, MAX_EXES)
+    .all<{
+      mint: string;
+      symbol: string | null;
+      image_url: string | null;
+      tier: Tier | null;
+      qty: number;
+      usd_amount: number;
+      exit_price_usd: number | null;
+      closed_at: number;
+    }>();
+  const r2 = (v: number) => Math.round(v * 100) / 100 + 0;
+  return results.map((x) => {
+    const pnl = x.exit_price_usd === null ? null : r2(x.qty * x.exit_price_usd - x.usd_amount);
+    return {
+      mint: x.mint,
+      symbol: x.symbol ?? x.mint.slice(0, 4),
+      imageUrl: x.image_url,
+      tier: x.tier ?? null,
+      investedUsd: r2(x.usd_amount),
+      realizedPnlUsd: pnl,
+      realizedPnlPct: pnl === null ? null : r2((pnl / x.usd_amount) * 100),
+      closedAt: new Date(x.closed_at * 1000).toISOString(),
+      reason: x.exit_price_usd === null ? 'reset' : 'breakup',
+    };
+  });
 }
 
 export function makeMatchRoutes(deps: MatchDeps = {}) {
@@ -260,12 +304,18 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
       .all<DbRow>();
     const current = await priceMap(c.env, results.map((x) => x.mint), MATCH_CHUNK);
     let matches: MatchRow[] = results.map((x) => toMatchRow(x, current[x.mint] ?? null));
-    if (network === 'mainnet' && matches.length > 0) {
+    let exes: ExRow[];
+    if (network === 'mainnet') {
       // Real position per mint: buys since the last full sell, scaled down by partial sells (see realPositionOf).
-      const positions = await realPositions(c.env, c.get('wallet'));
-      matches = matches.map((mr) => ({ ...mr, ...(positions.get(mr.mint) ?? { investedUsd: null, qty: null }) }));
+      // The same rows give the exes: one per fully sold period (see realExesOf).
+      const history = await realHistory(c.env, c.get('wallet'), MAX_EXES);
+      matches = matches.map((mr) => ({ ...mr, ...(history.positions.get(mr.mint) ?? { investedUsd: null, qty: null }) }));
+      exes = history.exes;
+    } else {
+      exes = await practiceExes(c.env.DB, c.get('wallet'));
     }
-    return c.json({ matches });
+    const body: MatchesResponse = { matches, exes };
+    return c.json(body);
   });
 
   r.get('/leaderboard', async (c) => {
