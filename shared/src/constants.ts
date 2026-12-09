@@ -10,7 +10,7 @@ export const DEFAULT_DEALBREAKERS: Dealbreakers = {
 };
 
 export const DEFAULT_SPEND: SpendSettings = {
-  presetsUsd: [1, 5, 10],
+  presetsUsd: [1, 5, 25],
   superMultiplier: 3,
   dailyCapUsd: 100,
   slippageBps: 500,
@@ -22,6 +22,9 @@ export const SPEND_LIMITS = {
   minSlippageBps: 100,
   maxSlippageBps: 1000,
 };
+
+/** Practice mode: a paper bankroll per wallet and its dating tiers (Coffee, Dinner, Weekend away). */
+export const PRACTICE = { bankrollUsd: 1000, tiersUsd: [10, 50, 250] };
 
 export const ALLOWANCE = { base: 50, skr: 25, seeker: 10, skrThreshold: 100 };
 export const FAUCET = { minBalanceSol: 0.02, dropSol: 0.05, cooldownHours: 24 };

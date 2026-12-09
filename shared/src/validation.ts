@@ -16,9 +16,6 @@ export function validateSpendSettings(s: SpendSettings): { ok: true } | { ok: fa
   for (const p of s.presetsUsd) {
     if (!(p > 0)) return { ok: false, error: 'Presets must be positive' };
     if (p > max) return { ok: false, error: `Preset $${p} exceeds the $${max} per-buy limit` };
-    if (buyUsd(p, 'super', s) > max) {
-      return { ok: false, error: `Super buy for preset $${p} exceeds the $${max} per-buy limit` };
-    }
   }
   if (!(s.dailyCapUsd > 0) || s.dailyCapUsd > SPEND_LIMITS.maxDailyCapUsd) {
     return { ok: false, error: `Daily cap must be between 0 and $${SPEND_LIMITS.maxDailyCapUsd}` };

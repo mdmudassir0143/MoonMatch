@@ -10,9 +10,8 @@ describe('validateSpendSettings', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain('50');
   });
-  it('rejects super buys above the per-buy max', () => {
-    const r = validateSpendSettings({ ...DEFAULT_SPEND, presetsUsd: [20], superMultiplier: 3 });
-    expect(r.ok).toBe(false);
+  it('does not cap preset x Crush multiplier (the tier flow no longer multiplies Crushes)', () => {
+    expect(validateSpendSettings({ ...DEFAULT_SPEND, presetsUsd: [25], superMultiplier: 3 })).toEqual({ ok: true });
   });
   it('rejects daily cap above max', () => {
     expect(validateSpendSettings({ ...DEFAULT_SPEND, dailyCapUsd: 501 }).ok).toBe(false);

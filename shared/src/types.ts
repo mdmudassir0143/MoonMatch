@@ -5,6 +5,12 @@ export const DECK_LABELS: Record<DeckId, string> = { fresh: 'Fresh', ai: 'AI', r
 export const isDeckId = (v: unknown): v is DeckId => typeof v === 'string' && (DECK_IDS as readonly string[]).includes(v);
 export type SwipeKind = 'like' | 'super';
 
+/** Dating tiers ("How serious are you?"): Coffee, Dinner, Weekend away, plus a custom amount. */
+export const TIERS = ['coffee', 'dinner', 'weekend'] as const;
+export type Tier = 'coffee' | 'dinner' | 'weekend' | 'custom';
+export const isTier = (v: unknown): v is Tier =>
+  typeof v === 'string' && ((TIERS as readonly string[]).includes(v) || v === 'custom');
+
 export type FlagId =
   | 'mint_authority'
   | 'freeze_authority'
@@ -87,6 +93,44 @@ export interface MatchRow {
   currentPriceUsd: number | null;
   changePct: number | null;
   usdAmount: number | null;
+  /** Tier of the date (null on older rows). Practice: the open position's tier. */
+  tier?: Tier | null;
+  /** Practice only: tokens held by the open paper position (null when there is no open position). */
+  qty?: number | null;
+  /** Practice only: dollars on this date (open position cost basis; null when there is no open position). */
+  investedUsd?: number | null;
+}
+
+/** One open Practice (paper) position. */
+export interface PracticePosition {
+  mint: string;
+  symbol: string;
+  imageUrl: string | null;
+  tier: Tier | null;
+  investedUsd: number;
+  qty: number;
+  /** Average entry (investedUsd / qty). */
+  entryPriceUsd: number;
+  currentPriceUsd: number | null;
+  valueUsd: number | null;
+  pnlUsd: number | null;
+  pnlPct: number | null;
+  /** ISO time the position was opened (first date of this position). */
+  openedAt: string;
+}
+
+/** The wallet's Practice bankroll for the current run (since the last reset). */
+export interface Bankroll {
+  cashUsd: number;
+  /** cash + open positions at live prices (a position without a price counts at its cost). */
+  valueUsd: number;
+  startUsd: 1000;
+  /** valueUsd vs startUsd, percent with 2 decimals. */
+  changePct: number;
+  onDatesUsd: number;
+  /** ISO time of the last reset; null when the bankroll was never reset. */
+  runStartedAt: string | null;
+  open: PracticePosition[];
 }
 
 export interface LeaderRow {
@@ -137,6 +181,7 @@ export interface WalletDate {
   entryPriceUsd: number;
   currentPriceUsd: number | null;
   changePct: number | null;
+  tier?: Tier | null;
 }
 
 export interface WalletDatesResponse {
