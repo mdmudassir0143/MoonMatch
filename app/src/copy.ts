@@ -124,7 +124,7 @@ export const copy = {
     title: (symbol: string) => `Sliding into ${symbol}'s DMs…`,
     gettingReady: (tier: Tier) => `Getting ready for ${TIER_READY[tier]}…`,
     checking: 'Checking…',
-    toppedUp: 'Flirt SOL topped up',
+    toppedUp: 'Free SOL topped up',
     quoteReady: 'Quote ready',
     approvedInWallet: 'Approved in wallet',
     signedInWallet: 'Signed in wallet',

@@ -76,8 +76,8 @@ export interface ChecklistItem {
 
 /**
  * The 3-step checklist for the pending overlay, worded for the date (Real: Quote ready / Approved in wallet /
- * Opening your position; Practice: Practice SOL topped up / Signed in wallet / Saving your date on devnet).
- * Row 1 reads "Checking…" (neutral) until a real step arrives; on Practice "Practice SOL topped up" is only
+ * Opening your position; Practice: Free SOL topped up / Signed in wallet / Saving your date on devnet).
+ * Row 1 reads "Checking…" (neutral) until a real step arrives; on Practice "Free SOL topped up" is only
  * marked done if the faucet actually ran, otherwise it shows as skipped once the wallet prompt starts.
  */
 export function checklist(network: Network, step: SwipeStep | null, toppedUp: boolean): ChecklistItem[] {

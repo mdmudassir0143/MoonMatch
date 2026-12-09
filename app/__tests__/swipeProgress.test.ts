@@ -102,12 +102,12 @@ describe('checklist', () => {
   })
 
   it('Practice: topped up is done only if the faucet ran, otherwise skipped once the wallet prompt starts', () => {
-    expect(checklist('devnet', 'topping_up', true)[0]).toEqual({ label: 'Flirt SOL topped up', state: 'active' })
+    expect(checklist('devnet', 'topping_up', true)[0]).toEqual({ label: 'Free SOL topped up', state: 'active' })
     expect(states('devnet', 'awaiting_signature', true)).toEqual(['done', 'active', 'todo'])
     expect(states('devnet', 'awaiting_signature', false)).toEqual(['skipped', 'active', 'todo'])
     expect(states('devnet', 'confirming', false)).toEqual(['skipped', 'done', 'active'])
     expect(states('devnet', 'confirming', true)).toEqual(['done', 'done', 'active'])
-    expect(checklist('devnet', 'confirming', false)[0].label).toBe('Flirt SOL topped up')
+    expect(checklist('devnet', 'confirming', false)[0].label).toBe('Free SOL topped up')
   })
 
   it('Real starts with Quote ready', () => {

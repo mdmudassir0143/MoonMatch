@@ -34,7 +34,7 @@ const FEE_MIN = BigInt(0.003 * LAMPORTS_PER_SOL)
 const MSG = {
   outOfSwipes: copy.toasts.outOfSwipes,
   alreadyMatched: copy.toasts.alreadyMatched,
-  faucet: "Couldn't top up practice SOL, try again shortly",
+  faucet: "Couldn't top up free SOL, try again shortly",
   wallet: 'Wallet unavailable',
   txFailed: 'Transaction failed, try again',
   badMint: "This token can't be liked",

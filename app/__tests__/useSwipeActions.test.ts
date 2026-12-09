@@ -244,7 +244,7 @@ describe('useSwipeActions', () => {
     m.rpc.balance.mockReturnValue(0n)
     m.api.faucet.mockRejectedValue(new m.ApiError(503, 'faucet_unavailable'))
     expect(await swipe('right')).toBe('return')
-    expect(m.toast).toHaveBeenCalledWith("Couldn't top up practice SOL, try again shortly", 'error')
+    expect(m.toast).toHaveBeenCalledWith("Couldn't top up free SOL, try again shortly", 'error')
     expect(m.sendTransactions).not.toHaveBeenCalled()
   })
 
@@ -252,7 +252,7 @@ describe('useSwipeActions', () => {
     m.rpc.balance.mockReturnValue(0n)
     m.api.faucet.mockResolvedValue({ sent: false, reason: 'cooldown' })
     expect(await swipe('right')).toBe('return')
-    expect(m.toast).toHaveBeenCalledWith("Couldn't top up practice SOL, try again shortly", 'error')
+    expect(m.toast).toHaveBeenCalledWith("Couldn't top up free SOL, try again shortly", 'error')
   })
 
   it('does not call the faucet when balance is sufficient', async () => {
