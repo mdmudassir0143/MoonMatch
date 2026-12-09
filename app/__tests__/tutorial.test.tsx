@@ -1,44 +1,197 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../test/test-utils'
+
+const m = vi.hoisted(() => ({ notify: vi.fn(async () => {}), reduced: false }))
 
 vi.mock('expo-secure-store', () => ({
   getItemAsync: async () => null,
   setItemAsync: async () => {},
   deleteItemAsync: async () => {},
 }))
+vi.mock('expo-image', async () => {
+  const { View } = await import('react-native')
+  return { Image: View }
+})
+vi.mock('expo-haptics', () => ({
+  impactAsync: async () => {},
+  notificationAsync: m.notify,
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning' },
+}))
+vi.mock('react-native-worklets', () => ({ scheduleOnRN: (fn: (...a: unknown[]) => void, ...a: unknown[]) => fn(...a) }))
+// Gesture handler v3 hooks are not in the test preset: the pan is inert; the card's accessibility actions drive it.
+vi.mock('react-native-gesture-handler', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  usePanGesture: () => ({}),
+  GestureDetector: ({ children }: { children: unknown }) => children,
+}))
+vi.mock('react-native-reanimated', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useReducedMotion: () => m.reduced,
+}))
 
+import { useDialog } from '../src/components/Dialog'
 import Tutorial from '../app/tutorial'
 import { routeGuards } from '../src/state/routeGuards'
 import { useStore } from '../src/state/store'
 
-describe('tutorial', () => {
+const swipe = async (actionName: 'swipeLeft' | 'swipeRight' | 'swipeUp') => {
+  await act(async () => {
+    fireEvent(screen.getByTestId('practice-card'), 'accessibilityAction', { nativeEvent: { actionName } })
+  })
+}
+
+const segmentsOn = () =>
+  [0, 1, 2, 3].map((i) => screen.getByTestId(`progress-${i}`).props.accessibilityState?.selected === true)
+
+describe('interactive onboarding', () => {
   beforeEach(() => {
     useStore.setState({ ...useStore.getInitialState(), jwt: 'j', wallet: 'W' }, true)
+    m.notify.mockClear()
+    m.reduced = false
   })
 
-  it('walks through 3 cards and marks the tutorial seen at the end', async () => {
-    await render(<Tutorial />)
-    expect(screen.getByText('Tinder for tokens')).toBeTruthy()
-    expect(screen.getByText('No mint authority')).toBeTruthy()
-    expect(screen.getByText('Top 10 own 65%')).toBeTruthy()
-    await fireEvent.press(screen.getByText('Next'))
-    expect(screen.getByText('Swipe to choose')).toBeTruthy()
-    expect(screen.getByText(/Swipe up to crush, a strong like/)).toBeTruthy()
-    await fireEvent.press(screen.getByText('Next'))
-    expect(screen.getByText('Flirt or Commit')).toBeTruthy()
-    expect(useStore.getState().tutorialSeen).toBe(false)
+  it('step 1 says hello with the 3-line subtitle', async () => {
+    await renderWithProviders(<Tutorial />)
+    expect(screen.getByText('moonmatch')).toBeTruthy()
+    expect(
+      screen.getByText('Tinder for tokens.\nNew Solana tokens, one card at a time,\nwith the red flags up front.'),
+    ).toBeTruthy()
+    expect(screen.getByTestId('hello-heart')).toBeTruthy()
+    expect(segmentsOn()).toEqual([true, false, false, false])
+  })
+
+  it('walks through: pass on Ethereum, date Solana, then setup', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('Show me how'))
+    expect(screen.getByText('Not your type?')).toBeTruthy()
+    expect(screen.getByText('Ethereum')).toBeTruthy()
+    expect(screen.getByText('ETH · the chain next door')).toBeTruthy()
+    expect(screen.getByText('Drag the card left')).toBeTruthy()
+    expect(segmentsOn()).toEqual([true, true, false, false])
+
+    // Wrong way: amber hint, card stays, no advance.
+    await swipe('swipeRight')
+    expect(screen.getByText('Other way: drag left')).toBeTruthy()
+    expect(screen.getByTestId('hint-icon-wrong')).toBeTruthy()
+    expect(screen.getByText('Ethereum')).toBeTruthy()
+
+    await swipe('swipeLeft')
+    expect(screen.getByText('Nice. Passed.')).toBeTruthy()
+    expect(screen.getByTestId('hint-icon-ok')).toBeTruthy()
+    expect(m.notify).toHaveBeenCalledWith('success')
+    await waitFor(() => expect(screen.getByText('Like what you see?')).toBeTruthy(), { timeout: 2000 })
+
+    expect(screen.getByText('Solana')).toBeTruthy()
+    expect(screen.getByText('SOL · the chain Moonmatch runs on')).toBeTruthy()
+    expect(screen.getByText('Drag the card right')).toBeTruthy()
+    await swipe('swipeLeft')
+    expect(screen.getByText('Other way: drag right')).toBeTruthy()
+    await swipe('swipeRight')
+    expect(screen.getByText("Nice. It's a date.")).toBeTruthy()
+    await waitFor(() => expect(screen.getByText('How do you want to play?')).toBeTruthy(), { timeout: 2000 })
+    expect(segmentsOn()).toEqual([true, true, true, true])
+  })
+
+  it('falls back to an initial when the image cannot load (offline)', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('Show me how'))
+    expect(screen.getByTestId('practice-photo').props.source).toEqual({
+      uri: 'https://coin-images.coingecko.com/coins/images/279/large/ethereum.png',
+    })
+    await act(async () => {
+      fireEvent(screen.getByTestId('practice-photo'), 'error')
+    })
+    expect(screen.queryByTestId('practice-photo')).toBeNull()
+    expect(screen.getByTestId('practice-initial')).toBeTruthy()
+    expect(screen.getByText('E')).toBeTruthy()
+  })
+
+  it('a Crush (up) also completes the date step', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('Show me how'))
+    await swipe('swipeLeft')
+    await waitFor(() => expect(screen.getByText('Solana')).toBeTruthy(), { timeout: 2000 })
+    await swipe('swipeUp')
+    expect(screen.getByText("Nice. It's a date.")).toBeTruthy()
+  })
+
+  it('up does not pass on the pass step', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('Show me how'))
+    await swipe('swipeUp')
+    expect(screen.getByText('Drag the card left')).toBeTruthy()
+  })
+
+  it('"I know Tinder, skip" jumps to setup', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('I know Tinder, skip'))
+    expect(screen.getByText('How do you want to play?')).toBeTruthy()
+    expect(screen.getByText('Free. $1,000 of play money, saved on Solana devnet. Start here.')).toBeTruthy()
+    expect(screen.getByText('Real SOL. Every date buys a little of the token. You confirm each one.')).toBeTruthy()
+    expect(screen.getByText('What are you into?')).toBeTruthy()
+  })
+
+  it('setup: Flirt and Fresh preselected; the last deck cannot be turned off', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('I know Tinder, skip'))
+    expect(screen.getByLabelText('Flirt').props.accessibilityState.checked).toBe(true)
+    expect(screen.getByLabelText('Commit').props.accessibilityState.checked).toBe(false)
+    expect(screen.getByLabelText('Fresh').props.accessibilityState.checked).toBe(true)
+    expect(screen.getByLabelText('AI').props.accessibilityState.checked).toBe(false)
+    await fireEvent.press(screen.getByLabelText('Fresh'))
+    expect(screen.getByLabelText('Fresh').props.accessibilityState.checked).toBe(true)
+    await fireEvent.press(screen.getByLabelText('AI'))
+    await fireEvent.press(screen.getByLabelText('Fresh'))
+    expect(screen.getByLabelText('Fresh').props.accessibilityState.checked).toBe(false)
+    expect(screen.getByLabelText('AI').props.accessibilityState.checked).toBe(true)
+  })
+
+  it('Start swiping in Flirt opens the first chosen deck in deck order and marks onboarding shown', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('I know Tinder, skip'))
+    await fireEvent.press(screen.getByLabelText('RWAs'))
+    await fireEvent.press(screen.getByLabelText('AI'))
+    await fireEvent.press(screen.getByLabelText('Fresh'))
     await fireEvent.press(screen.getByText('Start swiping'))
-    expect(useStore.getState().tutorialSeen).toBe(true)
+    await waitFor(() => expect(useStore.getState().tutorialSeen).toBe(true))
+    expect(useStore.getState().network).toBe('devnet')
+    expect(useStore.getState().activeDeck).toBe('ai')
   })
 
-  it('Skip marks it seen straight away', async () => {
-    await render(<Tutorial />)
-    await fireEvent.press(screen.getByText('Skip'))
-    expect(useStore.getState().tutorialSeen).toBe(true)
+  it('Commit shows the Commit warning; confirming switches to mainnet', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('I know Tinder, skip'))
+    await fireEvent.press(screen.getByLabelText('Commit'))
+    expect(screen.getByLabelText('Commit').props.accessibilityState.checked).toBe(true)
+    await fireEvent.press(screen.getByText('Start swiping'))
+    expect(await screen.findByText('Switch to Commit?')).toBeTruthy()
+    expect(useStore.getState().tutorialSeen).toBe(false)
+    await fireEvent.press(screen.getByText('Use real SOL'))
+    await waitFor(() => expect(useStore.getState().tutorialSeen).toBe(true))
+    expect(useStore.getState().network).toBe('mainnet')
   })
 
-  it('tutorialSeen persists per install and survives logout', async () => {
+  it('Commit, Cancel keeps Flirt', async () => {
+    await renderWithProviders(<Tutorial />)
+    await fireEvent.press(screen.getByText('I know Tinder, skip'))
+    await fireEvent.press(screen.getByLabelText('Commit'))
+    await fireEvent.press(screen.getByText('Start swiping'))
+    await screen.findByText('Switch to Commit?')
+    await act(async () => useDialog.getState().settle(false))
+    await waitFor(() => expect(useStore.getState().tutorialSeen).toBe(true))
+    expect(useStore.getState().network).toBe('devnet')
+  })
+
+  it('renders with reduced motion on', async () => {
+    m.reduced = true
+    await renderWithProviders(<Tutorial />)
+    expect(screen.getByTestId('hello-heart')).toBeTruthy()
+  })
+
+  it('onboarding shown persists per install and survives logout', async () => {
     useStore.getState().markTutorialSeen()
     await new Promise((r) => setTimeout(r, 0))
     const raw = await AsyncStorage.getItem('moonmatch.store')

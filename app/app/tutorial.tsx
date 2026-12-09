@@ -1,130 +1,83 @@
-import { useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeIn } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Button } from '../src/components/Button'
-import { Chip } from '../src/components/Chip'
-import { Icon } from '../src/components/Icon'
 import { copy } from '../src/copy'
-import { useStore } from '../src/state/store'
-import { fonts, radii, type Theme } from '../src/theme'
-import { useTheme, useThemedStyles } from '../src/useTheme'
+import { nextStep, segmentOn, SETUP_STEP, STEP_COUNT, type Step } from '../src/onboarding/flow'
+import { HelloStep } from '../src/onboarding/HelloStep'
+import { PracticeStep, useLessonStyles } from '../src/onboarding/PracticeStep'
+import { SetupStep } from '../src/onboarding/SetupStep'
+import { type Theme } from '../src/theme'
+import { useThemedStyles } from '../src/useTheme'
 
 const t = copy.tutorial
 
-function SwipeArt() {
-  const { colors } = useTheme()
-  const styles = useThemedStyles(makeStyles)
-
-  return (
-    <View style={styles.art}>
-      <View style={[styles.action, { backgroundColor: colors.surface }]}>
-        <Icon name="x" size={28} color={colors.down} />
-      </View>
-      <View style={[styles.action, { backgroundColor: colors.brand }]}>
-        <Icon name="heart" size={28} color={colors.onBrand} weight="fill" />
-      </View>
-    </View>
-  )
-}
-
-function IntroArt() {
-  const { colors } = useTheme()
-  const styles = useThemedStyles(makeStyles)
-
-  return (
-    <View style={styles.artColumn}>
-      <View style={styles.logo}>
-        <Icon name="heart" size={30} color={colors.onBrand} weight="fill" />
-      </View>
-      <Chip label={t.flagsRed} tone="red" icon="warning" />
-      <Chip label={t.flagsGreen} tone="green" icon="check-circle" />
-    </View>
-  )
-}
-
-function ModesArt() {
-  const { colors } = useTheme()
-  const styles = useThemedStyles(makeStyles)
-
-  return (
-    <View style={styles.art}>
-      <View style={[styles.mode, styles.modeOn]}>
-        <Text style={[styles.modeText, { color: colors.ink }]}>Flirt · devnet</Text>
-      </View>
-      <View style={styles.mode}>
-        <Text style={styles.modeText}>Commit · mainnet</Text>
-      </View>
-    </View>
-  )
-}
-
-const CARDS: { title: string; body: string; art: ReactNode }[] = [
-  { title: t.introTitle, body: t.introBody, art: <IntroArt /> },
-  { title: t.swipeTitle, body: t.swipeBody, art: <SwipeArt /> },
-  { title: t.modesTitle, body: t.modesBody, art: <ModesArt /> },
-]
-
 /**
- * 3-card tutorial shown once per install after the first sign-in. Finishing or skipping marks it seen;
- * the root navigator's guards then move on to the deck.
+ * Interactive onboarding, shown once per install after the first sign-in: Hello, a real left swipe, a real right
+ * swipe, then mode and decks. "Start swiping" marks it shown and the root navigator's guards open the deck.
+ * Nothing here signs or calls the backend.
  */
 export default function Tutorial() {
   const styles = useThemedStyles(makeStyles)
-
-  const [index, setIndex] = useState(0)
-  const done = () => useStore.getState().markTutorialSeen()
-  const last = index === CARDS.length - 1
-  const card = CARDS[index]
+  const lesson = useLessonStyles()
+  const [step, setStep] = useState<Step>(0)
+  const advance = () => setStep((s) => nextStep(s))
 
   return (
     <SafeAreaView style={styles.root}>
-      <View style={styles.segments} accessibilityLabel={`Step ${index + 1} of ${CARDS.length}`}>
-        {CARDS.map((c, i) => (
-          <View key={c.title} style={[styles.segment, i <= index && styles.segmentOn]} />
+      <View style={styles.segments} accessibilityLabel={t.stepOf(step + 1, STEP_COUNT)}>
+        {Array.from({ length: STEP_COUNT }, (_, i) => (
+          <View
+            key={i}
+            testID={`progress-${i}`}
+            accessibilityState={{ selected: segmentOn(i, step) }}
+            style={[styles.segment, segmentOn(i, step) && styles.segmentOn]}
+          />
         ))}
       </View>
-      <View style={styles.content}>
-        {card.art}
-        <Text style={styles.title}>{card.title}</Text>
-        <Text style={styles.body}>{card.body}</Text>
-      </View>
-      <Button label={last ? t.done : t.next} onPress={() => (last ? done() : setIndex(index + 1))} />
-      <Pressable accessibilityRole="button" onPress={done} hitSlop={8} style={styles.skip}>
-        <Text style={styles.skipText}>{t.skip}</Text>
-      </Pressable>
+      <Animated.View key={step} entering={FadeIn.duration(220)} style={styles.step}>
+        {step === 0 ? <HelloStep onNext={advance} onSkip={() => setStep(SETUP_STEP)} /> : null}
+        {step === 1 ? (
+          <PracticeStep
+            target="left"
+            title={t.passTitle}
+            subtitle={
+              <>
+                {t.passBody[0]}
+                <Text style={lesson.bold}>{t.passBody[1]}</Text>
+                {t.passBody[2]}
+              </>
+            }
+            onDone={advance}
+          />
+        ) : null}
+        {step === 2 ? (
+          <PracticeStep
+            target="right"
+            title={t.dateTitle}
+            subtitle={
+              <>
+                {t.dateBody[0]}
+                <Text style={lesson.bold}>{t.dateBody[1]}</Text>
+                {t.dateBody[2]}
+                <Text style={lesson.crush}>{t.dateBody[3]}</Text>
+                {t.dateBody[4]}
+              </>
+            }
+            onDone={advance}
+          />
+        ) : null}
+        {step === SETUP_STEP ? <SetupStep /> : null}
+      </Animated.View>
     </SafeAreaView>
   )
 }
 
-const makeStyles = ({ colors, typography }: Theme) =>
+const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.ink, paddingHorizontal: 20 },
     segments: { flexDirection: 'row', gap: 6, paddingTop: 16 },
     segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surface2 },
-    segmentOn: { backgroundColor: colors.text },
-    content: { flex: 1, justifyContent: 'center', paddingHorizontal: 4 },
-    art: { flexDirection: 'row', gap: 12, marginBottom: 28 },
-    artColumn: { gap: 10, marginBottom: 28, alignItems: 'flex-start' },
-    logo: {
-      width: 56,
-      height: 56,
-      borderRadius: 18,
-      backgroundColor: colors.brand,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    action: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-    mode: {
-      minHeight: 40,
-      justifyContent: 'center',
-      paddingHorizontal: 16,
-      borderRadius: radii.pill,
-      backgroundColor: colors.surface2,
-    },
-    modeOn: { backgroundColor: colors.text },
-    modeText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 14 },
-    title: { ...typography.title, fontSize: 36, lineHeight: 40 },
-    body: { fontFamily: fonts.ui, color: colors.muted, fontSize: 16, lineHeight: 24, marginTop: 14 },
-    skip: { alignItems: 'center', paddingVertical: 16 },
-    skipText: { fontFamily: fonts.uiSemiBold, color: colors.muted, fontSize: 15 },
+    segmentOn: { backgroundColor: colors.brand },
+    step: { flex: 1, paddingTop: 12 },
   })
