@@ -7,6 +7,7 @@ import { getCachedPerks } from '../solana/perks';
 import { cacheGet, cachePrefetch, cachePut } from '../cache';
 import { defaultSwipeChain, type SwipeChain } from '../solana/verifySwipe';
 import { NOT_SELL, notSoldOut, soldOutCte } from '../swipes/soldOut';
+import { realPositions } from '../swipes/realPosition';
 import { cashOf, closePosition, isOpen, parseUsd, positionFields, positionOf, practiceTier, reopenPosition, type PositionRow } from '../practice/positions';
 
 export interface MatchDeps {
@@ -258,7 +259,12 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
       .bind(c.get('wallet'), c.get('wallet'), network)
       .all<DbRow>();
     const current = await priceMap(c.env, results.map((x) => x.mint), MATCH_CHUNK);
-    const matches: MatchRow[] = results.map((x) => toMatchRow(x, current[x.mint] ?? null));
+    let matches: MatchRow[] = results.map((x) => toMatchRow(x, current[x.mint] ?? null));
+    if (network === 'mainnet' && matches.length > 0) {
+      // Real position per mint: buys since the last full sell, scaled down by partial sells (see realPositionOf).
+      const positions = await realPositions(c.env, c.get('wallet'));
+      matches = matches.map((mr) => ({ ...mr, ...(positions.get(mr.mint) ?? { investedUsd: null, qty: null }) }));
+    }
     return c.json({ matches });
   });
 

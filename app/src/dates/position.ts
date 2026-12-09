@@ -7,7 +7,8 @@ export interface PositionView {
   investedUsd: number
   pnlUsd: number | null
   pnlPct: number | null
-  qty: number
+  /** Tokens held; null when unknown (Real buys recorded before token amounts were stored). */
+  qty: number | null
   entryPriceUsd: number | null
   tier: Tier | null
   /** When this date started (age line). */
@@ -61,16 +62,22 @@ export function practicePosition(
   }
 }
 
-/** Real: every buy of the mint (dollars and tokens bought) valued at `priceUsd`. Null without recorded buys. */
+/**
+ * Real: the Worker's position for the mint (chosen amounts and tokens received since the last full sell, scaled
+ * by partial sells), valued at `priceUsd`. Null without one ("No date yet"). With unknown tokens only the invested
+ * amount is shown: value, P&L, holding and entry stay null rather than guessed.
+ */
 export function realPosition(entry: MatchEntry, priceUsd: number | null): PositionView | null {
-  const invested = entry.boughtUsd ?? null
-  const qty = entry.boughtQty ?? null
-  if (invested === null || qty === null || !(invested > 0) || !(qty > 0)) return null
+  const invested = entry.investedUsd ?? null
+  if (invested === null || !(invested > 0)) return null
+  const qty = entry.qty !== null && entry.qty !== undefined && entry.qty > 0 ? entry.qty : null
   return {
-    ...withPrice(invested, qty, priceUsd ?? entry.currentPriceUsd),
+    ...(qty === null
+      ? { valueUsd: null, pnlUsd: null, pnlPct: null }
+      : withPrice(invested, qty, priceUsd ?? entry.currentPriceUsd)),
     investedUsd: invested,
     qty,
-    entryPriceUsd: invested / qty,
+    entryPriceUsd: qty === null ? null : invested / qty,
     tier: entry.tier ?? null,
     since: entry.swipedAt,
     paper: false,

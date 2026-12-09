@@ -214,14 +214,22 @@ describe('positions', () => {
       ...o,
     }) as never
 
-  it('Real: every buy of a mint adds dollars and tokens at its own entry', async () => {
-    const { groupByMint } = await import('../src/deck/matchRows')
-    const [item] = groupByMint([row({}), row({ swipedAt: '2026-12-02T00:00:00Z', entryPriceUsd: 4, usdAmount: 20 })])
-    expect(item.boughtUsd).toBe(30)
-    expect(item.boughtQty).toBe(10)
+  it("Real: the Worker's position (chosen amounts, tokens received) valued live", async () => {
     const { realPosition } = await import('../src/dates/position')
-    const p = realPosition({ ...item, entryPriceUsd: 2 } as never, 4.5)
+    const p = realPosition(row({ investedUsd: 30, qty: 10 }), 4.5)
     expect(p).toMatchObject({ investedUsd: 30, qty: 10, entryPriceUsd: 3, valueUsd: 45, pnlUsd: 15, pnlPct: 50 })
+  })
+
+  it('Real: unknown tokens show only what was invested (no guessed holding, value or P&L)', async () => {
+    const { realPosition } = await import('../src/dates/position')
+    expect(realPosition(row({ investedUsd: 1, qty: null }), 4.5)).toMatchObject({
+      investedUsd: 1,
+      qty: null,
+      valueUsd: null,
+      pnlUsd: null,
+      entryPriceUsd: null,
+    })
+    expect(realPosition(row({ investedUsd: null, qty: null }), 4.5)).toBeNull()
   })
 
   it('Practice: no open position is "No date yet" (null)', async () => {

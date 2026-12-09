@@ -1,4 +1,4 @@
-import { isDeckId, isTier, type DeckId, MatchRow, Network, SwipeKind, type Tier } from "@moonmatch/shared";
+import { isDeckId, isTier, SPEND_LIMITS, type DeckId, MatchRow, Network, SwipeKind, type Tier } from "@moonmatch/shared";
 import { Hono } from "hono";
 import type { AppEnv, Env } from "../env";
 import { solPriceUsd, tokenInfo, tokenPrices } from "../coingecko/endpoints";
@@ -11,6 +11,7 @@ import {
   type SwipeChain,
 } from "../solana/verifySwipe";
 import { rightSwipesUsedToday } from "./usage";
+import { holdsRealPosition } from "./realPosition";
 import {
   addToPosition,
   cashOf,
@@ -123,6 +124,15 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
     if (network === "devnet" && usdAmount === null)
       return c.json({ error: "invalid_amount" }, 400);
     if (network === "devnet") tier = practiceTier(tier, usdAmount as number);
+    // Real buys: the dollars chosen for the date (the cost basis shown on the profile). Optional; ignored when
+    // it is not a sane per-buy amount (the daily cap keeps counting the verified SOL spent).
+    const realDateUsd =
+      network === "mainnet" && side === "buy"
+        ? (() => {
+            const v = parseUsd(body?.usdAmount);
+            return v !== null && v <= SPEND_LIMITS.maxPerBuyUsd ? v : null;
+          })()
+        : null;
 
     const db = c.env.DB;
     const select = "SELECT * FROM swipes WHERE signature = ?";
@@ -210,7 +220,11 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
       }
     }
 
-    if (side === "buy") {
+    // The like allowance is for first dates only: a Real buy into a position the wallet already holds
+    // ("Another date") is neither blocked by it nor counted against it.
+    const anotherDate =
+      network === "mainnet" && side === "buy" && (await holdsRealPosition(c.env, wallet, mint));
+    if (side === "buy" && !anotherDate) {
       const perks = await (deps.perks ?? ((e, w) => getPerks(e, w)))(
         c.env,
         wallet,
@@ -225,6 +239,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
     const chain = (deps.chain ?? defaultSwipeChain)(c.env);
     let blockTime: number | null;
     let lamportsSpent = 0;
+    let tokens: number | null = null;
     try {
       if (network === "devnet") {
         const v = await verifyDevnetLike(
@@ -245,6 +260,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         if (v.side !== side) return bad("side_mismatch");
         if (isTooOld(tx.blockTime)) return bad("tx_too_old");
         lamportsSpent = v.lamportsSpent;
+        tokens = v.tokens ?? null;
         blockTime = tx.blockTime ?? null;
       }
     } catch {
@@ -309,8 +325,8 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
 
     await db
       .prepare(
-        `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url, sell_percent, tier)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+        `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url, sell_percent, tier, date_usd, qty, another_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
       )
       .bind(
         crypto.randomUUID(),
@@ -327,6 +343,9 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         info.imageUrl,
         side === "sell" ? sellPercent : null,
         tier,
+        realDateUsd,
+        tokens !== null && tokens > 0 ? tokens : null,
+        anotherDate ? 1 : 0,
       )
       .run();
     const row = await db.prepare(select).bind(signature).first<Row>();

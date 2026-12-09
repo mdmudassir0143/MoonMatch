@@ -95,9 +95,12 @@ export interface MatchRow {
   usdAmount: number | null;
   /** Tier of the date (null on older rows). Practice: the open position's tier. */
   tier?: Tier | null;
-  /** Practice only: tokens held by the open paper position (null when there is no open position). */
+  /**
+   * Tokens held by the open position (null when there is none or, in Real, when a counted buy did not record its
+   * tokens). Practice: the paper position. Real: tokens received since the last full sell, scaled by partial sells.
+   */
   qty?: number | null;
-  /** Practice only: dollars on this date (open position cost basis; null when there is no open position). */
+  /** Dollars on this date: Practice open cost basis; Real chosen amounts since the last full sell, scaled by partial sells. */
   investedUsd?: number | null;
 }
 
@@ -148,6 +151,8 @@ export interface Me {
   skrHolder: boolean;
   dailyAllowance: number;
   rightSwipesUsedToday: number;
+  /** Real dollars spent today (UTC), as the daily spend cap counts them. */
+  spentTodayUsd?: number;
   spend: SpendSettings;
   alertsEnabled: boolean;
 }

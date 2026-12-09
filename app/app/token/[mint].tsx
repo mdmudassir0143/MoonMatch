@@ -194,21 +194,27 @@ function PositionBlock({
       <View style={styles.posTop}>
         <View>
           <Text style={styles.posValue}>{formatUsd(position.valueUsd ?? position.investedUsd)}</Text>
-          <Text style={styles.dim}>{copy.dating.investedLine(position.investedUsd)}</Text>
+          <Text style={styles.dim}>
+            {position.valueUsd === null ? copy.dating.valueUnknown : copy.dating.investedLine(position.investedUsd)}
+          </Text>
         </View>
         <View style={styles.posPnl}>
           <Text style={[styles.pnl, { color: pnlColor }]}>{formatSignedUsd(position.pnlUsd)}</Text>
           <Text style={[styles.pnlPct, { color: pnlColor }]}>{formatSignedPct(position.pnlPct)}</Text>
         </View>
       </View>
-      <View style={styles.posRow}>
-        <Text style={styles.dim}>{copy.dating.holding}</Text>
-        <Text style={styles.posStrong}>{`${formatQty(position.qty)} ${symbol}`}</Text>
-      </View>
-      <View style={styles.posRow}>
-        <Text style={styles.dim}>{copy.dating.entry}</Text>
-        <Text style={styles.posStrong}>{formatEntryPrice(position.entryPriceUsd)}</Text>
-      </View>
+      {position.qty !== null ? (
+        <>
+          <View style={styles.posRow}>
+            <Text style={styles.dim}>{copy.dating.holding}</Text>
+            <Text style={styles.posStrong}>{`${formatQty(position.qty)} ${symbol}`}</Text>
+          </View>
+          <View style={styles.posRow}>
+            <Text style={styles.dim}>{copy.dating.entry}</Text>
+            <Text style={styles.posStrong}>{formatEntryPrice(position.entryPriceUsd)}</Text>
+          </View>
+        </>
+      ) : null}
     </View>
   )
 }

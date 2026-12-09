@@ -200,9 +200,19 @@ describe('GET /me', () => {
       skrHolder: false,
       dailyAllowance: 60,
       rightSwipesUsedToday: 2,
+      spentTodayUsd: 1,
       spend: DEFAULT_SPEND,
       alertsEnabled: true,
     });
+  });
+
+  it('a Real "Another date" buy is not a right swipe', async () => {
+    const midnight = Math.floor(new Date().setUTCHours(0, 0, 0, 0) / 1000);
+    await e.DB.prepare(
+      "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, usd_amount, another_date) VALUES ('a', ?, 'mainnet', 'm', 'fresh', 'like', 'sa', ?, 5, 1)",
+    ).bind(WALLET, midnight + 5).run();
+    const r = await call(build(fakeChain(0).chain, { verifiedSeeker: false, skrHolder: false }), '/me');
+    expect(await r.json()).toMatchObject({ rightSwipesUsedToday: 0, spentTodayUsd: 5 });
   });
   it('returns stored spend_json', async () => {
     const spend = { ...DEFAULT_SPEND, dailyCapUsd: 7 };

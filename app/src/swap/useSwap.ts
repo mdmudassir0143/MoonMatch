@@ -1,4 +1,4 @@
-import { DEFAULT_SPEND, SPEND_LIMITS, type SwipeKind, type Tier, type TokenCard } from '@moonmatch/shared'
+import { DEFAULT_SPEND, SPEND_LIMITS, type SwipeKind, type TokenCard } from '@moonmatch/shared'
 import { getBase64Encoder } from '@solana/kit'
 import { useCallback, useEffect, useRef } from 'react'
 import { useSeekerWallet } from '../../components/seeker-wallet-provider'
@@ -117,6 +117,11 @@ export function useSwap() {
           return await api.swapBuild(req)
         } catch (e) {
           toast(buildErrorMessage(e, side), 'error')
+          // A date over a cap: back to the tiers (with fresh limits) to pick a smaller one.
+          if (date && e instanceof ApiError && (e.code === 'over_daily_cap' || e.code === 'over_per_buy')) {
+            await refreshMe()
+            throw new Change()
+          }
           throw new Stop()
         }
       }
@@ -241,11 +246,21 @@ export function useSwap() {
 
   /** Records a confirmed Real date and refreshes what depends on it. */
   const recordDate = useCallback(
-    async (account: string, target: DateTarget, kind: SwipeKind, tier: Tier, executed: Executed) => {
+    async (account: string, target: DateTarget, kind: SwipeKind, choice: DateChoice, executed: Executed) => {
       const deck = target.deck ?? useStore.getState().activeDeck
       useStore.getState().addSpentToday(account, executed.build.usd)
       const res = await recordSwipeDetailed(
-        { signature: executed.signature, network: 'mainnet', mint: target.mint, deck, kind, side: 'buy', tier },
+        {
+          signature: executed.signature,
+          network: 'mainnet',
+          mint: target.mint,
+          deck,
+          kind,
+          side: 'buy',
+          tier: choice.tier,
+          // The chosen date amount: the profile's cost basis (the SOL spent, rent included, stays the cap's measure).
+          usdAmount: choice.usd,
+        },
         account,
       )
       if (res.outcome === 'allowance_exceeded') toast(MSG.outOfSwipes, 'error')
@@ -271,7 +286,7 @@ export function useSwap() {
       const dated = await dateLoop(card, kind)
       if (!dated) return 'return'
       const { executed, choice } = dated
-      const { outcome, match, deck } = await recordDate(account, card, kind, choice.tier, executed)
+      const { outcome, match, deck } = await recordDate(account, card, kind, choice, executed)
       if (outcome !== 'dropped' && outcome !== 'allowance_exceeded') {
         const qty = executed.outExact === null ? null : Number(executed.outExact)
         const rowEntry = match && match.entryPriceUsd > 0 ? match.entryPriceUsd : null
@@ -305,7 +320,7 @@ export function useSwap() {
       }
       const dated = await dateLoop(target, 'like')
       if (!dated) return false
-      const { outcome } = await recordDate(account, target, 'like', dated.choice.tier, dated.executed)
+      const { outcome } = await recordDate(account, target, 'like', dated.choice, dated.executed)
       await useMatches.getState().load('mainnet')
       if (outcome !== 'dropped' && outcome !== 'allowance_exceeded')
         toast(copy.dating.anotherDateDone(target.symbol), 'success')

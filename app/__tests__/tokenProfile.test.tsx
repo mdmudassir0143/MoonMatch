@@ -364,7 +364,7 @@ describe('token profile', () => {
         useStore.setState({ network: 'mainnet' })
         useMatches.setState({
           byMint: {
-            MINT1: entry({ network: 'mainnet', tier: 'dinner', boughtUsd: 5, boughtQty: 5, entryPriceUsd: 1 }),
+            MINT1: entry({ network: 'mainnet', tier: 'dinner', investedUsd: 5, qty: 5, entryPriceUsd: 1 }),
           },
           network: 'mainnet',
         })

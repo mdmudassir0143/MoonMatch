@@ -220,7 +220,7 @@ describe('POST /swipes devnet super upgrade', () => {
 
 describe('verifyMainnetSwap', () => {
   it('buy with correct lamportsSpent', () => {
-    expect(verifyMainnetSwap(mainnetTx as unknown as ParsedTx, SW, BUY_MINT)).toEqual({ ok: true, side: 'buy', lamportsSpent: 100005000 });
+    expect(verifyMainnetSwap(mainnetTx as unknown as ParsedTx, SW, BUY_MINT)).toEqual({ ok: true, side: 'buy', lamportsSpent: 100005000, tokens: null });
   });
   it('wrong mint -> not ok', () => {
     expect(verifyMainnetSwap(mainnetTx as unknown as ParsedTx, SW, MINT).ok).toBe(false);
@@ -315,6 +315,92 @@ describe('POST /swipes mainnet', () => {
   it('400 on wrong mint', async () => {
     const res = await post(build(), mBody({ mint: KM }), SW);
     expect(await res.json()).toMatchObject({ detail: 'swap_not_verified' });
+  });
+  it('stores the chosen date amount and the tokens actually received', async () => {
+    const t = JSON.parse(JSON.stringify(freshMainnet()));
+    t.meta.preTokenBalances[0].uiTokenAmount.decimals = 6;
+    t.meta.postTokenBalances[0].uiTokenAmount.decimals = 6;
+    expect((await post(build({ mtx: t }), mBody({ tier: 'dinner', usdAmount: 5 }), SW)).status).toBe(200);
+    const row = await e.DB.prepare('SELECT date_usd, qty, another_date, usd_amount FROM swipes').first<any>();
+    expect(row.date_usd).toBe(5);
+    expect(row.qty).toBeCloseTo(0.5, 9); // 500000 raw at 6 decimals
+    expect(row.another_date).toBe(0);
+    expect(row.usd_amount).toBeCloseTo(0.100005 * 200, 6); // the daily cap still counts the SOL spent
+  });
+});
+
+describe('Real allowance: first dates only', () => {
+  const mBody = (over: object = {}) => ({ signature: SIG, network: 'mainnet', mint: BUY_MINT, deck: 'ai', kind: 'like', ...over });
+  const useUp = async () => {
+    const now = nowSec();
+    for (let i = 0; i < 50; i++) {
+      await e.DB.prepare(
+        "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time) VALUES (?, ?, 'devnet', ?, 'fresh', 'like', ?, ?)",
+      ).bind(`id${i}`, SW, `m${i}`, `s${i}`, now).run();
+    }
+  };
+  const holdBuy = (id: string, t: number, usd = 25) =>
+    e.DB.prepare(
+      "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount) VALUES (?, ?, 'mainnet', ?, 'ai', 'like', ?, ?, 0.5, ?)",
+    ).bind(id, SW, BUY_MINT, `sig${id}`, t, usd).run();
+
+  it('a buy into a held position is not blocked by, nor counted against, the like allowance', async () => {
+    await holdBuy('h1', nowSec() - 86_400 * 2);
+    await useUp();
+    const res = await post(build(), mBody({ usdAmount: 5, tier: 'dinner' }), SW);
+    expect(res.status).toBe(200);
+    expect((await e.DB.prepare('SELECT another_date FROM swipes WHERE signature = ?').bind(SIG).first<any>()).another_date).toBe(1);
+    const { rightSwipesUsedToday } = await import('../src/swipes/usage');
+    expect(await rightSwipesUsedToday(e, SW)).toBe(50);
+  });
+  it('a first date (no position held) is still blocked when the allowance is used up', async () => {
+    await useUp();
+    expect((await post(build(), mBody(), SW)).status).toBe(429);
+  });
+  it('a sold-out position is a first date again', async () => {
+    const t = nowSec() - 86_400 * 2;
+    await holdBuy('h1', t);
+    await e.DB.prepare(
+      "INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, sell_percent) VALUES ('s1', ?, 'mainnet', ?, 'ai', 'like', 'sigs1', ?, 0.5, -20, 100)",
+    ).bind(SW, BUY_MINT, t + 10).run();
+    await useUp();
+    expect((await post(build(), mBody(), SW)).status).toBe(429);
+  });
+});
+
+describe('realPositionOf', () => {
+  it('only buys since the last full sell count: $25 sold out then a $1 re-buy shows $1', async () => {
+    const { realPositionOf } = await import('../src/swipes/realPosition');
+    expect(
+      realPositionOf([
+        { usd_amount: 25.4, date_usd: 25, qty: 50, sell_percent: null },
+        { usd_amount: -24, date_usd: null, qty: null, sell_percent: 100 },
+        { usd_amount: 1.4, date_usd: 1, qty: 2, sell_percent: null },
+      ]),
+    ).toEqual({ investedUsd: 1, qty: 2 });
+  });
+  it('a 50% sell halves invested and holding', async () => {
+    const { realPositionOf } = await import('../src/swipes/realPosition');
+    expect(
+      realPositionOf([
+        { usd_amount: 25.4, date_usd: 25, qty: 50, sell_percent: null },
+        { usd_amount: -12, date_usd: null, qty: null, sell_percent: 50 },
+        { usd_amount: 5.3, date_usd: 5, qty: 4, sell_percent: null },
+      ]),
+    ).toEqual({ investedUsd: 17.5, qty: 29 });
+  });
+  it('unknown tokens on a counted buy leave holding unknown (never guessed); sold out is no position', async () => {
+    const { realPositionOf } = await import('../src/swipes/realPosition');
+    expect(realPositionOf([{ usd_amount: 1.4, date_usd: null, qty: null, sell_percent: null }])).toEqual({
+      investedUsd: 1.4,
+      qty: null,
+    });
+    expect(
+      realPositionOf([
+        { usd_amount: 5, date_usd: 5, qty: 1, sell_percent: null },
+        { usd_amount: -5, date_usd: null, qty: null, sell_percent: 100 },
+      ]),
+    ).toEqual({ investedUsd: null, qty: null });
   });
 });
 

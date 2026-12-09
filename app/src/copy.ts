@@ -199,6 +199,9 @@ export const copy = {
         ? `Practice ${TIER_PRACTICE[tier ?? 'custom']} · ${age}`
         : `${TIER_DATE[tier ?? 'custom']} · ${age}`,
     investedLine: (usd: number) => `invested ${formatUsd(usd)}`,
+    /** Real position whose tokens were not recorded: the amount shown is what was invested. */
+    valueUnknown: 'invested · live value not available yet',
+    savingDate: 'Saving your date…',
     anotherDate: 'Another date',
     noDateYet: 'No date yet',
     noDateBody: 'Pick a tier with Another date to open a position.',

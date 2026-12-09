@@ -129,6 +129,32 @@ describe('GET /matches', () => {
   });
 });
 
+describe('GET /matches Real positions', () => {
+  const pos = async (mint: string) => {
+    const { a } = build({});
+    const body = (await (await get(a, '/matches?network=mainnet')).json()) as { matches: any[] };
+    const m = body.matches.find((x) => x.mint === mint)
+    return m ? { investedUsd: m.investedUsd, qty: m.qty } : null;
+  };
+  const setDate = (t: number, dateUsd: number, qty: number | null) =>
+    e.DB.prepare('UPDATE swipes SET date_usd = ?, qty = ? WHERE block_time = ?').bind(dateUsd, qty, t).run();
+
+  it('full sell then a $1 re-buy shows only the $1 date', async () => {
+    await insert(W, 'aaa', { usd: 25.4, t: 1000 });
+    await setDate(1000, 25, 50);
+    await insert(W, 'aaa', { usd: -24, t: 2000, pct: 100 });
+    await insert(W, 'aaa', { usd: 1.4, t: 3000 });
+    await setDate(3000, 1, 2);
+    expect(await pos('aaa')).toEqual({ investedUsd: 1, qty: 2 });
+  });
+  it('a 50% sell halves invested and holding', async () => {
+    await insert(W, 'aaa', { usd: 25.4, t: 1000 });
+    await setDate(1000, 25, 50);
+    await insert(W, 'aaa', { usd: -12, t: 2000, pct: 50 });
+    expect(await pos('aaa')).toEqual({ investedUsd: 12.5, qty: 25 });
+  });
+});
+
 describe('GET /matches sold-out Real positions', () => {
   const mints = async () => {
     const { a } = build({});

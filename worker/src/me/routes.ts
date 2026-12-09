@@ -6,7 +6,7 @@ import {
   requestFaucet,
   type FaucetChain,
 } from "../solana/faucet";
-import { parseSpend } from "../swap/limits";
+import { parseSpend, spentTodayUsd } from "../swap/limits";
 import { rightSwipesUsedToday } from "../swipes/usage";
 import { dailyAllowance, getPerks, type Perks } from "../solana/perks";
 import { tokenPrices } from "../coingecko/endpoints";
@@ -51,6 +51,7 @@ export function makeMeRoutes(deps: MeDeps = {}) {
       ...perks,
       dailyAllowance: dailyAllowance(perks),
       rightSwipesUsedToday: await rightSwipesUsedToday(c.env, wallet),
+      spentTodayUsd: Math.round((await spentTodayUsd(c.env, wallet)) * 100) / 100,
       spend: parseSpend(user?.spend_json),
       alertsEnabled: user ? !!user.alerts_enabled : true,
     };

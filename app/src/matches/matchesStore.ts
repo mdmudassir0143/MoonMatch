@@ -9,10 +9,6 @@ export interface MatchEntry extends Omit<MatchRow, 'entryPriceUsd'> {
   /** null when the entry price is unknown (never 0). */
   entryPriceUsd: number | null
   isSuper: boolean
-  /** Real: dollars spent across this mint's buys (see groupByMint). */
-  boughtUsd?: number | null
-  /** Real: tokens bought across those buys. */
-  boughtQty?: number | null
 }
 
 /**

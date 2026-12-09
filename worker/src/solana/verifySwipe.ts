@@ -112,14 +112,14 @@ interface TokenBal {
   accountIndex: number;
   mint: string;
   owner?: string;
-  uiTokenAmount: { amount: string };
+  uiTokenAmount: { amount: string; decimals?: number };
 }
 
 export function verifyMainnetSwap(
   tx: ParsedTx,
   wallet: string,
   mint: string,
-): { ok: boolean; side: 'buy' | 'sell'; lamportsSpent: number } {
+): { ok: boolean; side: 'buy' | 'sell'; lamportsSpent: number; tokens?: number | null } {
   const fail = { ok: false, side: 'buy' as const, lamportsSpent: 0 };
   if (!tx.meta || (tx.meta.err !== null && tx.meta.err !== undefined)) return fail;
   const keys = tx.transaction.message.accountKeys;
@@ -133,5 +133,11 @@ export function verifyMainnetSwap(
   const delta = sum(tx.meta.postTokenBalances) - sum(tx.meta.preTokenBalances);
   if (delta === 0n) return fail;
   const lamportsSpent = tx.meta.preBalances[idx] - tx.meta.postBalances[idx];
-  return { ok: true, side: delta > 0n ? 'buy' : 'sell', lamportsSpent };
+  // Tokens moved, in UI units, when the parsed balances carry the mint's decimals (null otherwise: never guessed).
+  const decimals = [...(tx.meta.postTokenBalances ?? []), ...(tx.meta.preTokenBalances ?? [])].find(
+    (b) => b.owner === wallet && b.mint === mint && typeof b.uiTokenAmount.decimals === 'number',
+  )?.uiTokenAmount.decimals;
+  const abs = delta < 0n ? -delta : delta;
+  const tokens = typeof decimals === 'number' ? Number(abs) / 10 ** decimals : null;
+  return { ok: true, side: delta > 0n ? 'buy' : 'sell', lamportsSpent, tokens };
 }

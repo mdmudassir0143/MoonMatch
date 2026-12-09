@@ -110,6 +110,8 @@ describe('useSwap', () => {
     ['no_route', 422, 'Not tradable yet'],
   ])('maps %s to its toast and returns', async (code, status, text) => {
     m.api.swapBuild.mockRejectedValue(new m.ApiError(status, code))
+    // Cap errors re-open the tier sheet; the user then passes.
+    if (code !== 'no_route') m.date.mockResolvedValueOnce({ tier: 'dinner', usd: 5 }).mockResolvedValueOnce(null)
     const r = await hook()
     let out
     await act(async () => {
@@ -134,6 +136,43 @@ describe('useSwap', () => {
       usd: 25,
     })
     expect(m.confirm).toHaveBeenCalledWith(expect.objectContaining({ date: { tier: 'weekend', imageUrl: null } }))
+  })
+
+  it('over the daily cap goes back to the tier sheet (with the last choice) instead of dropping the date', async () => {
+    m.api.swapBuild.mockRejectedValueOnce(new m.ApiError(400, 'over_daily_cap')).mockResolvedValueOnce(build(1))
+    m.date.mockResolvedValueOnce({ tier: 'weekend', usd: 25 }).mockResolvedValueOnce({ tier: 'coffee', usd: 1 })
+    const r = await hook()
+    let out
+    await act(async () => {
+      out = await r.current.buy(card, 'like')
+    })
+    expect(out).toBe('advance')
+    expect(m.toast).toHaveBeenCalledWith('Daily limit reached, change it in Settings', 'error')
+    expect(m.date.mock.calls[1][0].initial).toEqual({ tier: 'weekend', usd: 25 })
+    expect(m.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('first date: the like allowance is checked before anything is signed', async () => {
+    useStore.setState({ me: { ...me, rightSwipesUsedToday: 50 } })
+    const r = await hook()
+    await act(async () => {
+      expect(await r.current.buy(card, 'like')).toBe('return')
+    })
+    expect(m.date).not.toHaveBeenCalled()
+    expect(m.send).not.toHaveBeenCalled()
+  })
+
+  it('Another date is not a first date: no allowance check, recorded with its amount and tier', async () => {
+    useStore.setState({ me: { ...me, rightSwipesUsedToday: 50 } })
+    const r = await hook()
+    await act(async () => {
+      expect(await r.current.anotherDate({ mint: card.mint, symbol: 'WIF', imageUrl: null })).toBe(true)
+    })
+    expect(m.send).toHaveBeenCalledTimes(1)
+    expect(m.api.recordSwipe).toHaveBeenCalledWith(
+      expect.objectContaining({ side: 'buy', kind: 'like', tier: 'dinner', usdAmount: 5 }),
+    )
+    expect(m.toast).not.toHaveBeenCalledWith("You're out of right swipes today", 'error')
   })
 
   it('Not now, just pass returns the card without building or signing', async () => {
@@ -317,6 +356,7 @@ describe('useSwap', () => {
       kind: 'like',
       side: 'buy',
       tier: 'dinner',
+      usdAmount: 5,
     })
     expect(useMatchOverlay.getState().match).toMatchObject({ signature: 'SIG1', network: 'mainnet', symbol: 'WIF' })
   })
