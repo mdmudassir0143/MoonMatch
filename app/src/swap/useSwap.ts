@@ -38,6 +38,12 @@ const MSG = {
 } as const
 
 const BLOCKHASH_EXPIRED = /blockhash not found|block height exceeded|expired/i
+/** "Wallet unavailable" plus the wallet's or network's own reason, trimmed, so a failed buy can be diagnosed. */
+function walletToast(reason: string): string {
+  const r = reason.replace(/\s+/g, ' ').trim().slice(0, 140)
+  return r && r !== MSG.wallet ? `${MSG.wallet}: ${r}` : MSG.wallet
+}
+
 /** A rebuilt quote within this fraction of the confirmed USD amount goes straight back to the wallet. */
 const REQUOTE_TOLERANCE = 0.02
 
@@ -164,7 +170,7 @@ export function useSwap() {
           if (e instanceof WalletRejectedError) return null
           const message = e instanceof Error ? e.message : String(e)
           if (!BLOCKHASH_EXPIRED.test(message)) {
-            toast(MSG.wallet, 'error')
+            toast(walletToast(message), 'error')
             return null
           }
           // Expired blockhash: rebuild exactly once.
@@ -190,7 +196,7 @@ export function useSwap() {
       } catch (e) {
         if (e instanceof Change) return 'change'
         if (e instanceof Stop) return null
-        toast(MSG.wallet, 'error')
+        toast(walletToast(e instanceof Error ? e.message : String(e)), 'error')
         return null
       }
     },

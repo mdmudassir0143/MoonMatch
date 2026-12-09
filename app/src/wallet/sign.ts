@@ -33,5 +33,5 @@ export async function withWallet<T>(
 /** The wallet turned down the devnet chain itself (Phantom: "Incorrect mode"), not the user cancelling a prompt. */
 function isWrongNetwork(err: Error): boolean {
   if (/mode|network|cluster|chain/i.test(err.message)) return true
-  return err instanceof WalletUnavailableError && err.message === WALLET_UNREACHABLE_MESSAGE
+  return err instanceof WalletUnavailableError && err.message.startsWith(WALLET_UNREACHABLE_MESSAGE)
 }

@@ -90,7 +90,7 @@ export function mapMwaError(err: unknown): Error {
   if (code !== null) {
     if (code === ERROR_AUTHORIZATION_FAILED || code === ERROR_NOT_SIGNED) return new WalletRejectedError(message(err))
     logRaw(err)
-    return new WalletUnavailableError(WALLET_UNREACHABLE_MESSAGE)
+    return new WalletUnavailableError(withReason(WALLET_UNREACHABLE_MESSAGE, err, code))
   }
   const textCode = (err as MaybeMwaError)?.code
   if (typeof textCode === 'string') {
@@ -101,7 +101,14 @@ export function mapMwaError(err: unknown): Error {
     }
   }
   logRaw(err)
-  return new WalletUnavailableError(WALLET_UNREACHABLE_MESSAGE)
+  return new WalletUnavailableError(withReason(WALLET_UNREACHABLE_MESSAGE, err, textCode))
+}
+
+/** Appends the wallet's own short reason, so a failure on a phone can be diagnosed from a screenshot. */
+function withReason(text: string, err: unknown, code: unknown): string {
+  const raw = message(err).replace(/\s+/g, ' ').trim().slice(0, 120)
+  const tag = code === null || code === undefined ? '' : `${String(code)}: `
+  return raw ? `${text} (${tag}${raw})` : text
 }
 
 const b58 = { encode: getBase58Encoder(), decode: getBase58Decoder() }

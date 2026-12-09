@@ -439,7 +439,7 @@ describe('useSwap', () => {
       await r.current.buy(card, 'like')
     })
     expect(m.api.swapBuild).toHaveBeenCalledTimes(1)
-    expect(m.toast).toHaveBeenCalledWith('Wallet unavailable', 'error')
+    expect(m.toast).toHaveBeenCalledWith(expect.stringMatching(/^Wallet unavailable/), 'error')
   })
 
   it('a failed tx toasts and records nothing', async () => {

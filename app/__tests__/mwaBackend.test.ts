@@ -375,7 +375,7 @@ describe('mapMwaError', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const mapped = mapMwaError(adapterError('ERROR_SESSION_TIMEOUT', 'socket blew up at 0x1f'))
     expect(mapped).toBeInstanceOf(WalletUnavailableError)
-    expect(mapped.message).toBe("Couldn't reach your wallet. Try again.")
+    expect(mapped.message).toMatch(/^Couldn't reach your wallet\. Try again\./)
     expect(JSON.stringify(warn.mock.calls)).toContain('socket blew up at 0x1f')
     warn.mockRestore()
   })
