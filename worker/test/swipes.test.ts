@@ -71,11 +71,11 @@ async function post(a: Hono<AppEnv>, body: object, wallet = KW) {
     e,
   );
 }
-const devBody = (over: object = {}) => ({ signature: SIG, network: 'devnet', mint: KM, deck: 'fresh', kind: 'like', ...over });
+const devBody = (over: object = {}) => ({ signature: SIG, network: 'devnet', mint: KM, deck: 'fresh', kind: 'like', usdAmount: 10, ...over });
 const count = async () => (await e.DB.prepare('SELECT COUNT(*) AS n FROM swipes').first<{ n: number }>())!.n;
 
 beforeEach(async () => {
-  await e.DB.exec('DELETE FROM swipes;');
+  await e.DB.exec('DELETE FROM swipes; DELETE FROM users;');
 });
 
 describe('POST /swipes devnet', () => {
@@ -84,7 +84,7 @@ describe('POST /swipes devnet', () => {
     expect(res.status).toBe(200);
     const j = (await res.json()) as any;
     expect(j.recorded).toBe(true);
-    expect(j.match).toMatchObject({ mint: KM, symbol: 'MOON', imageUrl: 'http://img', entryPriceUsd: 0.5, kind: 'like', usdAmount: null });
+    expect(j.match).toMatchObject({ mint: KM, symbol: 'MOON', imageUrl: 'http://img', entryPriceUsd: 0.5, kind: 'like', usdAmount: 10, investedUsd: 10, qty: 20, tier: null });
     const row = await e.DB.prepare('SELECT block_time FROM swipes').first<{ block_time: number }>();
     expect(Math.abs(row!.block_time - nowSec())).toBeLessThan(5);
   });
@@ -297,6 +297,19 @@ describe('POST /swipes mainnet', () => {
       expect(await res.json()).toEqual({ error: 'invalid_request' });
     }
     expect((await e.DB.prepare('SELECT COUNT(*) c FROM swipes').first<any>()).c).toBe(0);
+  });
+  it('stores the dating tier of a buy; rejects an unknown tier or a tier on a sell', async () => {
+    const bad = await post(build(), mBody({ tier: 'brunch' }), SW);
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: 'invalid_request' });
+    expect((await post(build(), mBody({ side: 'sell', tier: 'coffee' }), SW)).status).toBe(400);
+    const res = await post(build(), mBody({ tier: 'weekend', usdAmount: 999 }), SW);
+    expect(res.status).toBe(200);
+    const j = (await res.json()) as any;
+    expect(j.match.tier).toBe('weekend');
+    expect(j.match.usdAmount).toBeCloseTo(0.100005 * 200, 6); // mainnet ignores usdAmount: the verified SOL spend counts
+    expect(j.cashUsd).toBeUndefined();
+    expect((await e.DB.prepare('SELECT tier, qty FROM swipes').first<any>())).toEqual({ tier: 'weekend', qty: null });
   });
   it('400 on wrong mint', async () => {
     const res = await post(build(), mBody({ mint: KM }), SW);

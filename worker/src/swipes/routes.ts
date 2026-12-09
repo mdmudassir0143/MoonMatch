@@ -1,4 +1,4 @@
-import { isDeckId, type DeckId, MatchRow, Network, SwipeKind } from "@moonmatch/shared";
+import { isDeckId, isTier, type DeckId, MatchRow, Network, SwipeKind, type Tier } from "@moonmatch/shared";
 import { Hono } from "hono";
 import type { AppEnv, Env } from "../env";
 import { solPriceUsd, tokenInfo, tokenPrices } from "../coingecko/endpoints";
@@ -11,6 +11,18 @@ import {
   type SwipeChain,
 } from "../solana/verifySwipe";
 import { rightSwipesUsedToday } from "./usage";
+import {
+  addToPosition,
+  cashOf,
+  insertFirstDate,
+  isOpen,
+  livePrice,
+  parseUsd,
+  positionFields,
+  reopenPosition,
+  type PositionRow,
+  type SpendResult,
+} from "../practice/positions";
 
 export interface SwipeDeps {
   chain?: (env: Env) => SwipeChain;
@@ -23,20 +35,7 @@ export interface SwipeDeps {
   ) => Promise<{ symbol: string | null; imageUrl: string | null }>;
 }
 
-interface Row {
-  mint: string;
-  network: Network;
-  deck: DeckId;
-  kind: SwipeKind;
-  signature: string;
-  block_time: number | null;
-  entry_price_usd: number | null;
-  usd_amount: number | null;
-  symbol: string | null;
-  image_url: string | null;
-  wallet: string;
-  upgrade_signature?: string | null;
-}
+type Row = PositionRow;
 
 const B58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
 
@@ -54,18 +53,9 @@ function toMatch(r: Row): MatchRow {
     entryPriceUsd: price,
     currentPriceUsd: price,
     changePct: 0,
-    usdAmount: r.usd_amount,
+    usdAmount: r.network === "devnet" ? (isOpen(r) ? r.usd_amount : null) : r.usd_amount,
+    ...positionFields(r),
   };
-}
-
-/** A recorded:true response must never leave a devnet row hidden (an unmatched like being re-confirmed). */
-async function unhide(env: Env, wallet: string, mint: string, network: Network) {
-  if (network !== "devnet") return;
-  await env.DB.prepare(
-    "UPDATE swipes SET hidden = 0 WHERE wallet = ? AND mint = ? AND network = 'devnet' AND hidden = 1",
-  )
-    .bind(wallet, mint)
-    .run();
 }
 
 export function makeSwipeRoutes(deps: SwipeDeps = {}) {
@@ -113,35 +103,78 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
       }
       sellPercent = p;
     }
+    // Dating tier (Real buys and Practice dates); optional, validated when present.
+    let tier: Tier | null = null;
+    if (body && body.tier !== undefined && body.tier !== null) {
+      if (side !== "buy" || !isTier(body.tier))
+        return c.json({ error: "invalid_request" }, 400);
+      tier = body.tier;
+    }
     const bad = (detail: string) =>
       c.json({ error: "verification_failed", detail }, 400);
     if (network === "devnet" && side === "sell")
       return bad("sell_not_supported");
+    // Practice: dollars from the bankroll on this date (required, > 0, finite; capped by free cash).
+    const usdAmount = network === "devnet" ? parseUsd(body?.usdAmount) : null;
+    if (network === "devnet" && usdAmount === null)
+      return c.json({ error: "invalid_amount" }, 400);
 
+    const db = c.env.DB;
     const select = "SELECT * FROM swipes WHERE signature = ?";
-    const existing = await c.env.DB.prepare(select)
-      .bind(signature)
-      .first<Row>();
+    const devRow = () =>
+      db
+        .prepare(
+          "SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet'",
+        )
+        .bind(wallet, mint)
+        .first<Row>();
+    const recorded = async (row: Row) =>
+      c.json({
+        recorded: true,
+        match: toMatch(row),
+        ...(row.network === "devnet" ? { cashUsd: await cashOf(db, wallet) } : {}),
+      });
+    const spendFailed = (res: Exclude<SpendResult, { ok: true }>) =>
+      res.error === "insufficient_bankroll"
+        ? c.json({ error: "insufficient_bankroll" }, 400)
+        : c.json({ error: "conflict" }, 409);
+    const price = () =>
+      livePrice(c.env, deps.prices ?? tokenPrices, mint);
+
+    /**
+     * A re-date of a devnet row (no new transaction needed: the first like stays the proof): an open
+     * position is returned as is (idempotent retry) unless this is a Crush upgrade, which adds to it;
+     * a broken-up, reset, hidden or older row is reopened as a new position. Both debit the bankroll.
+     */
+    const redate = async (row: Row, upgradeSignature?: string) => {
+      if (isOpen(row) && upgradeSignature === undefined) return recorded(row);
+      const p = await price();
+      if (p === null) return c.json({ error: "price_unavailable" }, 502);
+      const o = { usd: usdAmount as number, price: p, tier, upgradeSignature };
+      const res = isOpen(row)
+        ? await addToPosition(db, row, o)
+        : await reopenPosition(db, row, o);
+      if (!res.ok) return spendFailed(res);
+      const fresh = await devRow();
+      return fresh ? recorded(fresh) : bad("already_recorded");
+    };
+
+    const existing = await db.prepare(select).bind(signature).first<Row>();
     if (existing) {
       if (existing.wallet !== wallet) return bad("already_recorded");
-      await unhide(c.env, wallet, existing.mint, existing.network);
+      if (existing.network === "devnet") return redate(existing);
       return c.json({ recorded: true, match: toMatch(existing) });
     }
     if (network === "devnet") {
-      const dup = await c.env.DB.prepare(
-        "SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet'",
-      )
-        .bind(wallet, mint)
-        .first<Row>();
+      const dup = await devRow();
       if (dup) {
-        // A repeat of an upgrade we already applied is an idempotent success.
+        // A repeat of an upgrade we already applied is an idempotent success (or a re-date if broken up).
         if (
           kind === "super" &&
           dup.kind === "super" &&
           dup.upgrade_signature === signature
         ) {
-          await unhide(c.env, wallet, mint, "devnet");
-          return c.json({ recorded: true, match: toMatch(dup) });
+          return redate(dup);
         }
         if (kind !== "super" || dup.kind !== "like")
           return bad("already_recorded");
@@ -160,18 +193,7 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         } catch {
           return c.json({ error: "verification_unavailable" }, 503);
         }
-        await c.env.DB.prepare(
-          "UPDATE swipes SET kind = 'super', upgrade_signature = ?, hidden = 0 WHERE wallet = ? AND mint = ? AND network = 'devnet' AND kind = 'like'",
-        )
-          .bind(signature, wallet, mint)
-          .run();
-        const row = await c.env.DB.prepare(
-          "SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet'",
-        )
-          .bind(wallet, mint)
-          .first<Row>();
-        if (!row || row.kind !== "super") return bad("already_recorded");
-        return c.json({ recorded: true, match: toMatch(row) });
+        return redate(dup, signature);
       }
     }
 
@@ -245,10 +267,34 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
       imageUrl: null,
     }));
     const bt = blockTime ?? Math.floor(Date.now() / 1000);
-    await c.env.DB.prepare(
-      `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url, sell_percent)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-    )
+
+    if (network === "devnet") {
+      // First date: the like row and its paper position land together with the bankroll debit.
+      const res = await insertFirstDate(db, {
+        wallet,
+        mint,
+        deck,
+        kind: storedKind,
+        signature,
+        blockTime: bt,
+        usd: usdAmount as number,
+        price: entry,
+        tier,
+        symbol: info.symbol,
+        imageUrl: info.imageUrl,
+      });
+      const row = await db.prepare(select).bind(signature).first<Row>();
+      if (row && row.wallet === wallet) return recorded(row); // ours (or a concurrent duplicate of it)
+      if (row || (await devRow())) return bad("already_recorded");
+      if (!res.ok) return spendFailed(res);
+      return bad("already_recorded");
+    }
+
+    await db
+      .prepare(
+        `INSERT INTO swipes (id, wallet, network, mint, deck, kind, signature, block_time, entry_price_usd, usd_amount, symbol, image_url, sell_percent, tier)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      )
       .bind(
         crypto.randomUUID(),
         wallet,
@@ -263,9 +309,10 @@ export function makeSwipeRoutes(deps: SwipeDeps = {}) {
         info.symbol,
         info.imageUrl,
         side === "sell" ? sellPercent : null,
+        tier,
       )
       .run();
-    const row = await c.env.DB.prepare(select).bind(signature).first<Row>();
+    const row = await db.prepare(select).bind(signature).first<Row>();
     if (!row || row.wallet !== wallet) return bad("already_recorded");
     return c.json({ recorded: true, match: toMatch(row) });
   });
