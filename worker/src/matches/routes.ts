@@ -1,12 +1,13 @@
-import { TASTE, isDeckId, tasteScore, type DeckId, type LeaderRow, type MatchRow, type Network, type SwipeKind, type WalletDate, type WalletDatesResponse } from '@moonmatch/shared';
+import { PRACTICE, TASTE, isDeckId, isTier, tasteScore, type DeckId, type LeaderRow, type MatchRow, type Network, type SwipeKind, type Tier, type WalletDate, type WalletDatesResponse } from '@moonmatch/shared';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import { tokenPrices, walletPnl } from '../coingecko/endpoints';
 import type { WalletPnlResponse } from '../coingecko/types';
 import { getCachedPerks } from '../solana/perks';
-import { cacheGet, cachePut } from '../cache';
+import { cacheGet, cachePrefetch, cachePut } from '../cache';
 import { defaultSwipeChain, type SwipeChain } from '../solana/verifySwipe';
 import { NOT_SELL, notSoldOut, soldOutCte } from '../swipes/soldOut';
+import { cashOf, closePosition, isOpen, parseUsd, positionFields, reopenPosition, type PositionRow } from '../practice/positions';
 
 export interface MatchDeps {
   prices?: (env: Env, mints: string[]) => Promise<Record<string, string>>;
@@ -35,6 +36,7 @@ interface DbRow {
   block_time: number | null;
   entry_price_usd: number | null;
   usd_amount: number | null;
+  tier?: Tier | null;
 }
 
 const num = (v: string | null | undefined): number | null => {
@@ -57,7 +59,9 @@ function toMatchRow(x: DbRow, cur: number | null): MatchRow {
     entryPriceUsd: entry,
     currentPriceUsd: cur,
     changePct: cur !== null && entry > 0 ? Math.round((cur / entry - 1) * 10000) / 100 : null,
-    usdAmount: x.usd_amount,
+    // Practice: usdAmount is the open position's cost basis (null without an open position).
+    usdAmount: x.network === 'devnet' && !isOpen(x as PositionRow) ? null : x.usd_amount,
+    ...(x.network === 'devnet' ? positionFields(x as PositionRow) : { tier: x.tier ?? null }),
   };
 }
 
@@ -84,6 +88,65 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     return out;
   }
 
+  /**
+   * Hall of Flames, Practice: each wallet's dates of the current run (paper positions opened since its last
+   * reset; positions closed by a reset never count). score = bankroll % vs $1,000 (cash + open positions at
+   * live prices, unpriced at cost); picks = dates in the run; hitRate = % of them up (open: live > entry,
+   * broken up: exit > entry). With a deck, only that deck's dates count and score = their return on cost.
+   * One query plus one batched price lookup.
+   */
+  async function practiceBoard(env: Env, deck: DeckId | undefined): Promise<Omit<LeaderRow, 'verifiedSeeker' | 'skrHolder'>[]> {
+    const { results } = await env.DB.prepare(
+      `SELECT s.wallet, s.mint, s.qty, s.usd_amount, s.entry_price_usd, s.closed_at, s.exit_price_usd, s.hidden,
+              u.practice_cash
+       FROM swipes s LEFT JOIN users u ON u.wallet = s.wallet
+       WHERE s.network = 'devnet' AND s.qty > 0 AND s.usd_amount > 0 ${deck ? 'AND s.deck = ?' : ''}
+         AND COALESCE(s.opened_at, s.block_time, 0) >= COALESCE(u.practice_run_at, 0)
+         AND NOT (s.closed_at IS NOT NULL AND s.exit_price_usd IS NULL)`,
+    )
+      .bind(...(deck ? [deck] : []))
+      .all<{
+        wallet: string;
+        mint: string;
+        qty: number;
+        usd_amount: number;
+        entry_price_usd: number | null;
+        closed_at: number | null;
+        exit_price_usd: number | null;
+        hidden: number;
+        practice_cash: number | null;
+      }>();
+    const isLive = (x: (typeof results)[number]) => x.closed_at === null && x.hidden === 0;
+    const mints = [...new Set(results.filter(isLive).map((x) => x.mint))].slice(0, MAX_LEADER_MINTS);
+    const current = await priceMap(env, mints, MAX_LEADER_MINTS);
+
+    const byWallet = new Map<string, typeof results>();
+    for (const x of results) byWallet.set(x.wallet, [...(byWallet.get(x.wallet) ?? []), x]);
+    const out: Omit<LeaderRow, 'verifiedSeeker' | 'skrHolder'>[] = [];
+    for (const [wallet, rows] of byWallet) {
+      if (rows.length < TASTE.minPicks) continue;
+      let openValue = 0;
+      let datesValue = 0;
+      let invested = 0;
+      let up = 0;
+      for (const x of rows) {
+        const entry = x.entry_price_usd ?? x.usd_amount / x.qty;
+        const price = isLive(x) ? (current[x.mint] ?? null) : x.exit_price_usd;
+        const value = price !== null ? x.qty * price : x.usd_amount;
+        if (isLive(x)) openValue += value;
+        datesValue += value;
+        invested += x.usd_amount;
+        if (price !== null && price > entry) up++;
+      }
+      const start = PRACTICE.bankrollUsd;
+      const score = deck
+        ? (datesValue / invested - 1) * 100
+        : (((rows[0].practice_cash ?? start) + openValue) / start - 1) * 100;
+      out.push({ wallet, score: Math.round(score * 100) / 100 + 0, hitRate: Math.round((up / rows.length) * 100), picks: rows.length });
+    }
+    return out;
+  }
+
   r.get('/matches/wallet-pnl', async (c) => {
     try {
       const res = await pnl(c.env, c.get('wallet'));
@@ -103,6 +166,8 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     }
   });
 
+  // Practice break up: hides the match and closes its paper position at the live price, crediting qty x exit
+  // to the bankroll. Without a live price it refuses (price_unavailable) rather than crediting 0.
   r.post('/matches/:mint/unmatch', async (c) => {
     const mint = c.req.param('mint');
     let body: { network?: unknown } | null = null;
@@ -112,33 +177,68 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
       // fall through to validation
     }
     if (body?.network !== 'devnet') return c.json({ error: 'invalid network' }, 400);
-    await c.env.DB.prepare("UPDATE swipes SET hidden = 1 WHERE wallet = ? AND mint = ? AND network = 'devnet'")
-      .bind(c.get('wallet'), mint)
-      .run();
-    return c.json({ ok: true });
+    const wallet = c.get('wallet');
+    const db = c.env.DB;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = await db
+        .prepare(`SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet' AND ${NOT_SELL}`)
+        .bind(wallet, mint)
+        .first<PositionRow>();
+      if (!row || row.hidden === 1) return c.json({ ok: true, creditedUsd: 0, cashUsd: await cashOf(db, wallet) });
+      let exit: number | null = null;
+      if (isOpen(row)) {
+        exit = (await priceMap(c.env, [mint], 1))[mint] ?? null;
+        if (exit === null) return c.json({ error: 'price_unavailable' }, 502);
+      }
+      const credited = await closePosition(db, row, exit);
+      if (credited !== null) {
+        return c.json({ ok: true, creditedUsd: Math.round(credited * 100) / 100, cashUsd: await cashOf(db, wallet) });
+      }
+      // the position changed under us (e.g. another date landed): re-read and close what is there now
+    }
+    return c.json({ error: 'conflict' }, 409);
   });
 
+  // Practice re-date after a break up (the on-chain like stays the proof, nothing to sign): reopens the row as
+  // a NEW paper position of `usdAmount` at the live price and debits the bankroll. An open match is returned as is.
   r.post('/matches/:mint/rematch', async (c) => {
     const mint = c.req.param('mint');
-    const body = (await c.req.json().catch(() => null)) as { network?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { network?: unknown; usdAmount?: unknown; tier?: unknown } | null;
     if (body?.network !== 'devnet' || !BASE58.test(mint)) return c.json({ error: 'invalid_request' }, 400);
+    let tier: Tier | null = null;
+    if (body.tier !== undefined && body.tier !== null) {
+      if (!isTier(body.tier)) return c.json({ error: 'invalid_request' }, 400);
+      tier = body.tier;
+    }
+    const usd = parseUsd(body.usdAmount);
+    if (usd === null) return c.json({ error: 'invalid_amount' }, 400);
     const wallet = c.get('wallet');
+    const db = c.env.DB;
     try {
       if (!(await chainOf(c.env).getLikeAccount(wallet, mint))) return c.json({ error: 'not_liked' }, 404);
     } catch {
       return c.json({ error: 'verification_unavailable' }, 503);
     }
-    const row = await c.env.DB.prepare(
-      `SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet' AND ${NOT_SELL}`,
-    )
-      .bind(wallet, mint)
-      .first<DbRow>();
+    const select = () =>
+      db
+        .prepare(`SELECT * FROM swipes WHERE wallet = ? AND mint = ? AND network = 'devnet' AND ${NOT_SELL}`)
+        .bind(wallet, mint)
+        .first<PositionRow>();
+    const row = await select();
     if (!row) return c.json({ error: 'not_liked' }, 404);
-    await c.env.DB.prepare("UPDATE swipes SET hidden = 0 WHERE wallet = ? AND mint = ? AND network = 'devnet'")
-      .bind(wallet, mint)
-      .run();
     const cur = (await priceMap(c.env, [mint], 1))[mint] ?? null;
-    return c.json({ ok: true, match: toMatchRow(row, cur) });
+    if (!isOpen(row)) {
+      if (cur === null) return c.json({ error: 'price_unavailable' }, 502);
+      const res = await reopenPosition(db, row, { usd, price: cur, tier });
+      if (!res.ok) {
+        return res.error === 'insufficient_bankroll'
+          ? c.json({ error: 'insufficient_bankroll' }, 400)
+          : c.json({ error: 'conflict' }, 409);
+      }
+    }
+    const fresh = await select();
+    if (!fresh) return c.json({ error: 'conflict' }, 409);
+    return c.json({ ok: true, match: toMatchRow(fresh as DbRow, cur), cashUsd: await cashOf(db, wallet) });
   });
 
   r.get('/matches', async (c) => {
@@ -166,6 +266,24 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     const key = `leaderboard:${network}:${deck ?? 'all'}`;
     const cached = await cacheGet(c.env, key);
     if (cached) return c.json(JSON.parse(cached));
+
+    const withPerks = async (scored: Omit<LeaderRow, 'verifiedSeeker' | 'skrHolder'>[]) => {
+      scored.sort((a, b) => b.score - a.score);
+      const top = scored.slice(0, TASTE.leaderboardSize);
+      // One D1 read for every top wallet's cached perks instead of one each (50-query cap per invocation).
+      await cachePrefetch(c.env, top.map((s) => `perks:${s.wallet}`));
+      const rows: LeaderRow[] = await Promise.all(
+        top.map(async (s) => {
+          const p = await getCachedPerks(c.env, s.wallet);
+          return { ...s, verifiedSeeker: p?.verifiedSeeker ?? false, skrHolder: p?.skrHolder ?? false };
+        }),
+      );
+      const body = { rows };
+      await cachePut(c.env, key, JSON.stringify(body), LEADER_TTL);
+      return c.json(body);
+    };
+
+    if (network === 'devnet') return withPerks(await practiceBoard(c.env, deck));
 
     const { results } = await c.env.DB.prepare(
       `SELECT wallet, mint, kind, entry_price_usd, block_time FROM swipes
@@ -198,17 +316,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
       );
       if (t.picks >= TASTE.minPicks) scored.push({ wallet, ...t });
     }
-    scored.sort((a, b) => b.score - a.score);
-    const top = scored.slice(0, TASTE.leaderboardSize);
-    const rows: LeaderRow[] = await Promise.all(
-      top.map(async (s) => {
-        const p = await getCachedPerks(c.env, s.wallet);
-        return { ...s, verifiedSeeker: p?.verifiedSeeker ?? false, skrHolder: p?.skrHolder ?? false };
-      }),
-    );
-    const body = { rows };
-    await cachePut(c.env, key, JSON.stringify(body), LEADER_TTL);
-    return c.json(body);
+    return withPerks(scored);
   });
 
   // Public picks of any wallet (Hall of Flames). Same visibility rules as the leaderboard: hidden rows and
@@ -223,7 +331,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
     if (cached) return c.json(JSON.parse(cached));
 
     const { results } = await c.env.DB.prepare(
-      `SELECT mint, symbol, image_url, kind, block_time, entry_price_usd FROM swipes
+      `SELECT mint, symbol, image_url, kind, block_time, entry_price_usd, tier FROM swipes
        WHERE wallet = ? AND network = ? AND ${VISIBLE} AND entry_price_usd > 0
        ORDER BY block_time ASC, rowid ASC`,
     )
@@ -252,6 +360,7 @@ export function makeMatchRoutes(deps: MatchDeps = {}) {
         entryPriceUsd: m.entryPriceUsd,
         currentPriceUsd: m.currentPriceUsd,
         changePct: m.changePct,
+        tier: x.tier ?? null,
       };
     });
     const body: WalletDatesResponse = { wallet, dates };

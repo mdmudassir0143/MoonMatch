@@ -88,7 +88,7 @@ async function get(a: Hono<AppEnv>, path: string, wallet = W) {
 
 beforeEach(async () => {
   n = 0;
-  await e.DB.exec('DELETE FROM swipes;');
+  await e.DB.exec('DELETE FROM swipes; DELETE FROM users;');
   await e.DB.prepare('DELETE FROM cache').run();
 });
 
@@ -288,7 +288,7 @@ describe('unmatch + hidden rows', () => {
     await insert(W, 'MA', { network: 'mainnet' });
     const res = await post(a, 'MA', { network: 'devnet' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, creditedUsd: 0, cashUsd: 1000 }); // older likes hold no paper position
     const dev = (await (await get(a, '/matches?network=devnet')).json()) as { matches: { mint: string }[] };
     expect(dev.matches.map((m) => m.mint)).toEqual(['MB']);
     const main = (await (await get(a, '/matches?network=mainnet')).json()) as { matches: { mint: string }[] };
@@ -299,16 +299,13 @@ describe('unmatch + hidden rows', () => {
     await e.DB.exec('UPDATE swipes SET block_time = ' + Math.floor(Date.now() / 1000));
     expect(await rightSwipesUsedToday(e, W)).toBe(3);
   });
-  it('hidden rows are excluded from the leaderboard', async () => {
+  it('hidden (broken-up) dates leave the Practice leaderboard only via their position', async () => {
+    // Practice ranks paper positions; older likes without a position never count.
     const mints = Array.from({ length: 6 }, (_, i) => 'MH' + i);
     for (const m of mints) await insert(W, m, { network: 'devnet' });
     const { a } = build(Object.fromEntries(mints.map((m) => [m, '2'])));
     const before = (await (await get(a, '/leaderboard?network=devnet')).json()) as { rows: { picks: number }[] };
-    expect(before.rows.map((r) => r.picks)).toEqual([6]);
-    await e.DB.exec("UPDATE swipes SET hidden = 1 WHERE mint IN ('MH0','MH1')");
-    await e.DB.prepare('DELETE FROM cache').run();
-    const after = (await (await get(a, '/leaderboard?network=devnet')).json()) as { rows: unknown[] };
-    expect(after.rows).toEqual([]); // 4 visible picks < minPicks
+    expect(before.rows).toEqual([]);
   });
 });
 
@@ -335,7 +332,7 @@ describe('POST /matches/:mint/rematch', () => {
     await insert('Other', M, { network: 'devnet', usd: null });
     await e.DB.exec('UPDATE swipes SET hidden = 1');
     expect(((await (await get(a, '/matches?network=devnet')).json()) as { matches: unknown[] }).matches).toHaveLength(0);
-    const res = await post(a, M, { network: 'devnet' });
+    const res = await post(a, M, { network: 'devnet', usdAmount: 10 });
     expect(res.status).toBe(200);
     const j = (await res.json()) as { ok: boolean; match: { mint: string; currentPriceUsd: number } };
     expect(j.ok).toBe(true);
@@ -349,14 +346,14 @@ describe('POST /matches/:mint/rematch', () => {
     const { a } = build({}, undefined, likeChain(false));
     await insert(W, M, { network: 'devnet', usd: null });
     await e.DB.exec('UPDATE swipes SET hidden = 1');
-    const res = await post(a, M, { network: 'devnet' });
+    const res = await post(a, M, { network: 'devnet', usdAmount: 10 });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'not_liked' });
     expect(await hiddenOf(W)).toBe(1);
   });
   it('503 when the RPC fails', async () => {
     const { a } = build({}, undefined, likeChain('throw'));
-    const res = await post(a, M, { network: 'devnet' });
+    const res = await post(a, M, { network: 'devnet', usdAmount: 10 });
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: 'verification_unavailable' });
   });
@@ -387,7 +384,7 @@ describe('GET /wallets/:wallet/dates', () => {
     expect(body.dates.map((d) => d.mint)).toEqual(['newest', 'twice', 'older']);
     expect(body.dates[1]).toEqual({
       mint: 'twice', symbol: 'TWICE', imageUrl: null, kind: 'super',
-      swipedAt: new Date(200 * 1000).toISOString(), entryPriceUsd: 2, currentPriceUsd: 3, changePct: 50,
+      swipedAt: new Date(200 * 1000).toISOString(), entryPriceUsd: 2, currentPriceUsd: 3, changePct: 50, tier: null,
     });
     expect(body.dates[0].changePct).toBe(-50);
   });
