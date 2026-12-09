@@ -1,57 +1,138 @@
-import { fireEvent, screen } from '@testing-library/react-native'
+import { act, fireEvent, screen } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/test-utils'
 
-import { ConfirmSheet } from '../src/swap/ConfirmSheet'
+vi.mock('expo-image', async () => {
+  const { View } = await import('react-native')
+  return { Image: View }
+})
 
-const quote = { usd: 1, outAmount: '123.45' as string | null, symbol: 'WIF', priceImpactPct: 0.4, slippageBps: 500 }
+import { ConfirmSheet, ConfirmSheetHost, PracticeConfirmSheet } from '../src/swap/ConfirmSheet'
+import { requestConfirm, requestPracticeConfirm } from '../src/swap/confirmStore'
+
+const quote = { usd: 5, outAmount: '0.00121' as string | null, symbol: 'PAXG', priceImpactPct: 0.02, slippageBps: 500 }
+const date = { tier: 'dinner' as const, imageUrl: null }
 const color = (text: string) => StyleSheet.flatten(screen.getByText(text).props.style).color
 
-describe('ConfirmSheet', () => {
-  it('shows the buy copy', async () => {
-    await renderWithProviders(<ConfirmSheet quote={quote} side="buy" onConfirm={vi.fn()} onCancel={vi.fn()} />)
-    expect(screen.getByText('You pay ~$1.00 in SOL')).toBeTruthy()
-    expect(screen.getByText('You get ~123.45 WIF')).toBeTruthy()
-    expect(screen.getByText('Price impact 0.4%')).toBeTruthy()
-    expect(screen.getByText('Max slippage 5%')).toBeTruthy()
+describe('ConfirmSheet (Real date, mockup step 4)', () => {
+  it('words the buy as a date with the downside in dollars', async () => {
+    await renderWithProviders(
+      <ConfirmSheet quote={quote} side="buy" date={date} onConfirm={vi.fn()} onCancel={vi.fn()} onChange={vi.fn()} />,
+    )
+    expect(screen.getByText('Dinner with PAXG')).toBeTruthy()
+    expect(screen.getByText('Check the details')).toBeTruthy()
+    expect(screen.getByText('You pay')).toBeTruthy()
+    expect(screen.getByText('$5.00 in SOL')).toBeTruthy()
+    expect(screen.getByText('~0.00121 PAXG')).toBeTruthy()
+    expect(screen.getByText('0.02%')).toBeTruthy()
+    expect(screen.getByText('5%')).toBeTruthy()
+    expect(screen.getByText('If it drops 30%')).toBeTruthy()
+    expect(color('-$1.50')).toBe('#FF3B5C')
+    expect(screen.getByText('Confirm in wallet')).toBeTruthy()
+    expect(screen.getByText('Change amount')).toBeTruthy()
     expect(screen.getByLabelText('Data by Coingecko API')).toBeTruthy()
   })
 
-  it('shows no amount when it is unknown', async () => {
+  it('shows only the symbol when the amount is unknown', async () => {
     await renderWithProviders(
-      <ConfirmSheet quote={{ ...quote, outAmount: null }} side="buy" onConfirm={vi.fn()} onCancel={vi.fn()} />,
+      <ConfirmSheet
+        quote={{ ...quote, outAmount: null }}
+        side="buy"
+        date={date}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
     )
-    expect(screen.getByText('You get WIF')).toBeTruthy()
+    expect(screen.getByText('PAXG')).toBeTruthy()
   })
 
-  it('shows the sell copy', async () => {
-    await renderWithProviders(
-      <ConfirmSheet quote={{ ...quote, usd: 12.3 }} side="sell" percent={50} onConfirm={vi.fn()} onCancel={vi.fn()} />,
-    )
-    expect(screen.getByText('You sell ~50% of your WIF')).toBeTruthy()
-    expect(screen.getByText('You get ~$12.30 in SOL')).toBeTruthy()
-  })
-
-  it('shows red price impact at 6% and not at 5%', async () => {
+  it('red price impact above 5%', async () => {
     const { unmount } = await renderWithProviders(
-      <ConfirmSheet quote={{ ...quote, priceImpactPct: 6 }} side="buy" onConfirm={vi.fn()} onCancel={vi.fn()} />,
+      <ConfirmSheet
+        quote={{ ...quote, priceImpactPct: 6 }}
+        side="buy"
+        date={date}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
     )
-    expect(color('Price impact 6%')).toBe('#FF3B5C')
+    expect(color('6%')).toBe('#FF3B5C')
     await unmount()
     await renderWithProviders(
-      <ConfirmSheet quote={{ ...quote, priceImpactPct: 5 }} side="buy" onConfirm={vi.fn()} onCancel={vi.fn()} />,
+      <ConfirmSheet
+        quote={{ ...quote, priceImpactPct: 4 }}
+        side="buy"
+        date={date}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
     )
-    expect(color('Price impact 5%')).not.toBe('#FF3B5C')
+    expect(color('4%')).not.toBe('#FF3B5C')
   })
 
-  it('wires confirm and cancel', async () => {
+  it('Confirm in wallet confirms; Change amount goes back to the tiers', async () => {
+    await renderWithProviders(<ConfirmSheetHost />)
+    let p: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      p = requestConfirm({ quote, side: 'buy', date })
+    })
+    await fireEvent.press(screen.getByText('Change amount'))
+    expect(await p).toBe('change')
+    await act(async () => {
+      p = requestConfirm({ quote, side: 'buy', date })
+    })
+    await fireEvent.press(screen.getByText('Confirm in wallet'))
+    expect(await p).toBe(true)
+  })
+
+  it('a sell keeps the plain sheet with Cancel / Confirm', async () => {
     const onConfirm = vi.fn()
     const onCancel = vi.fn()
-    await renderWithProviders(<ConfirmSheet quote={quote} side="buy" onConfirm={onConfirm} onCancel={onCancel} />)
+    await renderWithProviders(
+      <ConfirmSheet
+        quote={{ ...quote, usd: 12.3 }}
+        side="sell"
+        percent={50}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    )
+    expect(screen.getByText('You sell ~50% of your PAXG')).toBeTruthy()
+    expect(screen.getByText('You get ~$12.30 in SOL')).toBeTruthy()
     await fireEvent.press(screen.getByText('Cancel'))
     expect(onCancel).toHaveBeenCalled()
     await fireEvent.press(screen.getByText('Confirm'))
     expect(onConfirm).toHaveBeenCalled()
+  })
+})
+
+describe('PracticeConfirmSheet (mockup Practice step 3)', () => {
+  const practice = { symbol: 'PAXG', imageUrl: null, tier: 'dinner' as const, usd: 50, priceUsd: 4132 }
+
+  it('shows play money, the live price, the downside and the free devnet fee', async () => {
+    await renderWithProviders(<PracticeConfirmSheet practice={practice} onConfirm={vi.fn()} onChange={vi.fn()} />)
+    expect(screen.getByText('Dinner with PAXG')).toBeTruthy()
+    expect(screen.getByText('Practice')).toBeTruthy()
+    expect(screen.getByText('no real money moves')).toBeTruthy()
+    expect(screen.getByText('$50.00 practice')).toBeTruthy()
+    expect(screen.getByText('~0.0121 PAXG')).toBeTruthy()
+    expect(screen.getByText('$4,132 (live)')).toBeTruthy()
+    expect(screen.getByText('-$15.00')).toBeTruthy()
+    expect(color('Free (devnet)')).toBe('#7C8CFF')
+    expect(screen.getByText('Sign to save the date')).toBeTruthy()
+    expect(
+      screen.getByText('Your wallet signs a free devnet record, so this pick is timestamped and provable.'),
+    ).toBeTruthy()
+  })
+
+  it('resolves through the host', async () => {
+    await renderWithProviders(<ConfirmSheetHost />)
+    let p: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      p = requestPracticeConfirm(practice)
+    })
+    await fireEvent.press(screen.getByText('Sign to save the date'))
+    expect(await p).toBe(true)
   })
 })

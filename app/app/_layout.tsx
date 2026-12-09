@@ -9,6 +9,7 @@ import { AppProviders, queryClient } from '@/components/app-providers'
 import { API_CONFIGURED } from '../src/api'
 import { MatchOverlayHost } from '../src/deck/MatchOverlay'
 import { ConfirmSheetHost } from '../src/swap/ConfirmSheet'
+import { DateSheetHost } from '../src/dates/DateSheet'
 import { ShareHost } from '../src/share/ShareCard'
 import { ToastHost } from '../src/components/Toast'
 import { DialogHost } from '../src/components/Dialog'
@@ -85,6 +86,7 @@ export default function RootLayout() {
       <AppProviders>
         <RootNavigator />
         <MatchOverlayHost />
+        <DateSheetHost />
         <ConfirmSheetHost />
         <ShareHost />
         <ToastHost />

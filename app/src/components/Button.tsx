@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
 import { colors, fonts, radii } from '../theme'
+import type { IconWeight } from 'phosphor-react-native'
 import { Icon, type IconName } from './Icon'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger'
@@ -10,6 +11,8 @@ interface Props {
   /** primary = brand fill · secondary = surface-2 · danger = surface-2 with red text (Break up). */
   variant?: ButtonVariant
   icon?: IconName
+  /** Bold by default; `fill` for the Like heart. */
+  iconWeight?: IconWeight
   disabled?: boolean
   loading?: boolean
   style?: StyleProp<ViewStyle>
@@ -18,7 +21,17 @@ interface Props {
 
 const fg: Record<ButtonVariant, string> = { primary: colors.onBrand, secondary: colors.text, danger: colors.down }
 
-export function Button({ label, onPress, variant = 'primary', icon, disabled, loading, style, testID }: Props) {
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  icon,
+  iconWeight,
+  disabled,
+  loading,
+  style,
+  testID,
+}: Props) {
   const inactive = disabled || loading
   return (
     <Pressable
@@ -39,7 +52,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, lo
       {loading ? (
         <ActivityIndicator color={fg[variant]} />
       ) : icon ? (
-        <Icon name={icon} size={20} color={fg[variant]} />
+        <Icon name={icon} size={20} color={fg[variant]} weight={iconWeight} />
       ) : null}
       <Text style={[styles.label, { color: fg[variant] }]}>{label}</Text>
     </Pressable>

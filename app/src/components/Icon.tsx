@@ -1,8 +1,10 @@
 import type { IconProps, IconWeight } from 'phosphor-react-native'
+import { AirplaneTiltIcon } from 'phosphor-react-native/src/icons/AirplaneTilt'
 import { ArrowClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowClockwise'
 import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise'
 import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareOut'
 import { AtomIcon } from 'phosphor-react-native/src/icons/Atom'
+import { BackspaceIcon } from 'phosphor-react-native/src/icons/Backspace'
 import { BankIcon } from 'phosphor-react-native/src/icons/Bank'
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell'
 import { BrainIcon } from 'phosphor-react-native/src/icons/Brain'
@@ -15,12 +17,14 @@ import { CheckIcon } from 'phosphor-react-native/src/icons/Check'
 import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle'
 import { CircleIcon } from 'phosphor-react-native/src/icons/Circle'
 import { CircleNotchIcon } from 'phosphor-react-native/src/icons/CircleNotch'
+import { CoffeeIcon } from 'phosphor-react-native/src/icons/Coffee'
 import { CopyIcon } from 'phosphor-react-native/src/icons/Copy'
 import { CrownSimpleIcon } from 'phosphor-react-native/src/icons/CrownSimple'
 import { DeviceMobileIcon } from 'phosphor-react-native/src/icons/DeviceMobile'
 import { DropIcon } from 'phosphor-react-native/src/icons/Drop'
 import { FireIcon } from 'phosphor-react-native/src/icons/Fire'
 import { FlagIcon } from 'phosphor-react-native/src/icons/Flag'
+import { ForkKnifeIcon } from 'phosphor-react-native/src/icons/ForkKnife'
 import { GhostIcon } from 'phosphor-react-native/src/icons/Ghost'
 import { HeartIcon } from 'phosphor-react-native/src/icons/Heart'
 import { HeartBreakIcon } from 'phosphor-react-native/src/icons/HeartBreak'
@@ -28,6 +32,8 @@ import { HourglassIcon } from 'phosphor-react-native/src/icons/Hourglass'
 import { InfoIcon } from 'phosphor-react-native/src/icons/Info'
 import { LockSimpleIcon } from 'phosphor-react-native/src/icons/LockSimple'
 import { PaperPlaneRightIcon } from 'phosphor-react-native/src/icons/PaperPlaneRight'
+import { PencilSimpleIcon } from 'phosphor-react-native/src/icons/PencilSimple'
+import { PlusIcon } from 'phosphor-react-native/src/icons/Plus'
 import { QuestionIcon } from 'phosphor-react-native/src/icons/Question'
 import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt'
 import { RobotIcon } from 'phosphor-react-native/src/icons/Robot'
@@ -56,10 +62,12 @@ import { colors } from '../theme'
  * Imported per file so the bundle only carries the icons the app uses; add new ones here.
  */
 const ICONS = {
+  'airplane-tilt': AirplaneTiltIcon,
   'arrow-clockwise': ArrowClockwiseIcon,
   'arrow-counter-clockwise': ArrowCounterClockwiseIcon,
   'arrow-square-out': ArrowSquareOutIcon,
   atom: AtomIcon,
+  backspace: BackspaceIcon,
   bank: BankIcon,
   bell: BellIcon,
   brain: BrainIcon,
@@ -72,12 +80,14 @@ const ICONS = {
   'check-circle': CheckCircleIcon,
   circle: CircleIcon,
   'circle-notch': CircleNotchIcon,
+  coffee: CoffeeIcon,
   copy: CopyIcon,
   'crown-simple': CrownSimpleIcon,
   'device-mobile': DeviceMobileIcon,
   drop: DropIcon,
   fire: FireIcon,
   flag: FlagIcon,
+  'fork-knife': ForkKnifeIcon,
   ghost: GhostIcon,
   heart: HeartIcon,
   'heart-break': HeartBreakIcon,
@@ -85,6 +95,8 @@ const ICONS = {
   info: InfoIcon,
   'lock-simple': LockSimpleIcon,
   'paper-plane-right': PaperPlaneRightIcon,
+  'pencil-simple': PencilSimpleIcon,
+  plus: PlusIcon,
   question: QuestionIcon,
   receipt: ReceiptIcon,
   robot: RobotIcon,
