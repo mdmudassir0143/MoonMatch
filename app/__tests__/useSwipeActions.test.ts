@@ -157,7 +157,7 @@ describe('useSwipeActions', () => {
   it('wallet unavailable returns with a toast', async () => {
     m.sendTransactions.mockRejectedValue(new m.WalletUnavailableError('down'))
     expect(await swipe('right')).toBe('return')
-    expect(m.toast).toHaveBeenCalledWith('Wallet unavailable', 'error')
+    expect(m.toast).toHaveBeenCalledWith(expect.stringMatching(/^Wallet unavailable/), 'error')
   })
 
   it('an existing like PDA advances with Already matched and signs nothing', async () => {

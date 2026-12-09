@@ -149,6 +149,12 @@ async function alreadyLiked(card: TokenCard): Promise<'advance' | 'return'> {
   }
 }
 
+/** "Wallet unavailable" plus the wallet's own short reason, so a failed date can be diagnosed from a screenshot. */
+function walletToast(reason: string): string {
+  const r = reason.replace(/\s+/g, ' ').trim().slice(0, 140)
+  return r && r !== MSG.wallet ? `${MSG.wallet}: ${r}` : MSG.wallet
+}
+
 /** Right swipe / Crush: Practice like on devnet, or a Real buy on mainnet. */
 async function like(
   wallet: ReturnType<typeof useSeekerWallet>,
@@ -225,7 +231,7 @@ async function like(
         toast(MSG.alreadyMatched, 'info')
         return 'advance'
       }
-      toast(MSG.wallet, 'error')
+      toast(walletToast(e instanceof Error ? e.message : String(e)), 'error')
       return 'return'
     }
 

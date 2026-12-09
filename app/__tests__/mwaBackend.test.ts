@@ -413,38 +413,12 @@ describe('auth_token stays out of logs', () => {
   })
 })
 
-describe('pause after an approved authorize', () => {
-  it('waits before the next request only when the user had to approve a fresh authorize', async () => {
+describe('no pause after an approved authorize', () => {
+  it('signs right after a fresh authorize (RN timers stop while the wallet is in front)', async () => {
     pause.mockClear()
-    const wallet = {
-      authorize: vi.fn(async () => ({
-        auth_token: 't',
-        accounts: [{ address: 'AQID' }],
-        wallet_uri_base: undefined,
-      })),
-      signAndSendTransactions: vi.fn(async () => ['sig']),
-    }
-    const s2: MwaTokenStore = { get: vi.fn(async () => null), set: vi.fn(async () => {}), clear: vi.fn(async () => {}) }
-    const b = createMwaBackend({
-      transact: (async (cb: (w: unknown) => unknown) => cb(wallet)) as never,
-      store: s2,
-      pause,
-    })
-    await b.session({ chain: 'solana:mainnet', identity: { name: 'x', uri: 'https://x' } } as never, async () => 1)
-    expect(pause).toHaveBeenCalledTimes(1)
-    pause.mockClear()
-    const cached = { authToken: 'old', accounts: [{ address: 'Ldp' }], chain: 'solana:mainnet' }
-    const s3: MwaTokenStore = {
-      get: vi.fn(async () => cached as never),
-      set: vi.fn(async () => {}),
-      clear: vi.fn(async () => {}),
-    }
-    const b3 = createMwaBackend({
-      transact: (async (cb: (w: unknown) => unknown) => cb(wallet)) as never,
-      store: s3,
-      pause,
-    })
-    await b3.session({ chain: 'solana:mainnet', identity: { name: 'x', uri: 'https://x' } } as never, async () => 1)
+    await backend.signAndSendTransactions(devnet, [txBytes])
+    expect(wallet.authorize).toHaveBeenCalled()
+    expect(wallet.signTransactions).toHaveBeenCalledTimes(1)
     expect(pause).not.toHaveBeenCalled()
   })
 })

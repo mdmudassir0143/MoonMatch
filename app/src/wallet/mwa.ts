@@ -283,9 +283,9 @@ export function createMwaBackend({
       }
     }
     const result = await wallet.authorize({ identity: cfg.identity, chain: chainId(cfg) })
-    const kept = await keep(result, cfg, expected)
-    await pause(AFTER_PROMPT_PAUSE_MS)
-    return kept
+    // No pause here: React Native timers are suspended while the wallet app is in front, so a wait would only
+    // end after the user came back, by which time the wallet has closed the session ("Wallet unavailable").
+    return keep(result, cfg, expected)
   }
 
   async function keep(result: AuthorizationResult, cfg: WalletConfig, expected?: string) {
