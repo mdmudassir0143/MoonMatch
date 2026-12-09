@@ -9,12 +9,12 @@ Mockup (binding): `2026-12-09-me-settings-mockup.html`.
 | Real (mode) | Commit |
 | Portfolio / open dates section | My dates |
 | Practice bankroll | Date fund |
-| Open dates (list) | Dating now |
+| Open dates (list) | Dating |
 | Closed / broken-up dates | Exes |
 Everything user-facing uses the new words (deck toggle, warnings, tier sheet, confirm sheets, It's a date, profile, Hall of Flames, tutorial, README later). Code identifiers and API fields (devnet/mainnet, practice, bankroll) stay as they are.
 
 ## Me tab (renamed from You)
-Order: header (avatar with wallet initials, short address + copy, Verified Seeker / SKR badges, gear button to Settings) → Mode card (Flirt | Commit toggle, one-line explanation; Commit still shows the branded warning every time) → Taste card (score, dates, hit rate) → My dates card (Flirt: Date fund value + % vs $1,000, bar on dates vs free, Dating now list, "See all" opens Matches; Commit: value of real positions + P&L, Dating now list).
+Order: header (avatar with wallet initials, short address + copy, Verified Seeker / SKR badges, gear button to Settings) → Mode card (Flirt | Commit toggle, one-line explanation; Commit still shows the branded warning every time) → Taste card (score, dates, hit rate) → My dates card (Flirt: Date fund value + % vs $1,000, bar on dates vs free, Dating list, "See all" opens Matches; Commit: value of real positions + P&L, Dating list).
 
 ## Settings screen (from the gear)
 Appearance: Theme System / Dark / Light (persisted, default System). Notifications: Ghosted alerts (existing). Commit (real money): Date sizes, Daily limit, Max slippage (existing spend settings). Swiping: Dealbreakers, Reset date fund to $1,000 (existing branded confirm). Account: Copy wallet address, Disconnect. Footer "Data by CoinGecko · v{version}". Daily Top Picks notification is NOT built (proposal only).
