@@ -25,7 +25,10 @@ interface Props {
   target: PracticeTarget
   name: string
   meta: string
-  image: string
+  /** A bundled image (require) so it renders on the first frame. */
+  image: number
+  /** Theme token for the flat fill behind the logo. */
+  fill: 'ethFill' | 'solFill'
   /** A release that counted ('success') or went the other way ('wrong'); a short drag just springs back. */
   onResult: (outcome: Exclude<SwipeOutcome, 'none'>) => void
 }
@@ -42,7 +45,7 @@ const A11Y_RELEASE: Record<string, [number, number]> = {
  * really drags. DATE / NOPE / CRUSH stamps fade in by direction like the deck. Only `target` counts: a success
  * flings the card away, anything else springs it back.
  */
-export function PracticeCard({ target, name, meta, image, onResult }: Props) {
+export function PracticeCard({ target, name, meta, image, fill, onResult }: Props) {
   const { colors } = useTheme()
   const styles = useThemedStyles(makeStyles)
   const { width: screen } = useWindowDimensions()
@@ -116,7 +119,7 @@ export function PracticeCard({ target, name, meta, image, onResult }: Props) {
         onAccessibilityAction={onAccessibilityAction}
         style={[styles.card, { width, height }, cardStyle]}
       >
-        <Hero name={name} image={image} width={width} height={Math.round(height * HERO_SHARE)} />
+        <Hero name={name} image={image} fill={fill} width={width} height={Math.round(height * HERO_SHARE)} />
         <View style={styles.body}>
           <Text style={styles.name} numberOfLines={1}>
             {name}
@@ -134,7 +137,20 @@ export function PracticeCard({ target, name, meta, image, onResult }: Props) {
 }
 
 /** The token logo, whole and centred on a flat surface 2 fill (no blurred copy behind it); offline it falls back to an initial. */
-function Hero({ name, image, width, height }: { name: string; image: string; width: number; height: number }) {
+function Hero({
+  name,
+  image,
+  fill,
+  width,
+  height,
+}: {
+  name: string
+  image: number
+  fill: 'ethFill' | 'solFill'
+  width: number
+  height: number
+}) {
+  const { colors } = useTheme()
   const styles = useThemedStyles(makeStyles)
   const [failed, setFailed] = useState(false)
   const size = Math.round(width * ROUND_SHARE)
@@ -142,7 +158,7 @@ function Hero({ name, image, width, height }: { name: string; image: string; wid
   const logoSize = Math.round(size * 0.7)
   const logo = { width: logoSize, height: logoSize }
   return (
-    <View style={[styles.hero, { height }]} pointerEvents="none">
+    <View style={[styles.hero, { height, backgroundColor: colors[fill] }]} pointerEvents="none">
       {failed ? (
         <View testID="practice-initial" style={[styles.initialCircle, round]}>
           <Text style={[styles.initial, { fontSize: Math.round(size * 0.4) }]}>{name.charAt(0)}</Text>
@@ -150,7 +166,7 @@ function Hero({ name, image, width, height }: { name: string; image: string; wid
       ) : (
         <Image
           testID="practice-photo"
-          source={{ uri: image }}
+          source={image}
           style={logo}
           contentFit="contain"
           accessible={false}

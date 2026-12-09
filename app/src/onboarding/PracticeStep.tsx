@@ -12,12 +12,13 @@ const t = copy.tutorial
 /** How long the "Nice." pill shows before the next step. */
 export const ADVANCE_MS = 900
 
-const ETH_IMAGE = 'https://coin-images.coingecko.com/coins/images/279/large/ethereum.png'
-const SOL_IMAGE = 'https://coin-images.coingecko.com/coins/images/4128/large/solana.png'
+// Bundled with the app so the logos show instantly, even offline (no fetch on the card).
+const ETH_IMAGE = require('../../assets/images/onboarding/eth.png')
+const SOL_IMAGE = require('../../assets/images/onboarding/sol.png')
 
-const CARDS: Record<PracticeTarget, { name: string; meta: string; image: string }> = {
-  left: { name: t.ethName, meta: t.ethMeta, image: ETH_IMAGE },
-  right: { name: t.solName, meta: t.solMeta, image: SOL_IMAGE },
+const CARDS: Record<PracticeTarget, { name: string; meta: string; image: number; fill: 'ethFill' | 'solFill' }> = {
+  left: { name: t.ethName, meta: t.ethMeta, image: ETH_IMAGE, fill: 'ethFill' },
+  right: { name: t.solName, meta: t.solMeta, image: SOL_IMAGE, fill: 'solFill' },
 }
 
 const HINTS: Record<PracticeTarget, Record<HintKind, string>> = {
@@ -69,7 +70,14 @@ export function PracticeStep({
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.sub}>{subtitle}</Text>
       <View style={styles.stage}>
-        <PracticeCard target={target} name={card.name} meta={card.meta} image={card.image} onResult={onResult} />
+        <PracticeCard
+          target={target}
+          name={card.name}
+          meta={card.meta}
+          image={card.image}
+          fill={card.fill}
+          onResult={onResult}
+        />
       </View>
       <View style={styles.hintRow} pointerEvents="none">
         <HintPill kind={hint.kind} pulse={hint.pulse} text={HINTS[target][hint.kind]} />

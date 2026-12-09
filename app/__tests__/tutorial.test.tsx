@@ -94,12 +94,11 @@ describe('interactive onboarding', () => {
     expect(segmentsOn()).toEqual([true, true, true, true])
   })
 
-  it('falls back to an initial when the image cannot load (offline)', async () => {
+  it('uses the bundled logo (no network fetch) and still falls back to an initial if it fails', async () => {
     await renderWithProviders(<Tutorial />)
     await fireEvent.press(screen.getByText('Show me how'))
-    expect(screen.getByTestId('practice-photo').props.source).toEqual({
-      uri: 'https://coin-images.coingecko.com/coins/images/279/large/ethereum.png',
-    })
+    const source = screen.getByTestId('practice-photo').props.source
+    expect(typeof source === 'object' && source !== null && 'uri' in source).toBe(false)
     await act(async () => {
       fireEvent(screen.getByTestId('practice-photo'), 'error')
     })

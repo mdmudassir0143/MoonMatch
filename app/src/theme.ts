@@ -48,6 +48,9 @@ export interface Palette {
   downTint: string
   crushTint: string
   warnTint: string
+  /** Flat fills behind the onboarding logos (Ethereum, Solana): a soft tint of each chain's colour. */
+  ethFill: string
+  solFill: string
   /** Darkens a token photo so white text on it stays readable (the same in both themes: it sits on a photo). */
   photoDim: string
   /** Page dots over a photo. */
@@ -86,6 +89,8 @@ const dark: Palette = {
   downTint: '#FF3B5C1F',
   crushTint: '#7C8CFF22',
   warnTint: '#FFC1451F',
+  ethFill: '#252B4A',
+  solFill: '#231B3B',
   photoDim: 'rgba(0,0,0,0.25)',
   photoSegment: 'rgba(255,255,255,0.33)',
   photoSegmentOn: '#FFFFFF',
@@ -127,6 +132,8 @@ const light: Palette = {
   downTint: '#C9203F14',
   crushTint: '#4A59E014',
   warnTint: '#8F620014',
+  ethFill: '#E4E8FA',
+  solFill: '#ECE4FB',
   photoDim: 'rgba(0,0,0,0.25)',
   photoSegment: 'rgba(255,255,255,0.45)',
   photoSegmentOn: '#FFFFFF',
