@@ -111,7 +111,7 @@ export default function SettingsScreen() {
         <Text style={styles.title}>{copy.you.spendingLimits}</Text>
       </View>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Text style={styles.intro}>Real mode only. Every buy still shows a confirm sheet first.</Text>
+        <Text style={styles.intro}>Commit mode only. Every buy still shows a confirm sheet first.</Text>
 
         <Section title="Dating tiers">
           <MainnetOnly>

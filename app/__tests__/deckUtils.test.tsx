@@ -61,7 +61,7 @@ describe('MainnetOnly', () => {
         <Text>Buy</Text>
       </MainnetOnly>,
     )
-    expect(screen.getByText('Mainnet only')).toBeTruthy()
+    expect(screen.getByText('Commit only')).toBeTruthy()
   })
   it('hides the badge on mainnet', async () => {
     useStore.setState({ network: 'mainnet' })
@@ -70,7 +70,7 @@ describe('MainnetOnly', () => {
         <Text>Buy</Text>
       </MainnetOnly>,
     )
-    expect(screen.queryByText('Mainnet only')).toBeNull()
+    expect(screen.queryByText('Commit only')).toBeNull()
     expect(screen.getByText('Buy')).toBeTruthy()
   })
 })

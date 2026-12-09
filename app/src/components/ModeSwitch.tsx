@@ -7,15 +7,15 @@ import { colors, fonts, radii } from '../theme'
 import { requestNetwork } from './NetworkToggle'
 
 const OPTIONS = [
-  { id: 'devnet', label: copy.practice, a11y: 'Practice mode' },
-  { id: 'mainnet', label: copy.real, a11y: 'Real mode' },
+  { id: 'devnet', label: copy.practice, a11y: 'Flirt mode' },
+  { id: 'mainnet', label: copy.real, a11y: 'Commit mode' },
 ] as const
 
 const PAD = 2
 
 /**
- * Compact Practice | Real switch for the deck header. A thumb slides under the active side (brand colour for
- * Real). Switching to Real goes through the Real-mode dialog (`requestNetwork`); Practice is instant. `disabled`
+ * Compact Flirt | Commit switch for the deck header. A thumb slides under the active side (brand colour for
+ * Commit). Switching to Commit goes through the Commit dialog (`requestNetwork`); Flirt is instant. `disabled`
  * locks it while a swipe is in progress.
  */
 export function ModeSwitch({ disabled = false }: { disabled?: boolean }) {

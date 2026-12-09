@@ -69,10 +69,10 @@ describe('BankrollCard', () => {
 
   it('shows total value, change vs $1,000, on dates vs free and open dates', async () => {
     await renderWithProviders(<BankrollCard />)
-    expect(screen.getByText('Practice bankroll')).toBeTruthy()
+    expect(screen.getByText('Date fund')).toBeTruthy()
     expect(screen.getByText('$1,038.40')).toBeTruthy()
     expect(color('+$38.40 · +3.8% all time')).toBe('#3DDC97')
-    expect(screen.getByText('$300 on dates')).toBeTruthy()
+    expect(screen.getByText('$300 dating')).toBeTruthy()
     expect(screen.getByText('$738 free')).toBeTruthy()
     expect(screen.getByText('PAXG · Dinner')).toBeTruthy()
     expect(color('+4.2%')).toBe('#3DDC97')
@@ -91,20 +91,20 @@ describe('BankrollCard', () => {
     const fresh = { ...bankroll, cashUsd: 1000, valueUsd: 1000, changePct: 0, onDatesUsd: 0, open: [] }
     m.api.resetBankroll.mockResolvedValue(fresh)
     await renderWithProviders(<BankrollCard onReset={onReset} />)
-    await fireEvent.press(screen.getByText('Reset bankroll to $1,000'))
+    await fireEvent.press(screen.getByText('Reset date fund to $1,000'))
     expect(screen.getByText('Start over with $1,000?')).toBeTruthy()
-    expect(screen.getByText('Your open practice dates close without paying back.')).toBeTruthy()
+    expect(screen.getByText('Your Flirt dates end without paying back.')).toBeTruthy()
     expect(m.api.resetBankroll).not.toHaveBeenCalled()
     await fireEvent.press(screen.getByTestId('confirm-reset'))
     await waitFor(() => expect(onReset).toHaveBeenCalled())
     expect(useBankroll.getState().bankroll).toEqual(fresh)
     expect(m.api.matches).toHaveBeenCalledWith('devnet')
-    expect(m.toast).toHaveBeenCalledWith('Bankroll reset to $1,000', 'success')
+    expect(m.toast).toHaveBeenCalledWith('Date fund reset to $1,000', 'success')
   })
 
   it('cancelling the reset changes nothing', async () => {
     await renderWithProviders(<BankrollCard />)
-    await fireEvent.press(screen.getByText('Reset bankroll to $1,000'))
+    await fireEvent.press(screen.getByText('Reset date fund to $1,000'))
     await fireEvent.press(screen.getByTestId('dialog-cancel'))
     expect(m.api.resetBankroll).not.toHaveBeenCalled()
   })

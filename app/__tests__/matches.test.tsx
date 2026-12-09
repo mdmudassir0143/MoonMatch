@@ -326,7 +326,7 @@ describe('Hall of Flames', () => {
     m.api.leaderboard.mockResolvedValue({ rows: [leader({})] })
     await renderWithProviders(<Leaderboard />)
     await waitFor(() => expect(screen.getByTestId('score-label')).toBeTruthy())
-    expect(screen.getByText('Bankroll %')).toBeTruthy()
+    expect(screen.getByText('Date fund %')).toBeTruthy()
     await fireEvent.press(screen.getByLabelText('AI'))
     await waitFor(() => expect(screen.getByText('Return')).toBeTruthy())
     await act(async () => useStore.getState().setNetwork('mainnet'))
@@ -517,26 +517,26 @@ describe('You tab', () => {
 
   it('Mode switch to Real asks for confirmation every time', async () => {
     await renderWithProviders(<Profile />)
-    await fireEvent.press(screen.getByText('Real · mainnet'))
-    expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
+    await fireEvent.press(screen.getByText('Commit · mainnet'))
+    expect(screen.getByText('Switch to Commit?')).toBeTruthy()
     expect(
       screen.getByText(
-        'Real mode uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.',
+        'Commit uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.',
       ),
     ).toBeTruthy()
     expect(useStore.getState().network).toBe('devnet')
     expect(screen.getByTestId('dialog-cancel')).toBeTruthy()
     await fireEvent.press(screen.getByLabelText('Use real SOL'))
     await waitFor(() => expect(useStore.getState().network).toBe('mainnet'))
-    expect(screen.queryByText('Switch to Real mode?')).toBeNull()
-    await fireEvent.press(screen.getByText('Practice · devnet'))
-    expect(screen.queryByText('Switch to Real mode?')).toBeNull()
+    expect(screen.queryByText('Switch to Commit?')).toBeNull()
+    await fireEvent.press(screen.getByText('Flirt · devnet'))
+    expect(screen.queryByText('Switch to Commit?')).toBeNull()
     expect(useStore.getState().network).toBe('devnet')
-    await fireEvent.press(screen.getByText('Real · mainnet'))
-    expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
+    await fireEvent.press(screen.getByText('Commit · mainnet'))
+    expect(screen.getByText('Switch to Commit?')).toBeTruthy()
     expect(useStore.getState().network).toBe('devnet')
     await fireEvent.press(screen.getByLabelText('Cancel'))
-    await waitFor(() => expect(screen.queryByText('Switch to Real mode?')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('Switch to Commit?')).toBeNull())
     expect(useStore.getState().network).toBe('devnet')
   })
 

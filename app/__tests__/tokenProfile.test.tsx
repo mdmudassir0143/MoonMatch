@@ -216,7 +216,7 @@ describe('token profile', () => {
       await waitFor(() => expect(screen.getByText('Still dating')).toBeTruthy())
       expect(screen.getByText('Since you matched')).toBeTruthy()
       expect(screen.getByText('50.0%')).toBeTruthy()
-      expect(screen.getByText('Matched 2d ago · Practice')).toBeTruthy()
+      expect(screen.getByText('Matched 2d ago · Flirt')).toBeTruthy()
     })
 
     it('an unknown entry price shows n/a', async () => {
@@ -306,14 +306,14 @@ describe('token profile', () => {
         m.api.bankroll.mockResolvedValue({ cashUsd: 900, open: [open] })
         await render()
         await waitFor(() => expect(screen.getByText('$52.10')).toBeTruthy())
-        expect(screen.getByText('Practice position')).toBeTruthy()
+        expect(screen.getByText('Flirt position')).toBeTruthy()
         expect(screen.getByText('Paper')).toBeTruthy()
         expect(screen.getByText('invested $50.00')).toBeTruthy()
         expect(screen.getByText('+$2.10')).toBeTruthy()
         expect(screen.getByText('+4.2%')).toBeTruthy()
         expect(screen.getByText('25 WIF')).toBeTruthy()
         expect(screen.getByText('$2.00')).toBeTruthy()
-        expect(screen.getByText('Practice dinner · 2 days ago')).toBeTruthy()
+        expect(screen.getByText('Flirt dinner · 2 days ago')).toBeTruthy()
         expect(screen.getByLabelText('Another date')).toBeTruthy()
       })
 
@@ -356,7 +356,7 @@ describe('token profile', () => {
         await fireEvent.press(screen.getByLabelText('Break up'))
         await fireEvent.press(screen.getByTestId('confirm-break-up'))
         await waitFor(() =>
-          expect(m.toast).toHaveBeenCalledWith('You broke up with WIF. $52.10 back in your bankroll', 'success'),
+          expect(m.toast).toHaveBeenCalledWith('You broke up with WIF. $52.10 back in your date fund', 'success'),
         )
       })
 
@@ -454,20 +454,20 @@ describe('token profile', () => {
             : [],
       }))
       await render()
-      await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
+      await waitFor(() => expect(screen.getByText('This match is in Commit mode')).toBeTruthy())
       expect(m.api.matches).toHaveBeenCalledWith('mainnet')
       expect(screen.getByTestId('since-card')).toBeTruthy()
-      expect(screen.getByText(/· Real$/)).toBeTruthy()
+      expect(screen.getByText(/· Commit$/)).toBeTruthy()
       for (const l of [...swipeLabels, 'Break up', 'Message WIF']) expect(screen.queryByLabelText(l)).toBeNull()
       // The store still belongs to Practice.
       expect(useMatches.getState().network).not.toBe('mainnet')
 
-      await fireEvent.press(screen.getByLabelText('Switch to Real'))
-      expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
+      await fireEvent.press(screen.getByLabelText('Switch to Commit'))
+      expect(screen.getByText('Switch to Commit?')).toBeTruthy()
       await fireEvent.press(screen.getByLabelText('Use real SOL'))
       await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
       expect(useStore.getState().network).toBe('mainnet')
-      expect(screen.queryByText('This match is in Real mode')).toBeNull()
+      expect(screen.queryByText('This match is in Commit mode')).toBeNull()
     })
 
     it('a Practice match opened in Real is read-only; Switch to Practice switches straight away', async () => {
@@ -477,11 +477,11 @@ describe('token profile', () => {
         matches: n === 'devnet' ? [{ ...entry(), isSuper: undefined }] : [],
       }))
       await render()
-      await waitFor(() => expect(screen.getByText('This match is in Practice mode')).toBeTruthy())
+      await waitFor(() => expect(screen.getByText('This match is in Flirt mode')).toBeTruthy())
       expect(screen.getByTestId('since-card')).toBeTruthy()
       // Like would BUY on mainnet: never offered here.
       for (const l of [...swipeLabels, 'Break up']) expect(screen.queryByLabelText(l)).toBeNull()
-      await fireEvent.press(screen.getByLabelText('Switch to Practice'))
+      await fireEvent.press(screen.getByLabelText('Switch to Flirt'))
       await waitFor(() => expect(screen.getByLabelText('Break up')).toBeTruthy())
       expect(useStore.getState().network).toBe('devnet')
     })
@@ -489,7 +489,7 @@ describe('token profile', () => {
     it('not matched in the other mode either: still read-only (no swipe actions)', async () => {
       m.params = { mint: 'MINT1', network: 'mainnet' }
       await render()
-      await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
+      await waitFor(() => expect(screen.getByText('This match is in Commit mode')).toBeTruthy())
       for (const l of swipeLabels) expect(screen.queryByLabelText(l)).toBeNull()
     })
   })

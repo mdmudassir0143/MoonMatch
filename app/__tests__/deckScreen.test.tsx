@@ -109,45 +109,45 @@ describe('Deck screen chrome', () => {
   it('a Practice | Real switch with the likes count beside it; Real asks first, Practice is instant', async () => {
     await renderWithProviders(<DeckScreen />)
     expect(screen.getByText('6 left')).toBeTruthy()
-    expect(screen.queryByText('Practice · 6')).toBeNull()
-    const practice = screen.getByLabelText('Practice mode')
-    const real = screen.getByLabelText('Real mode')
+    expect(screen.queryByText('Flirt · 6')).toBeNull()
+    const practice = screen.getByLabelText('Flirt mode')
+    const real = screen.getByLabelText('Commit mode')
     expect(practice.props.accessibilityRole).toBe('switch')
     expect(practice.props.accessibilityState).toMatchObject({ checked: true })
     expect(real.props.accessibilityState).toMatchObject({ checked: false })
 
     await fireEvent.press(real)
-    expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
+    expect(screen.getByText('Switch to Commit?')).toBeTruthy()
     // Cancel keeps Practice.
     await fireEvent.press(screen.getByLabelText('Cancel'))
-    await waitFor(() => expect(screen.queryByText('Switch to Real mode?')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('Switch to Commit?')).toBeNull())
     expect(useStore.getState().network).toBe('devnet')
 
     // Every switch to Real asks again.
-    await fireEvent.press(screen.getByLabelText('Real mode'))
+    await fireEvent.press(screen.getByLabelText('Commit mode'))
     await fireEvent.press(screen.getByLabelText('Use real SOL'))
     await waitFor(() => expect(useStore.getState().network).toBe('mainnet'))
-    expect(screen.getByLabelText('Real mode').props.accessibilityState).toMatchObject({ checked: true })
+    expect(screen.getByLabelText('Commit mode').props.accessibilityState).toMatchObject({ checked: true })
 
-    await fireEvent.press(screen.getByLabelText('Practice mode'))
+    await fireEvent.press(screen.getByLabelText('Flirt mode'))
     await waitFor(() => expect(useStore.getState().network).toBe('devnet'))
-    expect(screen.queryByText('Switch to Real mode?')).toBeNull()
+    expect(screen.queryByText('Switch to Commit?')).toBeNull()
   })
 
   it('the switch is locked while a swipe is in flight', async () => {
     await renderWithProviders(<DeckScreen />)
     await act(async () => useSwipeProgress.getState().start('Mint1'))
-    const real = screen.getByLabelText('Real mode')
+    const real = screen.getByLabelText('Commit mode')
     expect(real.props.accessibilityState).toMatchObject({ disabled: true })
     await fireEvent.press(real)
-    expect(screen.queryByText('Switch to Real mode?')).toBeNull()
+    expect(screen.queryByText('Switch to Commit?')).toBeNull()
   })
 
   it('the bankroll bar opens the You tab', async () => {
     resetBankroll()
     await renderWithProviders(<DeckScreen />)
-    await waitFor(() => expect(screen.getByLabelText('Open your bankroll')).toBeTruthy())
-    await fireEvent.press(screen.getByLabelText('Open your bankroll'))
+    await waitFor(() => expect(screen.getByLabelText('Open your date fund')).toBeTruthy())
+    await fireEvent.press(screen.getByLabelText('Open your date fund'))
     expect(m.push).toHaveBeenCalledWith('/profile')
   })
 
@@ -169,7 +169,7 @@ describe('Deck screen chrome', () => {
     resetBankroll()
     await renderWithProviders(<DeckScreen />)
     await waitFor(() => expect(screen.getByTestId('deck-bankroll')).toBeTruthy())
-    expect(screen.getByText('Practice bankroll')).toBeTruthy()
+    expect(screen.getByText('Date fund')).toBeTruthy()
     expect(screen.getByText('$1,012.50')).toBeTruthy()
     await act(async () => useStore.setState({ network: 'mainnet' }))
     expect(screen.queryByTestId('deck-bankroll')).toBeNull()
@@ -179,7 +179,7 @@ describe('Deck screen chrome', () => {
     useStore.setState({ me: null })
     await renderWithProviders(<DeckScreen />)
     expect(screen.queryByText(/left$/)).toBeNull()
-    expect(screen.getByLabelText('Practice mode')).toBeTruthy()
+    expect(screen.getByLabelText('Flirt mode')).toBeTruthy()
   })
 
   const matchedMint1 = () =>

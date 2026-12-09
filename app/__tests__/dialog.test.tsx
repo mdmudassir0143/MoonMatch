@@ -98,9 +98,9 @@ describe('confirm dialog', () => {
 describe('Real mode warning', () => {
   it('uses the agreed copy, no dashes', () => {
     expect(REAL_MODE_DIALOG).toEqual({
-      title: 'Switch to Real mode?',
+      title: 'Switch to Commit?',
       message:
-        'Real mode uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.',
+        'Commit uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.',
       confirmLabel: 'Use real SOL',
       cancelLabel: 'Cancel',
       tone: 'default',
@@ -114,7 +114,7 @@ describe('Real mode warning', () => {
     await act(async () => {
       pending = requestNetwork('mainnet')
     })
-    expect(screen.getByText('Switch to Real mode?')).toBeTruthy()
+    expect(screen.getByText('Switch to Commit?')).toBeTruthy()
     await fireEvent(screen.getByTestId('dialog'), 'requestClose')
     await expect(pending).resolves.toBe(false)
     expect(useStore.getState().network).toBe('devnet')
@@ -131,6 +131,6 @@ describe('Real mode warning', () => {
       pending = requestNetwork('devnet')
     })
     await expect(pending).resolves.toBe(true)
-    expect(screen.queryByText('Switch to Real mode?')).toBeNull()
+    expect(screen.queryByText('Switch to Commit?')).toBeNull()
   })
 })

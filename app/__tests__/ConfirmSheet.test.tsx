@@ -113,9 +113,9 @@ describe('PracticeConfirmSheet (mockup Practice step 3)', () => {
   it('shows play money, the live price, the downside and the free devnet fee', async () => {
     await renderWithProviders(<PracticeConfirmSheet practice={practice} onConfirm={vi.fn()} onChange={vi.fn()} />)
     expect(screen.getByText('Dinner with PAXG')).toBeTruthy()
-    expect(screen.getByText('Practice')).toBeTruthy()
+    expect(screen.getByText('Flirt')).toBeTruthy()
     expect(screen.getByText('no real money moves')).toBeTruthy()
-    expect(screen.getByText('$50.00 practice')).toBeTruthy()
+    expect(screen.getByText('$50.00 play money')).toBeTruthy()
     expect(screen.getByText('~0.0121 PAXG')).toBeTruthy()
     expect(screen.getByText('$4,132 (live)')).toBeTruthy()
     expect(screen.getByText('-$15.00')).toBeTruthy()

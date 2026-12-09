@@ -26,7 +26,7 @@ describe('tutorial', () => {
     expect(screen.getByText('Swipe to choose')).toBeTruthy()
     expect(screen.getByText(/Swipe up to crush, a strong like/)).toBeTruthy()
     await fireEvent.press(screen.getByText('Next'))
-    expect(screen.getByText('Practice or Real')).toBeTruthy()
+    expect(screen.getByText('Flirt or Commit')).toBeTruthy()
     expect(useStore.getState().tutorialSeen).toBe(false)
     await fireEvent.press(screen.getByText('Start swiping'))
     expect(useStore.getState().tutorialSeen).toBe(true)

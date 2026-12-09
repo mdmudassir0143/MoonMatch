@@ -234,12 +234,12 @@ describe('chat screen', () => {
             : [],
       }))
       await renderWithProviders(<Chat />)
-      await waitFor(() => expect(screen.getByText('This match is in Real mode')).toBeTruthy())
+      await waitFor(() => expect(screen.getByText('This match is in Commit mode')).toBeTruthy())
       expect(screen.queryByTestId('chat-input')).toBeNull()
       expect(screen.queryByText('Any red flags?')).toBeNull()
       // The match itself is shown (date + receipt), read-only.
       expect(screen.getByText('You matched on Dec 6')).toBeTruthy()
-      await fireEvent.press(screen.getByLabelText('Switch to Real'))
+      await fireEvent.press(screen.getByLabelText('Switch to Commit'))
       await fireEvent.press(screen.getByLabelText('Use real SOL'))
       await waitFor(() => expect(screen.getByTestId('chat-input')).toBeTruthy())
       expect(useStore.getState().network).toBe('mainnet')
@@ -252,9 +252,9 @@ describe('chat screen', () => {
       m.params = { mint: 'MINT1', network: 'devnet' }
       m.api.matches.mockImplementation(async (n: string) => ({ matches: n === 'devnet' ? [entry] : [] }))
       await renderWithProviders(<Chat />)
-      await waitFor(() => expect(screen.getByText('This match is in Practice mode')).toBeTruthy())
+      await waitFor(() => expect(screen.getByText('This match is in Flirt mode')).toBeTruthy())
       expect(screen.queryByTestId('chat-input')).toBeNull()
-      await fireEvent.press(screen.getByLabelText('Switch to Practice'))
+      await fireEvent.press(screen.getByLabelText('Switch to Flirt'))
       await waitFor(() => expect(screen.getByTestId('chat-input')).toBeTruthy())
       expect(useStore.getState().network).toBe('devnet')
     })

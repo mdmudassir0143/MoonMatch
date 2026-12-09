@@ -5,15 +5,15 @@ import { colors, fonts } from '../theme'
 import { confirm } from './Dialog'
 
 const OPTIONS: { id: Network; label: string }[] = [
-  { id: 'devnet', label: 'Practice · devnet' },
-  { id: 'mainnet', label: 'Real · mainnet' },
+  { id: 'devnet', label: 'Flirt · devnet' },
+  { id: 'mainnet', label: 'Commit · mainnet' },
 ]
 
 export const REAL_MODE_WARNING =
-  'Real mode uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.'
+  'Commit uses your real SOL. Every right swipe buys the token with SOL from your wallet. You confirm each buy before it happens.'
 
 export const REAL_MODE_DIALOG = {
-  title: 'Switch to Real mode?',
+  title: 'Switch to Commit?',
   message: REAL_MODE_WARNING,
   confirmLabel: 'Use real SOL',
   cancelLabel: 'Cancel',
@@ -22,8 +22,8 @@ export const REAL_MODE_DIALOG = {
 } as const
 
 /**
- * Switches network; every switch from Practice to Real asks for confirmation in the Moonmatch dialog. Back to
- * Practice is immediate. Resolves once the choice is made (true when the network changed).
+ * Switches network; every switch from Flirt to Commit asks for confirmation in the Moonmatch dialog. Back to
+ * Flirt is immediate. Resolves once the choice is made (true when the network changed).
  */
 export async function requestNetwork(next: Network): Promise<boolean> {
   if (next === useStore.getState().network) return false
@@ -32,7 +32,7 @@ export async function requestNetwork(next: Network): Promise<boolean> {
   return true
 }
 
-/** Practice / Real pills; `disabled` while a swipe is being made official. */
+/** Flirt / Commit pills; `disabled` while a swipe is being made official. */
 export function NetworkToggle({ disabled = false }: { disabled?: boolean }) {
   const network = useStore((s) => s.network)
   return (

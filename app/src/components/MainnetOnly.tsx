@@ -17,7 +17,7 @@ export function MainnetOnly({ children, network: override }: PropsWithChildren<{
       </View>
       <View style={styles.badge}>
         <Icon name="lock-simple" size={11} color={colors.muted} />
-        <Text style={styles.badgeText}>Mainnet only</Text>
+        <Text style={styles.badgeText}>Commit only</Text>
       </View>
     </View>
   )

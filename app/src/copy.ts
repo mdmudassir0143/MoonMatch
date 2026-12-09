@@ -29,21 +29,21 @@ const TIER_HAVING: Record<Tier, string> = {
   weekend: 'a weekend away',
   custom: 'a date',
 }
-/** "Practice dinner with PAXG", "Practice dinner · 2 days ago". */
+/** "Flirt dinner with PAXG", "Flirt dinner · 2 days ago". */
 const TIER_PRACTICE: Record<Tier, string> = {
   coffee: 'coffee',
   dinner: 'dinner',
   weekend: 'weekend away',
   custom: 'date',
 }
-/** Real profile line: "Dinner date · 2 days ago". */
+/** Commit profile line: "Dinner date · 2 days ago". */
 const TIER_DATE: Record<Tier, string> = {
   coffee: 'Coffee date',
   dinner: 'Dinner date',
   weekend: 'Weekend away',
   custom: 'Custom date',
 }
-/** Open dates list: "PAXG · Dinner", "arc · Weekend". */
+/** Dating list: "PAXG · Dinner", "arc · Weekend". */
 const TIER_SHORT: Record<Tier, string> = { coffee: 'Coffee', dinner: 'Dinner', weekend: 'Weekend', custom: 'Custom' }
 /** "Getting ready for dinner…". */
 const TIER_READY: Record<Tier, string> = {
@@ -124,7 +124,7 @@ export const copy = {
     title: (symbol: string) => `Sliding into ${symbol}'s DMs…`,
     gettingReady: (tier: Tier) => `Getting ready for ${TIER_READY[tier]}…`,
     checking: 'Checking…',
-    toppedUp: 'Practice SOL topped up',
+    toppedUp: 'Flirt SOL topped up',
     quoteReady: 'Quote ready',
     approvedInWallet: 'Approved in wallet',
     signedInWallet: 'Signed in wallet',
@@ -132,19 +132,19 @@ export const copy = {
     savingOnDevnet: 'Saving your date on devnet',
   },
 
-  // Going on a date: tiers, confirm, It's a date, positions, bankroll
+  // Going on a date: tiers, confirm, It's a date, positions, date fund
   dating: {
     tierNames: TIER_NAMES,
     sheetTitle: 'How serious are you?',
     pickWith: (symbol: string) => `Pick a date with ${symbol}`,
-    practiceWith: (symbol: string) => `Practice date with ${symbol} · `,
+    practiceWith: (symbol: string) => `Flirt date with ${symbol} · `,
     playMoney: 'play money',
     yourCall: 'Your call',
     go: (network: Network, usd: number) =>
-      network === 'devnet' ? `Go on a ${formatTierUsd(usd)} practice date` : `Go on a ${formatTierUsd(usd)} date`,
+      network === 'devnet' ? `Go on a ${formatTierUsd(usd)} Flirt date` : `Go on a ${formatTierUsd(usd)} date`,
     pass: 'Not now, just pass',
-    left: (cashUsd: number) => `${formatUsd(cashUsd)} left in your bankroll`,
-    checkingBankroll: 'Checking your bankroll…',
+    left: (cashUsd: number) => `${formatUsd(cashUsd)} left in your date fund`,
+    checkingBankroll: 'Checking your date fund…',
     customTitle: 'Your own date',
     allIn: 'All-in',
     max: (amount: string) => `Max ${amount}`,
@@ -153,13 +153,13 @@ export const copy = {
     reasons: {
       perBuy: `Over the $${SPEND_LIMITS.maxPerBuyUsd} per-buy cap`,
       daily: "Over today's limit",
-      bankroll: 'More than you have left',
+      bankroll: 'More than your date fund has left',
       empty: 'Enter an amount',
     },
     // Confirm sheets
     confirmTitle: (tier: Tier, symbol: string) => `${TIER_TITLE[tier]} with ${symbol}`,
     checkDetails: 'Check the details',
-    practiceTag: 'Practice',
+    practiceTag: 'Flirt',
     noRealMoney: 'no real money moves',
     youPay: 'You pay',
     youGet: 'You get',
@@ -167,8 +167,8 @@ export const copy = {
     maxSlippage: 'Max slippage',
     ifDrops: 'If it drops 30%',
     payInSol: (usd: number) => `${formatUsd(usd)} in SOL`,
-    fromBankroll: 'From bankroll',
-    practiceUsd: (usd: number) => `${formatUsd(usd)} practice`,
+    fromBankroll: 'From date fund',
+    practiceUsd: (usd: number) => `${formatUsd(usd)} play money`,
     youdHold: "You'd hold",
     atPrice: 'At price',
     live: (price: string) => `${price} (live)`,
@@ -178,28 +178,28 @@ export const copy = {
     changeAmount: 'Change amount',
     signToSave: 'Sign to save the date',
     practiceNote: 'Your wallet signs a free devnet record, so this pick is timestamped and provable.',
-    notEnough: 'Not enough practice money for this date',
+    notEnough: 'Not enough in your date fund for this date',
     // It's a date
     itsADate: "It's a date",
     matchLine: (network: Network, tier: Tier) =>
-      network === 'devnet' ? `Practice ${TIER_PRACTICE[tier]} with` : `You're having ${TIER_HAVING[tier]} with`,
+      network === 'devnet' ? `Flirt ${TIER_PRACTICE[tier]} with` : `You're having ${TIER_HAVING[tier]} with`,
     yourPosition: 'Your position',
-    practicePosition: 'Practice position',
+    practicePosition: 'Flirt position',
     paper: 'Paper',
     invested: 'Invested',
     holding: 'Holding',
     entryPrice: 'Entry price',
     entry: 'Entry',
-    bankrollLeft: 'Bankroll left',
+    bankrollLeft: 'Date fund left',
     devnetReceipt: 'Devnet receipt on Solscan',
-    bankrollShort: 'Saved as a like. Not enough practice money for this date',
+    bankrollShort: 'Saved as a like. Not enough in your date fund for this date',
     // Token profile
     dateLine: (network: Network, tier: Tier | null | undefined, age: string) =>
       network === 'devnet'
-        ? `Practice ${TIER_PRACTICE[tier ?? 'custom']} · ${age}`
+        ? `Flirt ${TIER_PRACTICE[tier ?? 'custom']} · ${age}`
         : `${TIER_DATE[tier ?? 'custom']} · ${age}`,
     investedLine: (usd: number) => `invested ${formatUsd(usd)}`,
-    /** Real position whose tokens were not recorded: the amount shown is what was invested. */
+    /** Commit position whose tokens were not recorded: the amount shown is what was invested. */
     valueUnknown: 'invested · live value not available yet',
     savingDate: 'Saving your date…',
     anotherDate: 'Another date',
@@ -210,26 +210,26 @@ export const copy = {
     priceUnavailable: "Couldn't get a live price, try again",
     notMatched: 'Match first, then go on another date',
     brokeUpCredited: (symbol: string, usd: number) =>
-      `You broke up with ${symbol}. ${formatUsd(usd)} back in your bankroll`,
+      `You broke up with ${symbol}. ${formatUsd(usd)} back in your date fund`,
   },
 
-  // Practice bankroll (deck bar, You tab)
+  // Flirt date fund (deck bar, Me tab)
   bankroll: {
-    title: 'Practice bankroll',
+    title: 'Date fund',
     allTime: (deltaUsd: number, pct: number) => `${formatSignedUsd(deltaUsd)} · ${formatSignedPct(pct)} all time`,
-    onDates: (usd: number) => `${formatWholeUsd(usd)} on dates`,
+    onDates: (usd: number) => `${formatWholeUsd(usd)} dating`,
     free: (usd: number) => `${formatWholeUsd(usd)} free`,
-    openDates: 'Open dates',
-    noOpenDates: 'No open dates. Swipe right to go on one',
+    openDates: 'Dating',
+    noOpenDates: 'Nobody yet. Swipe right to go on a date',
     openRow: (symbol: string, tier: Tier | null) => `${symbol} · ${TIER_SHORT[tier ?? 'custom']}`,
-    error: "Couldn't load your bankroll",
-    retry: 'Retry bankroll',
-    reset: `Reset bankroll to ${formatTierUsd(PRACTICE.bankrollUsd)}`,
+    error: "Couldn't load your date fund",
+    retry: 'Retry date fund',
+    reset: `Reset date fund to ${formatTierUsd(PRACTICE.bankrollUsd)}`,
     resetTitle: `Start over with ${formatTierUsd(PRACTICE.bankrollUsd)}?`,
-    resetBody: 'Your open practice dates close without paying back.',
-    resetConfirm: 'Reset bankroll',
-    resetDone: `Bankroll reset to ${formatTierUsd(PRACTICE.bankrollUsd)}`,
-    resetFailed: "Couldn't reset your bankroll, try again",
+    resetBody: 'Your Flirt dates end without paying back.',
+    resetConfirm: 'Reset date fund',
+    resetDone: `Date fund reset to ${formatTierUsd(PRACTICE.bankrollUsd)}`,
+    resetFailed: "Couldn't reset your date fund, try again",
   },
 
   // Match screen
@@ -271,7 +271,7 @@ export const copy = {
   /** Token profile block: the pool's 24h buys and sells. */
   last24h: 'Last 24h',
   notTradable: 'Not tradable yet',
-  /** The deck header's merged mode + likes pill ("Practice · 46"). */
+  /** The deck header's merged mode + likes pill ("Flirt · 6"). */
   modePill: (mode: string, likesLeft: number | null) => (likesLeft === null ? mode : `${mode} · ${likesLeft}`),
 
   // Filters (Dealbreakers) sheet
@@ -349,7 +349,7 @@ export const copy = {
     share: 'Share',
   },
 
-  // A match opened from the other mode (e.g. a Real Ghosted alert while in Practice): read-only
+  // A match opened from the other mode (e.g. a Commit Ghosted alert while in Flirt): read-only
   crossMode: {
     banner: (mode: string) => `This match is in ${mode} mode`,
     switchTo: (mode: string) => `Switch to ${mode}`,
@@ -364,8 +364,8 @@ export const copy = {
   messagePlaceholder: (symbol: string) => `Message ${symbol}…`,
 
   // Modes
-  practice: 'Practice',
-  real: 'Real',
+  practice: 'Flirt',
+  real: 'Commit',
 
   // Top Picks tab
   picks: {
@@ -397,8 +397,8 @@ export const copy = {
   flames: {
     allDecks: 'All',
     you: 'You',
-    /** Practice score labels: bankroll growth of the run (all decks), return on dates (one deck). */
-    bankrollPct: 'Bankroll %',
+    /** Flirt score labels: date fund growth of the run (all decks), return on dates (one deck). */
+    bankrollPct: 'Date fund %',
     returnLabel: 'Return',
     hitLine: (hit: number, picks: number) => `${hit}% hit · ${picks} date${picks === 1 ? '' : 's'}`,
     error: "Couldn't load the Hall of Flames",
@@ -445,8 +445,8 @@ export const copy = {
     swipeTitle: 'Swipe to choose',
     swipeBody:
       'Swipe right to like. Swipe left to pass. Swipe up to crush, a strong like. A like becomes a match you can track and chat with.',
-    modesTitle: 'Practice or Real',
+    modesTitle: 'Flirt or Commit',
     modesBody:
-      'Practice is free. Your likes are saved on Solana devnet and no money moves. Real uses your SOL. Every right swipe buys a little of the token.',
+      'Flirt is free. Your likes are saved on Solana devnet and no money moves. Commit uses your real SOL. Every right swipe buys a little of the token.',
   },
 } as const

@@ -570,7 +570,7 @@ describe('useSwipeActions', () => {
       m.api.bankroll.mockResolvedValue({ cashUsd: 20 })
       m.date.mockResolvedValueOnce({ tier: 'dinner', usd: 50 }).mockResolvedValueOnce(null)
       expect(await swipe('right')).toBe('return')
-      expect(m.toast).toHaveBeenCalledWith('Not enough practice money for this date', 'error')
+      expect(m.toast).toHaveBeenCalledWith('Not enough in your date fund for this date', 'error')
       expect(m.sendTransactions).not.toHaveBeenCalled()
     })
 
@@ -602,7 +602,7 @@ describe('useSwipeActions', () => {
       })
       expect(await swipe('right')).toBe('advance')
       expect(useMatchOverlay.getState().match).toMatchObject({ tier: 'dinner', position: null, bankrollShort: true })
-      expect(m.toast).toHaveBeenCalledWith('Saved as a like. Not enough practice money for this date', 'info')
+      expect(m.toast).toHaveBeenCalledWith('Saved as a like. Not enough in your date fund for this date', 'info')
       expect(useMatches.getState().isMatched(card.mint)).toBe(true)
     })
 

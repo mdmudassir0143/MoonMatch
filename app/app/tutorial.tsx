@@ -39,10 +39,10 @@ function ModesArt() {
   return (
     <View style={styles.art}>
       <View style={[styles.mode, styles.modeOn]}>
-        <Text style={[styles.modeText, { color: colors.ink }]}>Practice · devnet</Text>
+        <Text style={[styles.modeText, { color: colors.ink }]}>Flirt · devnet</Text>
       </View>
       <View style={styles.mode}>
-        <Text style={styles.modeText}>Real · mainnet</Text>
+        <Text style={styles.modeText}>Commit · mainnet</Text>
       </View>
     </View>
   )

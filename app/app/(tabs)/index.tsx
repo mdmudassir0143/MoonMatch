@@ -208,7 +208,7 @@ export default function DeckScreen() {
         <Pressable
           testID="deck-bankroll"
           accessibilityRole="button"
-          accessibilityLabel="Open your bankroll"
+          accessibilityLabel="Open your date fund"
           onPress={() => router.push('/profile')}
           style={({ pressed }) => [styles.bank, pressed && styles.bankPressed]}
         >
