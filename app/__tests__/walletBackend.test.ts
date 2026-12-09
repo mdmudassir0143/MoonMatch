@@ -143,4 +143,25 @@ describe('withWallet routes to the active backend on the explicit chain', () => 
       'No Solana wallet found. Install Phantom, Solflare or another Solana wallet.',
     )
   })
+
+  it('non-Seeker: a wallet that refuses devnet ("Incorrect mode") gets the Testnet Mode hint on Flirt', async () => {
+    m.availability.mockResolvedValue('none')
+    m.transact.mockRejectedValue(
+      Object.assign(new Error('Incorrect mode'), { name: 'SolanaMobileWalletAdapterProtocolError', code: -1 }),
+    )
+    await expect(withWallet({ identity }, 'devnet', async () => 1)).rejects.toThrow(/Testnet Mode/)
+  })
+
+  it('non-Seeker: the same refusal on mainnet keeps the wallet message (no devnet hint)', async () => {
+    m.availability.mockResolvedValue('none')
+    m.transact.mockRejectedValue(
+      Object.assign(new Error('Incorrect mode'), { name: 'SolanaMobileWalletAdapterProtocolError', code: -1 }),
+    )
+    await expect(withWallet({ identity }, 'mainnet', async () => 1)).rejects.not.toThrow(/Testnet Mode/)
+  })
+
+  it('signs in on mainnet: the first configured network is solana:mainnet', async () => {
+    const { AppConfig } = await import('../constants/app-config')
+    expect(AppConfig.networks[0].id).toBe('solana:mainnet')
+  })
 })

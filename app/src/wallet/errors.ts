@@ -25,4 +25,8 @@ export const NO_WALLET_MESSAGE = 'No Solana wallet found. Install Phantom, Solfl
 export const SWITCH_BACK_MESSAGE = 'Switch back to the wallet you signed in with.'
 
 /** Any wallet failure we have no better words for; the raw error only goes to the log. */
+/** Shown when a Flirt (devnet) signature fails in a wallet that is on mainnet only, e.g. Phantom without Testnet Mode. */
+export const DEVNET_HINT_MESSAGE =
+  'Flirt dates use Solana devnet. In Phantom, turn on Testnet Mode (Settings, Developer Settings) and choose Solana Devnet, or use Solflare or the Fake Wallet.'
+
 export const WALLET_UNREACHABLE_MESSAGE = "Couldn't reach your wallet. Try again."
