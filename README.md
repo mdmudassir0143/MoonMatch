@@ -30,13 +30,15 @@ Swipe right to match, chat with the token, and build a provable on-chain track r
 
 <div align="center">
 
-| Deck | Swiping | It's a Match | Chat |
+| Deck | Price | Date size | Phantom |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/deck.jpg" width="190" alt="Swipe deck" /> | <img src="docs/screenshots/swiping.jpg" width="190" alt="Swipe confirming on-chain" /> | <img src="docs/screenshots/match.jpg" width="190" alt="It's a Match" /> | <img src="docs/screenshots/chat.jpg" width="190" alt="Talk to the token" /> |
-| **Token profile** | **Matches** | **Top Picks** | **Hall of Flames** |
-| <img src="docs/screenshots/profile.jpg" width="190" alt="Token profile" /> | <img src="docs/screenshots/matches.jpg" width="190" alt="Matches" /> | <img src="docs/screenshots/top-picks.jpg" width="190" alt="Top Picks" /> | <img src="docs/screenshots/hall-of-flames.jpg" width="190" alt="Hall of Flames" /> |
+| <img src="docs/screenshots/deck.jpg" width="190" alt="Swipe deck" /> | <img src="docs/screenshots/price.jpg" width="190" alt="Price page of a card" /> | <img src="docs/screenshots/date-size.jpg" width="190" alt="How serious are you? date sizes" /> | <img src="docs/screenshots/phantom.jpg" width="190" alt="Phantom confirm transaction" /> |
 
-<sub>Screenshots from a devnet session of v1.0.0; v1.1.0 renames Practice/Real to Flirt/Commit and adds the light theme. One third-party token image is blurred because it contained offensive text.</sub>
+| It's a date | Your position | Chat | Matches |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/its-a-date.jpg" width="190" alt="It's a date" /> | <img src="docs/screenshots/position.jpg" width="190" alt="Your position on the token profile" /> | <img src="docs/screenshots/chat.jpg" width="190" alt="Talk to the token" /> | <img src="docs/screenshots/matches.jpg" width="190" alt="Matches with Dating and Exes" /> |
+
+<sub>Real screenshots from v1.1.0 on an Android phone (Redmi Note 9 Pro Max) with Phantom, in Commit mode on mainnet.</sub>
 
 </div>
 
@@ -172,6 +174,22 @@ flowchart LR
 | `shared/` | Types, constants, IDL and pure helpers shared by app and worker |
 
 ---
+
+## Proof: real trades on mainnet
+
+These are real Commit dates made through the app with Phantom (sign in, swipe right, pick a size, confirm). Moonmatch asks the wallet to sign and broadcasts the Jupiter swap itself.
+Wallet: [`CK48…sqxcW`](https://solscan.io/account/CK48Fz7jF4bRS5bC4ubHw1LcoouyaQZQn7ME218sqxcW)
+
+| When (UTC) | Date | Tokens | Transaction |
+|---|---|---|---|
+| 2026-12-09 18:21 | Buy **CLAUDIA** | +6.93 CLAUDIA | [Solscan](https://solscan.io/tx/2CmQSEXnG3s5jebFNqs7qmQkGE7XXmSSvqCREATCmTaxA8eJbH9q2KyaeDAZf5ZgTcR5BmmHZNh4Jv153yLWxJQb) |
+| 2026-12-09 18:23 | Break up with **CLAUDIA** (sell 100%) | -6.93 CLAUDIA | [Solscan](https://solscan.io/tx/23WQcRbtDby7XnVoXaaGpqoqJmSnwBsMQLPsbL9Bc48rmrwsdCynqHPMZzuzaWdFYJdssHPQz9a3qWsX8RzmKSbb) |
+| 2026-12-09 18:24 | Buy **LDR** | +85.59 LDR | [Solscan](https://solscan.io/tx/BbhurCbxjDLAaXGscDaWzwr8RYcMWjS7RYMjmQ6g5dBbi7yLkm1uZRweJgEgKxBg5DLFC7mgTg2qQAXtGTnhTfy) |
+| 2026-12-09 18:27 | Buy **LAURA** | +42.49 LAURA | [Solscan](https://solscan.io/tx/4PjpvnQFR5ob3AHmpX5LmcSaDbTdzGTHPaQjhhxDzwSPFKuGGaWz6s9AkHuoSdpumR45LuACr7cRUhJr6TZgn64h) |
+| 2026-12-09 18:35 | Buy **STONK** | +0.163 STONK | [Solscan](https://solscan.io/tx/B3vX6nLd5HnYvjJCFsHTE38e9HkuCSimReR7Si6npJoZrPMje9UM8MnsV5uim1dgy6n9QchfrQ7BunfsPfJoAw5) |
+| 2026-12-09 18:37 | Buy **ALM** | +11.26 ALM | [Solscan](https://solscan.io/tx/4X7ayCGFhvhojBBYhPZkiXHvRWyt6shbCucSW1UMcMPXjTG5Y3gpXX37gR1QpshrayNGrxqseN5JpkbiJ3Kb6o2v) |
+
+All six are Jupiter swaps paid in SOL, each a few cents (amounts chosen in the app's date-size sheet).
 
 ## Judge quick start
 
