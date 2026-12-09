@@ -14,3 +14,6 @@ dist
 
 # raw phone screenshots (may contain unmoderated third-party token images)
 docs/screenshots/raw-*
+
+# private notes
+script.md
