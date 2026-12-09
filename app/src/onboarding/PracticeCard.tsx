@@ -38,7 +38,7 @@ const A11Y_RELEASE: Record<string, [number, number]> = {
 }
 
 /**
- * One practice card in the deck's visual language (blurred photo, round image, name, one meta line) that the user
+ * One practice card in the deck's visual language (token logo on a flat fill, name, one meta line) that the user
  * really drags. DATE / NOPE / CRUSH stamps fade in by direction like the deck. Only `target` counts: a success
  * flings the card away, anything else springs it back.
  */
@@ -133,20 +133,16 @@ export function PracticeCard({ target, name, meta, image, onResult }: Props) {
   )
 }
 
-/** Blurred, dimmed copy of the image behind the round image; offline it falls back to an initial on surface 2. */
+/** The token logo, whole and centred on a flat surface 2 fill (no blurred copy behind it); offline it falls back to an initial. */
 function Hero({ name, image, width, height }: { name: string; image: string; width: number; height: number }) {
   const styles = useThemedStyles(makeStyles)
   const [failed, setFailed] = useState(false)
   const size = Math.round(width * ROUND_SHARE)
   const round = { width: size, height: size, borderRadius: size / 2 }
+  const logoSize = Math.round(size * 0.7)
+  const logo = { width: logoSize, height: logoSize }
   return (
     <View style={[styles.hero, { height }]} pointerEvents="none">
-      {failed ? null : (
-        <>
-          <Image source={{ uri: image }} style={styles.blur} contentFit="cover" blurRadius={40} accessible={false} />
-          <View style={styles.dim} />
-        </>
-      )}
       {failed ? (
         <View testID="practice-initial" style={[styles.initialCircle, round]}>
           <Text style={[styles.initial, { fontSize: Math.round(size * 0.4) }]}>{name.charAt(0)}</Text>
@@ -155,8 +151,8 @@ function Hero({ name, image, width, height }: { name: string; image: string; wid
         <Image
           testID="practice-photo"
           source={{ uri: image }}
-          style={round}
-          contentFit="cover"
+          style={logo}
+          contentFit="contain"
           accessible={false}
           onError={() => setFailed(true)}
         />
@@ -210,8 +206,6 @@ const makeStyles = ({ colors, typography, mode }: Theme) =>
       elevation: 10,
     },
     hero: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surface2 },
-    blur: { position: 'absolute', top: -30, left: -30, right: -30, bottom: -30 },
-    dim: { ...(StyleSheet.absoluteFill as object), backgroundColor: colors.photoDim },
     initialCircle: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
     initial: { fontFamily: fonts.display, color: colors.text, includeFontPadding: false },
     body: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
