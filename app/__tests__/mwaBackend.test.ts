@@ -452,3 +452,41 @@ describe('Flirt (devnet) keeps the signed-in account', () => {
     expect(submit).toHaveBeenCalledWith('solana:devnet', expect.any(Uint8Array))
   })
 })
+
+describe('MWA wallet switch', () => {
+  function walletFor(fill: number, name: string, uri: string) {
+    const pk = new Uint8Array(32).fill(fill)
+    const w = fakeWallet()
+    w.authorize.mockImplementation(async () => ({
+      accounts: [{ address: Base64.fromUint8Array(pk), label: name }],
+      auth_token: `${name}-token`,
+      wallet_uri_base: uri,
+    }))
+    return { w, address: getBase58Decoder().decode(pk) }
+  }
+
+  it('Fake -> disconnect -> Phantom: signs with Phantom even when the caller still holds the Fake address', async () => {
+    const fake = walletFor(1, 'Fake', 'https://fake.example')
+    const phantom = walletFor(2, 'Phantom', 'https://phantom.example')
+    let chosen = fake.w
+    transact.mockImplementation(async (cb: (w: unknown) => Promise<unknown>) => cb(chosen))
+    await backend.connect(mainnet)
+    await backend.disconnect(mainnet)
+    chosen = phantom.w
+    await backend.connect(mainnet)
+
+    // A screen that had not caught up after the switch still passes the Fake Wallet's address.
+    const result = await backend.session({ ...mainnet, expectedAddress: fake.address }, async () => 'signed')
+    expect(result).toBe('signed')
+    expect(store.data.get('solana:mainnet')?.accounts[0].address).toBe(phantom.address)
+  })
+
+  it('a wallet answering with an account other than the signed-in one is still refused', async () => {
+    const phantom = walletFor(2, 'Phantom', 'https://phantom.example')
+    const other = walletFor(3, 'Other', 'https://phantom.example')
+    transact.mockImplementation(async (cb: (w: unknown) => Promise<unknown>) => cb(phantom.w))
+    await backend.connect(mainnet)
+    transact.mockImplementation(async (cb: (w: unknown) => Promise<unknown>) => cb(other.w))
+    await expect(backend.session(mainnet, async () => 'signed')).rejects.toBeInstanceOf(WalletUnavailableError)
+  })
+})

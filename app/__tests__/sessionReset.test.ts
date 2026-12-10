@@ -11,14 +11,14 @@ vi.mock('../src/api', () => ({ api: {}, ApiError: class extends Error {} }))
 
 import { chattedKey, chattedStore, useChatted } from '../src/matches/chattedStore'
 import { useMatches } from '../src/matches/matchesStore'
-import { installSessionReset } from '../src/state/sessionReset'
+import { installSessionReset, isPerWalletQuery } from '../src/state/sessionReset'
 import { useStore } from '../src/state/store'
 
 describe('session reset', () => {
   let off: () => void = () => {}
-  const queryClient = { clear: vi.fn() }
+  const queryClient = { resetQueries: vi.fn() }
   beforeEach(async () => {
-    queryClient.clear.mockClear()
+    queryClient.resetQueries.mockClear()
     await AsyncStorage.clear()
     useStore.setState({ ...useStore.getInitialState(), wallet: 'W1', jwt: 'j' }, true)
     useMatches.setState({ byMint: { M: {} as never }, network: 'devnet' })
@@ -42,14 +42,20 @@ describe('session reset', () => {
 
   it('logout and wallet switches clear the react-query cache (no stale P&L / leaderboard rows)', () => {
     useStore.getState().setSession('j2', 'W2')
-    expect(queryClient.clear).toHaveBeenCalledTimes(1)
+    expect(queryClient.resetQueries).toHaveBeenCalledTimes(1)
     useStore.getState().logout()
-    expect(queryClient.clear).toHaveBeenCalledTimes(2)
+    expect(queryClient.resetQueries).toHaveBeenCalledTimes(2)
+  })
+
+  it('the reset keeps the wallet provider queries (its account must not go stale after a wallet switch)', () => {
+    expect(isPerWalletQuery({ queryKey: ['seeker-authorization', 'solana:mainnet'] })).toBe(false)
+    expect(isPerWalletQuery({ queryKey: ['wallet-backend'] })).toBe(false)
+    expect(isPerWalletQuery({ queryKey: ['leaderboard', 'devnet'] })).toBe(true)
   })
 
   it('unrelated store changes keep them', () => {
     useStore.getState().setPresetUsd(5)
-    expect(queryClient.clear).not.toHaveBeenCalled()
+    expect(queryClient.resetQueries).not.toHaveBeenCalled()
     expect(Object.keys(useMatches.getState().byMint)).toEqual(['M'])
     expect(useChatted.getState().mints).toEqual({ M: true })
   })

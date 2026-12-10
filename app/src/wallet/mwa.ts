@@ -226,9 +226,12 @@ export function createMwaBackend({
     for (const chain of [cfg.chain, ...KNOWN_CHAINS]) {
       const cached = await store.get(chain)
       if (cached) {
+        // The stored authorization is the latest sign-in: a caller still holding a previous wallet's address (a
+        // screen that had not caught up after a wallet switch) signs with the current one, not "switch back".
+        const current = cached.accounts.some((a) => a.address === cfg.expectedAddress)
         return {
           baseUri: httpsUri(cached.walletUriBase),
-          expected: cfg.expectedAddress ?? cached.accounts[0]?.address,
+          expected: current ? cfg.expectedAddress : cached.accounts[0]?.address,
         }
       }
     }
