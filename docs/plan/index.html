@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonmatch</title>
+<meta name="claude:search" content="A one-page investor pitch for Moonmatch, a Tinder-style mobile app for discovering and buying Solana tokens. It shows the problem, the product with real app screens, two revenue engines (a swap fee and Free, Pro and Whale subscription tiers), revenue scenarios, market size, proof, roadmap and the ask, in the app's cherry-on-cream brand.">
+<link rel="icon" href="logo.svg">
+<style>
+/* VOICE    an investor one-pager: calm, confident, few words, real numbers
+   IDEA     the app itself: real phone screens fanned like a hand of cards, then the story
+   PICTURE  three real app screens fanned in the hero; a stacked revenue chart (fees + subscriptions)
+   COLOUR   app cream #F6F5F2, ink #121216, cherry #E5284A, muted #6B6B76
+   TYPE     Satoshi 900 titles + Satoshi 500 text
+   LAYOUT   centred hero; then alternating two-column sections; pricing as three columns; one cherry ask band */
+@font-face{font-family:Satoshi;src:url(fonts/satoshi-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:Satoshi;src:url(fonts/satoshi-700.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:Satoshi;src:url(fonts/satoshi-900.woff2) format("woff2");font-weight:900;font-display:swap}
+:root{color-scheme:light;--bg:#F6F5F2;--card:#FFFFFF;--card2:#EFEEEA;--line:#E2E0DA;--ink:#121216;--mut:#6B6B76;--c:#E5284A;--ct:#E5284A12}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.6 Satoshi,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+a{color:var(--c)}
+.wrap{max-width:1120px;margin:0 auto;padding-inline:max(5vw,18px)}
+header{display:flex;align-items:center;justify-content:space-between;padding-block:22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:22px;letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.brand img{width:34px;height:34px;border-radius:9px}
+.links{display:flex;align-items:center;gap:4px}
+.links a{color:var(--ink);text-decoration:none;font-weight:700;font-size:15px;padding:10px 14px;border-radius:999px;white-space:nowrap}
+.links a:hover,.links a:focus-visible{background:var(--card2);outline:none}
+.links a.pill{margin-left:8px;color:#fff;background:var(--ink)}
+.links a.pill:hover{background:var(--c)}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.pill{font-weight:700;font-size:15px;color:#fff;background:var(--ink);padding:11px 18px;border-radius:999px;text-decoration:none;white-space:nowrap}
+.hero{padding-top:clamp(20px,4vw,48px);text-align:center}
+h1{font-weight:900;font-size:clamp(46px,7.5vw,92px);line-height:.98;letter-spacing:-.045em;margin:0 auto 18px;max-width:11ch;text-wrap:balance}
+h1 span{color:var(--c)}
+.pitch{font-size:clamp(19px,2.2vw,23px);color:var(--mut);max-width:38ch;margin:0 auto}
+.pitch b{color:var(--ink)}
+.fan{position:relative;height:clamp(300px,52vw,600px);margin-top:clamp(20px,3vw,36px)}
+.phone{position:absolute;bottom:0;left:50%;width:clamp(120px,22vw,250px);border-radius:clamp(18px,3vw,34px);background:#141417;padding:clamp(5px,.8vw,9px);box-shadow:0 34px 60px -26px rgba(18,18,22,.5)}
+.phone img{display:block;width:100%;border-radius:clamp(13px,2.3vw,26px)}
+.phone.l{transform:translateX(-128%) rotate(-8deg);transform-origin:bottom right}
+.phone.m{transform:translateX(-50%);z-index:2;width:clamp(140px,25vw,285px)}
+.phone.r{transform:translateX(28%) rotate(8deg);transform-origin:bottom left}
+section{padding-block:clamp(48px,7vw,96px);border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+@media(min-width:880px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
+h2{font-weight:900;font-size:clamp(32px,4.2vw,48px);line-height:1.04;letter-spacing:-.03em;margin:0 0 14px;text-wrap:balance}
+.sub{color:var(--mut);max-width:56ch;margin:0}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.list li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:18px 0;border-bottom:1px solid var(--line)}
+.list li:first-child{padding-top:4px}
+.ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--ct);color:var(--c)}
+.ic svg{width:22px;height:22px}
+.list h3{font-weight:900;font-size:20px;letter-spacing:-.015em;margin:0 0 2px}
+.list p{margin:0;color:var(--mut);font-size:16px}
+.engines{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:30px}
+@media(min-width:880px){.engines{grid-template-columns:minmax(0,.7fr) minmax(0,2.3fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:24px}
+.tag{display:inline-block;font-weight:700;font-size:14px;color:var(--c);background:var(--ct);padding:5px 12px;border-radius:999px;margin-bottom:12px}
+.num{font-weight:900;font-size:clamp(44px,5.5vw,64px);letter-spacing:-.045em;line-height:1;color:var(--c);white-space:nowrap}
+.card .lede{color:var(--mut);font-size:16px;margin:8px 0 0}
+.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5em),1fr));gap:12px}
+.tier{border:1px solid var(--line);border-radius:20px;padding:20px;background:var(--bg);display:flex;flex-direction:column}
+.tier.hot{background:var(--c);border-color:var(--c);color:#fff}
+.tier h3{font-weight:900;font-size:20px;margin:0}
+.price{font-weight:900;font-size:36px;letter-spacing:-.03em;line-height:1.1;margin:6px 0 2px;white-space:nowrap}
+.price small{font-size:16px;font-weight:700;opacity:.7}
+.feebadge{font-weight:700;font-size:14px;margin-bottom:12px;opacity:.85}
+.tier ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:15px}
+.tier li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:start}
+.tier li::before{content:"";width:16px;height:16px;margin-top:4px;border-radius:50%;background:var(--c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-4.9' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
+.tier.hot li::before{background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-4.9' fill='none' stroke='%23E5284A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.chart{margin-top:14px}
+.chart .head{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.key{display:flex;gap:16px;font-size:14px;color:var(--mut);font-weight:700}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.bars{display:grid;gap:16px}
+.bar{display:grid;grid-template-columns:11.5em minmax(0,1fr) 5em;gap:14px;align-items:center}
+.bar b{font-size:16px}
+.bar small{display:block;color:var(--mut);font-size:13.5px;font-weight:500}
+.track{height:30px;background:var(--card2);border-radius:9px;display:flex;overflow:hidden}
+.track .f{background:var(--c)}
+.track .s{background:var(--ink)}
+.bar .v{font-weight:900;font-size:20px;text-align:right;white-space:nowrap}
+.note{font-size:14px;color:var(--mut);margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12em),1fr));gap:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px}
+.stat b{display:block;font-weight:900;font-size:clamp(32px,4vw,44px);letter-spacing:-.035em;line-height:1.05;white-space:nowrap}
+.stat span{color:var(--mut);font-size:15px}
+.road{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:12px;margin-top:30px}
+.road .card span{display:block;font-weight:700;color:var(--c);font-size:15px;margin-bottom:4px}
+.road h3{font-weight:900;font-size:21px;margin:0 0 6px}
+.road p{margin:0;color:var(--mut);font-size:16px}
+.ask{background:var(--c);color:#fff;border-radius:30px;padding:clamp(32px,6vw,64px);text-align:center}
+.ask h2{color:#fff;margin:0 auto 12px}
+.ask p{margin:0 auto;max-width:50ch;opacity:.92}
+.btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:24px}
+.btns a{color:var(--c);background:#fff;font-weight:700;padding:13px 22px;border-radius:999px;text-decoration:none}
+.btns a.ghost{background:transparent;color:#fff;border:1.5px solid #ffffffa0}
+footer{padding-block:28px 44px;color:var(--mut);font-size:14px}
+@media(max-width:600px){.bar{grid-template-columns:6.8em minmax(0,1fr) 4.4em}.pill{display:none}.brand span{display:none}.links a{padding:8px 10px;font-size:14px}.phone.l{transform:translateX(-118%) rotate(-7deg)}.phone.r{transform:translateX(18%) rotate(7deg)}}
+@media(prefers-reduced-motion:no-preference){.track div{transition:flex-basis .7s cubic-bezier(.16,1,.3,1)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><a class="brand" href="#"><img src="logo.svg" alt="">moonmatch</a><nav class="links" aria-label="Sections"><a href="#product">Product</a><a href="#revenue">Revenue</a><a href="#roadmap">Roadmap</a><a class="pill" href="https://github.com/mdmudassir0143/MoonMatch/releases/latest">Try the app</a></nav></header>
+
+  <div class="hero">
+    <h1>Tinder for <span>tokens.</span></h1>
+    <p class="pitch">Swipe through new Solana tokens, <b>see the red flags first</b>, and buy the ones you like in one tap.</p>
+    <div class="fan">
+      <div class="phone l"><img src="../screenshots/deck.jpg" alt="Moonmatch deck: a token card with Pass, Crush and Like"></div>
+      <div class="phone r"><img src="../screenshots/its-a-date.jpg" alt="It's a date: the match screen after a real swap"></div>
+      <div class="phone m"><img src="../screenshots/date-size.jpg" alt="How serious are you: pick a date size"></div>
+    </div>
+  </div>
+
+  <section class="two">
+    <div>
+      <h2>Buying new tokens is a casino with the lights off.</h2>
+      <p class="sub">Thousands of tokens launch on Solana every day. The tools to trade them are built for professionals, and the warning signs sit three screens deep.</p>
+    </div>
+    <ul class="list">
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span><div><h3>Too many tokens</h3><p>A firehose of launches, and no way to browse them like a normal person.</p></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></span><div><h3>Red flags are hidden</h3><p>Mint authority, honeypots, whale-heavy holders: risks most buyers never see.</p></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/></svg></span><div><h3>Built for pros</h3><p>Trading terminals are dense charts and order books. Phones deserve better.</p></div></li>
+    </ul>
+  </section>
+
+  <section class="two" id="product">
+    <div>
+      <h2>One swipe at a time, with the risks up front.</h2>
+      <p class="sub">Every token is a profile with live CoinGecko data. Swipe left to pass, swipe right to buy. Practise free with play money, or commit real SOL.</p>
+    </div>
+    <ul class="list">
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span><div><h3>Red flags first</h3><p>A safety check on every card: mint and freeze authority, honeypot, top holders, liquidity and a safety score.</p></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.1 4.4 2.5C11.8 6.1 13.3 5 15.4 5 19 5 21 8.6 19.6 11.8 17.5 16.4 12 21 12 21z"/></svg></span><div><h3>A date is a real swap</h3><p>Pick how serious you are, sign once in your own wallet, and it buys onchain through Jupiter.</p></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg></span><div><h3>Made for phones</h3><p>A native Android app for the Solana Seeker, with alerts when a match goes cold.</p></div></li>
+    </ul>
+  </section>
+
+  <section id="revenue">
+    <h2>Two revenue engines.</h2>
+    <p class="sub">A small fee on every real-money date, and a subscription for people who date a lot. Heavy traders pay for Pro because it lowers their fee.</p>
+    <div class="engines">
+      <div class="card">
+        <span class="tag">Swap fee</span>
+        <div class="num">0.75%</div>
+        <p class="lede">on every real-money date. Cheaper than Phantom's 0.85% and the 1% most trading apps charge.</p>
+        <p class="lede" style="margin-top:14px"><b style="color:var(--ink)">$0.22</b> on an average $30 date, paid inside the swap, straight to our wallet.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Subscription</span>
+        <div class="tiers" id="tiers"></div>
+      </div>
+    </div>
+    <div class="card chart">
+      <div class="head"><h3 style="margin:0;font-weight:900;font-size:20px">Monthly revenue, three scenarios</h3><div class="key"><span><i style="background:var(--c)"></i>Swap fees</span><span><i style="background:var(--ink)"></i>Subscriptions</span></div></div>
+      <div class="bars" id="scen"></div>
+      <p class="note">3 dates a day per dater, $30 dates at 1,000 daters and $35 above. 4% of daters on Pro and 1% on Whale, each paying their lower fee. Illustrative scenarios, not a forecast.</p>
+    </div>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>The market already pays for this.</h2>
+      <p class="sub">Solana traders already pay 0.75% to 1% per swap. One trading terminal alone moved about half a billion dollars in the last 30 days.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>$500M</b><span>30-day volume on one Solana trading terminal</span></div>
+      <div class="stat"><b>$30–41</b><span>average trade size on Solana terminals</span></div>
+      <div class="stat"><b>0.75–1%</b><span>what traders already pay per swap</span></div>
+      <div class="stat"><b>0%</b><span>protocol fee Jupiter takes on our swaps</span></div>
+    </div>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>Built and working, today.</h2>
+      <p class="sub">Not a mock-up. The app runs on real phones and makes real trades on Solana mainnet.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>v1.2.1</b><span>installable Android app, live now</span></div>
+      <div class="stat"><b>6</b><span>real mainnet swaps through the app, on Solscan</span></div>
+      <div class="stat"><b>1,100+</b><span>automated tests across app and backend</span></div>
+      <div class="stat"><b>2 weeks</b><span>from idea to working product</span></div>
+    </div>
+  </section>
+
+  <section id="roadmap">
+    <h2>What comes next.</h2>
+    <div class="road">
+      <div class="card"><span>Next 3 months</span><h3>Launch</h3><p>Seeker dApp Store and Google Play, fees on, Pro and Whale live, first 1,000 daily daters.</p></div>
+      <div class="card"><span>Months 3–6</span><h3>Grow</h3><p>Weekly leaderboard seasons, shareable match cards and referral rewards.</p></div>
+      <div class="card"><span>Months 6–12</span><h3>Expand</h3><p>Sponsored token profiles, and the swipe deck inside other wallets and launchpads.</p></div>
+    </div>
+  </section>
+
+  <section style="border-top:0;padding-top:0">
+    <div class="ask">
+      <h2>Your bags deserve better.</h2>
+      <p>We're raising a pre-seed round to launch Moonmatch on the Seeker dApp Store and Google Play, and grow to our first 1,000 daily daters.</p>
+      <div class="btns"><a href="https://github.com/mdmudassir0143/MoonMatch/releases/latest">Try the app</a><a class="ghost" href="https://github.com/mdmudassir0143/MoonMatch">See the code</a></div>
+    </div>
+  </section>
+
+  <footer>Moonmatch · tinder for tokens, live on Solana. Data by CoinGecko. Market figures: openchainbench.com and published app fee pages, Nov 2026. Jupiter fees: developers.jup.ag.</footer>
+</div>
+<script>
+{
+const tiers=[
+  {n:'Free',p:'$0',fee:'0.75% per date',hot:false,f:['10 swipes a day','Flirt with play money','Commit with real SOL','Safety check on every card']},
+  {n:'Pro',p:'$9.99',fee:'0.5% per date',hot:true,f:['Unlimited swipes','All decks: Fresh, PQ, AI, RWAs','Instant Ghosted alerts','Chat with every match','Dealbreaker filters']},
+  {n:'Whale',p:'$29.99',fee:'0.25% per date',hot:false,f:['Everything in Pro','First look at new launches','Smart-money alerts','Taste Score history']}
+];
+document.getElementById('tiers').innerHTML=tiers.map(t=>`<div class="tier${t.hot?' hot':''}"><h3>${t.n}</h3><div class="price">${t.p}<small>${t.p==='$0'?'':' /mo'}</small></div><div class="feebadge">${t.fee}</div><ul>${t.f.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
+
+const DATES=3,PRO=0.04,WHALE=0.01;
+const calc=(u,size)=>{
+  const vol=u*DATES*size*30;
+  const fees=vol*((1-PRO-WHALE)*0.0075+PRO*0.005+WHALE*0.0025);
+  const subs=u*(PRO*9.99+WHALE*29.99);
+  return {fees,subs,total:fees+subs};
+};
+const money=n=>n>=1e6?'$'+(n/1e6).toFixed(2).replace(/0$/,'')+'M':n>=1e4?'$'+Math.round(n/1e3)+'K':'$'+(n/1e3).toFixed(1)+'K';
+const sc=[['1,000 daters','$30 dates',1000,30],['10,000 daters','$35 dates',10000,35],['50,000 daters','$35 dates',50000,35]];
+const max=calc(50000,35).total;
+document.getElementById('scen').innerHTML=sc.map(x=>{const r=calc(x[2],x[3]);const fw=Math.max(1.5,r.fees/max*100),sw=Math.max(.8,r.subs/max*100);
+  return `<div class="bar"><b>${x[0]}<small>${money(r.fees)} fees · ${money(r.subs)} subs</small></b><div class="track" role="img" aria-label="${money(r.fees)} swap fees and ${money(r.subs)} subscriptions"><div class="f" style="flex:0 0 ${fw.toFixed(2)}%"></div><div class="s" style="flex:0 0 ${sw.toFixed(2)}%"></div></div><span class="v">${money(r.total)}</span></div>`}).join('');
+}
+</script>
+</body>
+</html>
